@@ -37,8 +37,8 @@ $current_passage = null; // Store the current passage for this question
 
 // Function to sanitize HTML content while allowing safe tags like images
 function sanitizeHtml($text) {
-    // Allow only safe HTML tags (like img, p, br, strong, em, b, i, u)
-    $allowed_tags = '<p><br><strong><em><b><i><u><img><span><div><ul><ol><li><h1><h2><h3><h4><h5><h6><svg><g><rect><ellipse><circle><line><polygon><polyline><path><text><tspan>';
+    // Preserve MathML structure so equations, fractions, roots, and matrices remain readable.
+    $allowed_tags = '<p><br><strong><em><b><i><u><img><span><div><ul><ol><li><h1><h2><h3><h4><h5><h6><math><mrow><mi><mn><mo><mtext><mspace><mfrac><msqrt><mroot><msup><msub><msubsup><munderover><munder><mover><mmultiscripts><mtable><mtr><mtd><mfenced><menclose><mstyle><mpadded><mphantom><merror><annotation><svg><g><rect><ellipse><circle><line><polygon><polyline><path><text><tspan>';
     $text = strip_tags($text, $allowed_tags);
     
     // Additional security: Remove any javascript or on* attributes
@@ -822,6 +822,9 @@ if (!empty($questions)) {
         .question-card .card-body { padding: clamp(1rem, 3vw, 2rem) !important; }
         .question-card h5 { font-size: .95rem; font-weight: 750; }
         .question-text { color: #203754; font-size: 1.05rem; line-height: 1.7; }
+        .question-text math, .option-copy math { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; }
+        .question-text math[display="block"], .option-copy math[display="block"] { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+        .question-text mtable, .option-copy mtable { max-width: 100%; }
         .student-question-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: clamp(1rem, 2vw, 1.75rem); align-items: start; }
         .student-question-layout .question-text { min-width: 0; }
         .student-question-layout .question-answer-panel { min-width: 0; }
