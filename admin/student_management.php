@@ -14,6 +14,12 @@ if (!$mysqli) {
     die('<div class="alert alert-danger">Database connection failed.</div>');
 }
 
+$republishColumns = $mysqli->query("SHOW COLUMNS FROM exam_republish_log LIKE 'revoked_at'");
+if ($republishColumns && !$republishColumns->num_rows) {
+    $mysqli->query('ALTER TABLE exam_republish_log ADD COLUMN revoked_at DATETIME NULL DEFAULT NULL');
+}
+if ($republishColumns) $republishColumns->close();
+
 // Utility: check if users.class_id exists
 function usersHasClassId(mysqli $mysqli): bool {
     $exists = false;
@@ -379,56 +385,91 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
-// Handle retake exam
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'retake_exam') {
+// Handle granting or recalling exam overrides
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['retake_exam', 'recall_exam'], true)) {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $message = 'Invalid session token. Please refresh and try again.';
     } else {
-        $student_id = intval($_POST['student_id'] ?? 0);
-        $exam_subject_id = intval($_POST['exam_subject_id'] ?? 0);
+        $student_ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['student_ids'] ?? [])))));
+        $class_ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['class_ids'] ?? [])))));
+        $exam_subject_ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['exam_subject_ids'] ?? [])))));
         $reason = trim($_POST['reason'] ?? '');
+        $action = $_POST['action'];
         
-        if ($student_id <= 0 || $exam_subject_id <= 0) {
-            $message = 'Please select a student and subject.';
-        } elseif (empty($reason)) {
+        if (!$student_ids || !$class_ids || !$exam_subject_ids) {
+            $message = 'Select at least one class, student, examination subject, and examination.';
+        } elseif ($action === 'retake_exam' && $reason === '') {
             $message = 'Please provide a reason for allowing retake.';
         } else {
+            $overrideTransactionStarted = false;
             try {
-                // Get exam and subject details
-                $stmt = $mysqli->prepare("SELECT es.exam_id, es.subject_id, e.title as exam_title, s.name as subject_name 
-                                         FROM exam_subjects es 
-                                         JOIN exams e ON es.exam_id = e.id 
-                                         JOIN subjects s ON es.subject_id = s.id 
-                                         WHERE es.id = ?");
-                if ($stmt) {
-                    $stmt->bind_param('i', $exam_subject_id);
-                    $stmt->execute();
-                    $res = $stmt->get_result();
-                    $exam_data = $res->fetch_assoc();
-                    $stmt->close();
-                    
-                    if (!$exam_data) {
-                        $message = 'Invalid exam subject selected.';
-                    } else {
-                        // Log the republish action
-                        $admin_id = getUserId(); // Assuming this function exists
-                        $stmt = $mysqli->prepare("INSERT INTO exam_republish_log (student_id, exam_id, exam_subject_id, republished_by, reason) VALUES (?, ?, ?, ?, ?)");
-                        if ($stmt) {
-                            $stmt->bind_param('iiiii', $student_id, $exam_data['exam_id'], $exam_subject_id, $admin_id, $reason);
-                            if ($stmt->execute()) {
-                                $message = "Student is now allowed to retake {$exam_data['subject_name']} in {$exam_data['exam_title']}.";
-                            } else {
-                                $message = 'Error logging retake permission: ' . $mysqli->error;
-                            }
-                            $stmt->close();
-                        } else {
-                            $message = 'Error preparing log statement: ' . $mysqli->error;
+                $classPlaceholders = implode(',', array_fill(0, count($class_ids), '?'));
+                $classTypes = str_repeat('i', count($class_ids));
+                $classQuery = $mysqli->prepare("SELECT id,name FROM classes WHERE id IN ($classPlaceholders)");
+                $classQuery->bind_param($classTypes, ...$class_ids);
+                $classQuery->execute();
+                $classesById = [];
+                $classResult = $classQuery->get_result();
+                while ($row = $classResult->fetch_assoc()) $classesById[(int)$row['id']] = $row['name'];
+                $classQuery->close();
+                if (count($classesById) !== count($class_ids)) throw new RuntimeException('One or more selected classes are invalid.');
+
+                $studentPlaceholders = implode(',', array_fill(0, count($student_ids), '?'));
+                $studentTypes = str_repeat('i', count($student_ids));
+                $studentQuery = $mysqli->prepare("SELECT id,class_id FROM users WHERE role='student' AND id IN ($studentPlaceholders)");
+                $studentQuery->bind_param($studentTypes, ...$student_ids);
+                $studentQuery->execute();
+                $studentsById = [];
+                $studentResult = $studentQuery->get_result();
+                while ($row = $studentResult->fetch_assoc()) $studentsById[(int)$row['id']] = (int)$row['class_id'];
+                $studentQuery->close();
+                if (count($studentsById) !== count($student_ids)) throw new RuntimeException('One or more selected students are invalid.');
+                foreach ($studentsById as $studentClassId) if (!isset($classesById[$studentClassId])) throw new RuntimeException('Every selected student must belong to one of the selected classes.');
+
+                $subjectPlaceholders = implode(',', array_fill(0, count($exam_subject_ids), '?'));
+                $subjectTypes = str_repeat('i', count($exam_subject_ids));
+                $subjectQuery = $mysqli->prepare("SELECT es.id,es.class_id,e.title AS exam_title,s.name AS subject_name FROM exam_subjects es JOIN exams e ON e.id=es.exam_id JOIN subjects s ON s.id=es.subject_id WHERE es.id IN ($subjectPlaceholders) AND es.class_id IN ($classPlaceholders) AND e.is_published=1 AND es.is_published=1");
+                $subjectParams = array_merge($exam_subject_ids, $class_ids);
+                $subjectQuery->bind_param($subjectTypes . $classTypes, ...$subjectParams);
+                $subjectQuery->execute();
+                $subjectsByClass = [];
+                $subjectResult = $subjectQuery->get_result();
+                while ($row = $subjectResult->fetch_assoc()) $subjectsByClass[(int)$row['class_id']][(int)$row['id']] = $row;
+                $subjectQuery->close();
+                $validSubjectCount = array_sum(array_map('count', $subjectsByClass));
+                if ($validSubjectCount !== count($exam_subject_ids)) throw new RuntimeException('One or more selected subjects are unavailable for the selected classes.');
+                foreach ($studentsById as $studentClassId) if (empty($subjectsByClass[$studentClassId])) throw new RuntimeException('Select at least one matching exam subject for each selected student’s class.');
+
+                $mysqli->begin_transaction();
+                $overrideTransactionStarted = true;
+                if ($action === 'retake_exam') {
+                    $adminId = (int)getUserId();
+                    $stmt = $mysqli->prepare('INSERT INTO exam_republish_log (student_id, exam_id, exam_subject_id, republished_by, reason, revoked_at) SELECT ?, es.exam_id, es.id, ?, ?, NULL FROM exam_subjects es WHERE es.id=? AND es.class_id=?');
+                    foreach ($student_ids as $studentId) {
+                        $studentClassId = $studentsById[$studentId];
+                        foreach ($subjectsByClass[$studentClassId] as $examSubjectId => $subject) {
+                            $stmt->bind_param('iisii', $studentId, $adminId, $reason, $examSubjectId, $studentClassId);
+                            $stmt->execute();
                         }
                     }
+                    $stmt->close();
+                    $message = count($student_ids) . ' student' . (count($student_ids) === 1 ? ' is' : 's are') . ' authorized for the selected examination subjects.';
                 } else {
-                    $message = 'Error preparing exam data query: ' . $mysqli->error;
+                    $stmt = $mysqli->prepare('UPDATE exam_republish_log SET revoked_at=NOW() WHERE student_id=? AND exam_subject_id=? AND revoked_at IS NULL');
+                    foreach ($student_ids as $studentId) {
+                        $studentClassId = $studentsById[$studentId];
+                        foreach ($subjectsByClass[$studentClassId] as $examSubjectId => $subject) {
+                            $stmt->bind_param('ii', $studentId, $examSubjectId);
+                            $stmt->execute();
+                        }
+                    }
+                    $stmt->close();
+                    $message = 'Overrides recalled for the selected students and subjects.';
                 }
+                $mysqli->commit();
+                $overrideTransactionStarted = false;
             } catch (Exception $e) {
+                if ($overrideTransactionStarted) $mysqli->rollback();
                 $message = 'Error processing retake request: ' . $e->getMessage();
             }
         }
@@ -524,6 +565,7 @@ try {
             <div class="card-body">
                         <form method="POST" action="generate_student_passwords.php" id="bulkPasswordGenerationForm" class="row g-3 align-items-end">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                    <input type="hidden" name="student_tab" value="override">
                     <div class="col-md-6">
                         <label class="form-label fw-bold" for="target_class_id">Students to update</label>
                         <select class="form-select" id="target_class_id" name="target_class_id" <?php echo !$has_class_id ? 'disabled' : ''; ?> required>
@@ -583,6 +625,14 @@ try {
         .student-management-tabs .nav-link.active{color:#fff;background:linear-gradient(120deg,#2463c5,#4b86e8);box-shadow:0 7px 18px rgba(36,99,197,.25)}
         .student-management-tabs .nav-link.active i{color:#2463c5}
         .student-tab-panel{padding-top:.35rem;animation:studentPanelIn .22s ease-out}
+        .retake-student-list,.retake-class-list,.retake-subject-list{max-height:240px;overflow-y:auto;background:#fbfcfe;border-color:#d8e0ea!important}
+        .retake-class-list,.retake-student-choices,.retake-subject-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem .6rem}
+        .retake-student-choice{display:flex;align-items:flex-start;gap:.35rem;min-width:0;width:100%;margin:0;padding:.45rem .5rem;border:1px solid #e2e8f0;border-radius:7px;background:#fff}
+        .retake-student-choice:hover{border-color:#b8c9df;background:#f2f7fd}
+        .retake-student-choice .form-check-input{flex:0 0 auto;margin:.12rem 0 0}
+        .retake-student-choice .form-check-label{min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:.875rem;line-height:1.35}
+        .retake-student-list>.d-flex{position:sticky;top:-.5rem;z-index:1;background:#fbfcfe;padding-top:.25rem}
+        @media(max-width:575.98px){.retake-class-list,.retake-student-choices,.retake-subject-choices{grid-template-columns:1fr}}
         .student-tab-heading{display:flex;align-items:center;gap:.9rem;margin:.5rem 0 1.1rem;padding:1rem 1.15rem;border:1px solid #e5ebf4;border-radius:15px;background:#fff;box-shadow:0 5px 18px rgba(33,52,80,.045)}
         .student-tab-heading-icon{display:grid;place-items:center;width:46px;height:46px;flex:0 0 46px;border-radius:14px;background:#edf4ff;color:#2865c2;font-size:1.1rem}
         .student-tab-heading h2{margin:0;color:#21334d;font-size:1.15rem;font-weight:750}
@@ -1070,43 +1120,49 @@ try {
             <div class="card-body">
                 <p class="text-muted small">Authorize students to retake specific examination subjects</p>
                 <form method="POST" id="retakeForm">
-                    <input type="hidden" name="action" value="retake_exam">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                     <div class="row">
                         <div class="col-md-4">
                             <div class="mb-3">
-                                <label class="form-label">Target Class</label>
-                                <select class="form-select" id="retake_class_id" name="class_id" required>
-                                    <option value="">Select Class...</option>
+                                <label class="form-label">Target Classes</label>
+                                <div id="retake_class_list" class="retake-class-list border rounded p-2">
                                     <?php foreach ($retake_classes as $c): ?>
-                                        <option value="<?php echo $c['id']; ?>"><?php echo htmlspecialchars($c['name']); ?></option>
+                                        <label class="form-check retake-student-choice"><input class="form-check-input retake-class-checkbox" type="checkbox" name="class_ids[]" value="<?php echo (int)$c['id']; ?>" data-class-name="<?php echo htmlspecialchars($c['name'], ENT_QUOTES); ?>"><span class="form-check-label"><?php echo htmlspecialchars($c['name']); ?></span></label>
                                     <?php endforeach; ?>
-                                </select>
+                                    <?php if (!$retake_classes): ?><span class="text-muted small">No classes available.</span><?php endif; ?>
+                                </div>
                             </div>
                         </div>
                         <div class="col-md-4">
                             <div class="mb-3">
-                                <label class="form-label">Select Student</label>
-                                <select class="form-select" id="retake_student_id" name="student_id" required>
-                                    <option value="">Waiting for Class...</option>
-                                </select>
+                                <label class="form-label">Students</label>
+                                <div id="retake_student_list" class="retake-student-list border rounded p-2" aria-live="polite">
+                                    <span class="text-muted small">Choose a class to load students.</span>
+                                </div>
                             </div>
                         </div>
                         <div class="col-md-4">
                             <div class="mb-3">
-                                <label class="form-label">Exam Subject</label>
-                                <select class="form-select" id="exam_subject_id" name="exam_subject_id" required>
-                                    <option value="">Waiting for Class...</option>
+                                <label class="form-label">Examination</label>
+                                <select class="form-select" id="retake_exam_id" required disabled>
+                                    <option value="">Choose class first...</option>
                                 </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Exam Subjects</label>
+                                <div id="retake_subject_list" class="retake-subject-list border rounded p-2" aria-live="polite"><span class="text-muted small">Choose class and examination first.</span></div>
                             </div>
                         </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Authorization Reason</label>
-                        <textarea class="form-control" id="reason" name="reason" rows="2" required placeholder="Reason for authorization..."></textarea>
+                        <textarea class="form-control" id="reason" name="reason" rows="2" placeholder="Required when granting an override..."></textarea>
                     </div>
-                    <button type="submit" class="btn btn-warning">
+                    <button type="submit" name="action" value="retake_exam" class="btn btn-warning" onclick="document.getElementById('reason').required=true">
                         Grant Retake Permission
+                    </button>
+                    <button type="submit" name="action" value="recall_exam" class="btn btn-outline-danger ms-2" onclick="document.getElementById('reason').required=false" formnovalidate>
+                        Recall Override
                     </button>
                 </form>
             </div>
@@ -1133,63 +1189,161 @@ try {
 </div>
 
 <script>
-// Handle class selection to load students and subjects
-document.getElementById('retake_class_id').addEventListener('change', function() {
-    var classId = this.value;
-    var studentSelect = document.getElementById('retake_student_id');
-    var subjectSelect = document.getElementById('exam_subject_id');
-    
-    // Clear existing options
-    studentSelect.innerHTML = '<option value="">Loading...</option>';
-    subjectSelect.innerHTML = '<option value="">Loading...</option>';
-    
-    if (classId) {
-        // Fetch students for this class
-        fetch('get_students_by_class.php?class_id=' + encodeURIComponent(classId))
-            .then(response => response.json())
-            .then(students => {
-                studentSelect.innerHTML = '<option value="">Select Student</option>';
-                
-                students.forEach(function(student) {
-                    var option = document.createElement('option');
-                    option.value = student.id;
-                    option.textContent = student.full_name;
-                    studentSelect.appendChild(option);
-                });
-                
-                if (students.length === 0) {
-                    studentSelect.innerHTML = '<option value="">No students in this class</option>';
-                }
-            })
-            .catch(error => {
-                console.error('Error loading students:', error);
-                studentSelect.innerHTML = '<option value="">Error loading students</option>';
-            });
-            
-        // Fetch exam subjects for this class
-        fetch('get_exam_subjects.php?class_id=' + encodeURIComponent(classId))
-            .then(response => response.json())
-            .then(examSubjects => {
-                subjectSelect.innerHTML = '<option value="">Select Exam Subject</option>';
-                
-                examSubjects.forEach(function(es) {
-                    var option = document.createElement('option');
-                    option.value = es.id;
-                    option.textContent = es.display_name;
-                    subjectSelect.appendChild(option);
-                });
-                
-                if (examSubjects.length === 0) {
-                    subjectSelect.innerHTML = '<option value="">No published exams for this class</option>';
-                }
-            })
-            .catch(error => {
-                console.error('Error loading exam subjects:', error);
-                subjectSelect.innerHTML = '<option value="">Error loading subjects</option>';
-            });
-    } else {
-        studentSelect.innerHTML = '<option value="">Select Class First</option>';
-        subjectSelect.innerHTML = '<option value="">Select Class First</option>';
+var studentList = document.getElementById('retake_student_list');
+var examSelect = document.getElementById('retake_exam_id');
+var subjectList = document.getElementById('retake_subject_list');
+var loadedSubjects = [];
+
+function renderOverrideStudents(classes, studentsByClass) {
+    studentList.innerHTML = '';
+    var students = [];
+    classes.forEach(function(classBox) {
+        (studentsByClass[classBox.value] || []).forEach(function(student) {
+            students.push({id: student.id, full_name: student.full_name, class_id: classBox.value, class_name: classBox.dataset.className});
+        });
+    });
+    if (!students.length) {
+        studentList.innerHTML = '<span class="text-muted small">No students found in the selected classes.</span>';
+        return;
+    }
+    var tools = document.createElement('div');
+    tools.className = 'd-flex justify-content-between align-items-center border-bottom pb-2 mb-2';
+    var count = document.createElement('span');
+    count.className = 'small text-muted';
+    count.textContent = students.length + ' students';
+    var selectAllLabel = document.createElement('label');
+    selectAllLabel.className = 'form-check mb-0 small';
+    var selectAll = document.createElement('input');
+    selectAll.type = 'checkbox';
+    selectAll.className = 'form-check-input';
+    var selectAllText = document.createElement('span');
+    selectAllText.className = 'form-check-label';
+    selectAllText.textContent = 'Select all';
+    selectAllLabel.append(selectAll, selectAllText);
+    tools.append(count, selectAllLabel);
+    studentList.appendChild(tools);
+    var choices = document.createElement('div');
+    choices.className = 'retake-student-choices';
+    students.forEach(function(student) {
+        var label = document.createElement('label');
+        label.className = 'form-check retake-student-choice';
+        var checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'form-check-input retake-student-checkbox';
+        checkbox.name = 'student_ids[]';
+        checkbox.value = student.id;
+        checkbox.dataset.classId = student.class_id;
+        var name = document.createElement('span');
+        name.className = 'form-check-label';
+        name.textContent = student.full_name + ' · ' + student.class_name;
+        label.append(checkbox, name);
+        choices.appendChild(label);
+    });
+    studentList.appendChild(choices);
+    selectAll.addEventListener('change', function() {
+        choices.querySelectorAll('.retake-student-checkbox').forEach(function(checkbox) { checkbox.checked = selectAll.checked; });
+    });
+    choices.addEventListener('change', function() {
+        var checkboxes = Array.from(choices.querySelectorAll('.retake-student-checkbox'));
+        selectAll.checked = checkboxes.every(function(checkbox) { return checkbox.checked; });
+        selectAll.indeterminate = checkboxes.some(function(checkbox) { return checkbox.checked; }) && !selectAll.checked;
+    });
+}
+
+function renderOverrideSubjects() {
+    subjectList.innerHTML = '';
+    var examId = examSelect.value;
+    var subjects = loadedSubjects.filter(function(subject) { return subject.exam_id.toString() === examId; });
+    if (!examId || !subjects.length) {
+        subjectList.innerHTML = '<span class="text-muted small">Choose an examination to load subjects.</span>';
+        return;
+    }
+    var choices = document.createElement('div');
+    choices.className = 'retake-subject-choices';
+    subjects.forEach(function(subject) {
+        var label = document.createElement('label');
+        label.className = 'form-check retake-student-choice';
+        var checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'form-check-input retake-subject-checkbox';
+        checkbox.name = 'exam_subject_ids[]';
+        checkbox.value = subject.id;
+        checkbox.dataset.classId = subject.class_id;
+        var name = document.createElement('span');
+        name.className = 'form-check-label';
+        name.textContent = subject.subject_name + ' · ' + subject.class_name;
+        label.append(checkbox, name);
+        choices.appendChild(label);
+    });
+    subjectList.appendChild(choices);
+}
+
+function loadOverrideSelections() {
+    var selectedClasses = Array.from(document.querySelectorAll('.retake-class-checkbox:checked'));
+    studentList.innerHTML = '<span class="text-muted small">Loading students...</span>';
+    subjectList.innerHTML = '<span class="text-muted small">Loading subjects...</span>';
+    examSelect.innerHTML = '<option value="">Loading examinations...</option>';
+    examSelect.disabled = true;
+    if (!selectedClasses.length) {
+        studentList.innerHTML = '<span class="text-muted small">Choose one or more classes to load students.</span>';
+        subjectList.innerHTML = '<span class="text-muted small">Choose classes and an examination first.</span>';
+        examSelect.innerHTML = '<option value="">Choose classes first...</option>';
+        return;
+    }
+    Promise.all(selectedClasses.map(function(classBox) {
+        var classId = encodeURIComponent(classBox.value);
+        return Promise.all([
+            fetch('get_students_by_class.php?class_id=' + classId).then(function(response) { return response.json(); }),
+            fetch('get_exam_subjects.php?class_id=' + classId).then(function(response) { return response.json(); })
+        ]).then(function(results) { return {classBox: classBox, students: results[0], subjects: results[1]}; });
+    })).then(function(results) {
+        var studentsByClass = {};
+        loadedSubjects = [];
+        results.forEach(function(result) {
+            studentsByClass[result.classBox.value] = result.students;
+            result.subjects.forEach(function(subject) { loadedSubjects.push(subject); });
+        });
+        renderOverrideStudents(selectedClasses, studentsByClass);
+        var exams = new Map();
+        loadedSubjects.forEach(function(subject) { exams.set(subject.exam_id.toString(), subject.exam_title); });
+        examSelect.innerHTML = '<option value="">Select Examination</option>';
+        exams.forEach(function(title, id) {
+            var option = document.createElement('option');
+            option.value = id;
+            option.textContent = title;
+            examSelect.appendChild(option);
+        });
+        examSelect.disabled = exams.size === 0;
+        if (!exams.size) examSelect.innerHTML = '<option value="">No published exams for these classes</option>';
+        renderOverrideSubjects();
+    }).catch(function(error) {
+        console.error('Error loading override choices:', error);
+        studentList.innerHTML = '<span class="text-danger small">Could not load class choices.</span>';
+        subjectList.innerHTML = '<span class="text-danger small">Could not load exam subjects.</span>';
+        examSelect.innerHTML = '<option value="">Could not load examinations</option>';
+    });
+}
+
+document.querySelectorAll('.retake-class-checkbox').forEach(function(checkbox) {
+    checkbox.addEventListener('change', loadOverrideSelections);
+});
+examSelect.addEventListener('change', renderOverrideSubjects);
+
+document.getElementById('retakeForm').addEventListener('submit', function(event) {
+    if (!this.querySelector('.retake-student-checkbox:checked')) {
+        event.preventDefault();
+        alert('Select at least one student.');
+        return;
+    }
+    if (!this.querySelector('.retake-subject-checkbox:checked')) {
+        event.preventDefault();
+        alert('Select at least one exam subject.');
+        return;
+    }
+    if (event.submitter && event.submitter.value === 'retake_exam' && !document.getElementById('reason').value.trim()) {
+        event.preventDefault();
+        document.getElementById('reason').required = true;
+        document.getElementById('reason').reportValidity();
     }
 });
 </script>

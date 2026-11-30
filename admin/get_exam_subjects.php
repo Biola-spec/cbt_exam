@@ -13,7 +13,7 @@ if (isset($_GET['class_id'])) {
             $mysqli = getDBConnection();
             if ($mysqli) {
                 // Get published exam subjects for this class
-                $stmt = $mysqli->prepare("SELECT es.id, e.title as exam_title, s.name as subject_name, c.name as class_name
+                $stmt = $mysqli->prepare("SELECT es.id, es.exam_id, e.title as exam_title, s.name as subject_name, c.name as class_name
                                          FROM exam_subjects es
                                          JOIN exams e ON es.exam_id = e.id
                                          JOIN subjects s ON es.subject_id = s.id

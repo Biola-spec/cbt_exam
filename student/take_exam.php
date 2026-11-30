@@ -229,7 +229,7 @@ try {
     $submitted_attempt = $stmt->get_result()->fetch_assoc();
     
     if ($submitted_attempt) {
-        $stmt = $mysqli->prepare("SELECT id FROM exam_republish_log WHERE student_id = ? AND exam_subject_id = ? ORDER BY republished_at DESC LIMIT 1");
+        $stmt = $mysqli->prepare("SELECT id FROM exam_republish_log WHERE student_id = ? AND exam_subject_id = ? AND revoked_at IS NULL ORDER BY republished_at DESC LIMIT 1");
         $stmt->bind_param("ii", $current_user_id, $exam_subject_id);
         $stmt->execute();
         if (!$stmt->get_result()->fetch_assoc()) {

@@ -108,7 +108,7 @@ try {
                  WHERE student_id = ? AND exam_subject_id = es.id AND submitted_at IS NULL 
                  ORDER BY started_at DESC LIMIT 1) as in_progress_attempt_id,
                  (SELECT republished_at FROM exam_republish_log
-                  WHERE student_id = ? AND exam_subject_id = es.id
+                  WHERE student_id = ? AND exam_subject_id = es.id AND revoked_at IS NULL
                   ORDER BY republished_at DESC LIMIT 1) as last_retake_at
               FROM exam_subjects es
               JOIN exams e ON es.exam_id = e.id

@@ -188,7 +188,8 @@ CREATE TABLE `exam_republish_log` (
   `exam_subject_id` int(11) DEFAULT NULL,
   `republished_by` int(11) DEFAULT NULL,
   `republished_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `reason` text DEFAULT NULL
+  `reason` text DEFAULT NULL,
+  `revoked_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- --------------------------------------------------------
