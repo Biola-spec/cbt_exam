@@ -681,6 +681,22 @@ function parseQuestionsFromFile($content, $import_type = 'objective', &$issues =
         if (!preg_match('/^\s*\d+[\.)]/u', $line) && !preg_match('/\b(?:ANSWER|ANS)\b/i', $line)) {
             return $line;
         }
+
+        // Only split inline A-D markers when the full ordered choice set is
+        // present. A single terminal "A." or "B." can be part of math such
+        // as "find 5A." or "find A + B." and must stay in the question stem.
+        preg_match_all('/(?=([A-F])[ \t]*[\.)])/iu', $line, $label_matches, PREG_OFFSET_CAPTURE);
+        $next_expected_label = 'A';
+        foreach ($label_matches[1] as $label_match) {
+            if (strtoupper($label_match[0]) === $next_expected_label) {
+                $next_expected_label = chr(ord($next_expected_label) + 1);
+                if ($next_expected_label === 'E') break;
+            }
+        }
+        if ($next_expected_label !== 'E') {
+            return $line;
+        }
+
         $line = preg_replace('/[ \t]*(?=(?:[A-F][ \t]*[\.)]|(?:ANSWER|ANS)[ \t]*[:.\-]))/iu', "\n", $line);
         return $line;
     }, $content);

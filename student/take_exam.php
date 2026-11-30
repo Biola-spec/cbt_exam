@@ -38,7 +38,7 @@ $current_passage = null; // Store the current passage for this question
 // Function to sanitize HTML content while allowing safe tags like images
 function sanitizeHtml($text) {
     // Preserve MathML structure so equations, fractions, roots, and matrices remain readable.
-    $allowed_tags = '<p><br><strong><em><b><i><u><img><span><div><ul><ol><li><h1><h2><h3><h4><h5><h6><math><mrow><mi><mn><mo><mtext><mspace><mfrac><msqrt><mroot><msup><msub><msubsup><munderover><munder><mover><mmultiscripts><mtable><mtr><mtd><mfenced><menclose><mstyle><mpadded><mphantom><merror><annotation><svg><g><rect><ellipse><circle><line><polygon><polyline><path><text><tspan>';
+    $allowed_tags = '<p><br><strong><em><b><i><u><img><span><div><ul><ol><li><h1><h2><h3><h4><h5><h6><math><mrow><mi><mn><mo><mtext><ms><mspace><mfrac><msqrt><mroot><msup><msub><msubsup><munderover><munder><mover><mmultiscripts><mtable><mtr><mtd><mfenced><menclose><mstyle><mpadded><mphantom><merror><annotation><semantics><maction><maligngroup><malignmark><mprescripts><none><svg><g><rect><ellipse><circle><line><polygon><polyline><path><text><tspan>';
     $text = strip_tags($text, $allowed_tags);
     
     // Additional security: Remove any javascript or on* attributes
@@ -835,7 +835,7 @@ if (!empty($questions)) {
         .option-label { position: relative; display: flex; align-items: center; gap: .8rem; padding: .75rem .9rem; border: 1px solid #dce5ef; border-radius: 12px; background: #fff; line-height: 1.5; }
         .option-label input { position: absolute; width: 1px; height: 1px; opacity: 0; }
         .option-key { display: inline-flex; flex: 0 0 34px; width: 34px; height: 34px; align-items: center; justify-content: center; border: 1px solid #cbd5e1; border-radius: 10px; background: #f1f5f9; color: #334155; font-size: .84rem; font-weight: 800; }
-        .option-copy { flex: 1; color: #253b56; font-size: .95rem; }
+        .option-copy { flex: 1; min-width: 0; color: #253b56; font-size: .95rem; }
         .option-label:hover { border-color: #8bb7e0; background: #f7fbff; }
         .option-label:focus-within { outline: 3px solid rgba(40,119,183,.24); outline-offset: 2px; }
         .option-label.active { border-color: #2877b7; background: #edf6ff; color: #123e67; box-shadow: 0 0 0 2px rgba(40,119,183,.1); }
