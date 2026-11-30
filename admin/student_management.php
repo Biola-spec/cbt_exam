@@ -626,13 +626,14 @@ try {
         .student-management-tabs .nav-link.active i{color:#2463c5}
         .student-tab-panel{padding-top:.35rem;animation:studentPanelIn .22s ease-out}
         .retake-student-list,.retake-class-list,.retake-subject-list{max-height:240px;overflow-y:auto;background:#fbfcfe;border-color:#d8e0ea!important}
-        .retake-class-list,.retake-student-choices,.retake-subject-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem .6rem}
+        .retake-class-list,.retake-student-choices,.retake-subject-choices{display:grid;grid-template-columns:minmax(0,1fr);gap:.4rem}
         .retake-student-choice{display:flex;align-items:flex-start;gap:.35rem;min-width:0;width:100%;margin:0;padding:.45rem .5rem;border:1px solid #e2e8f0;border-radius:7px;background:#fff}
         .retake-student-choice:hover{border-color:#b8c9df;background:#f2f7fd}
         .retake-student-choice .form-check-input{flex:0 0 auto;margin:.12rem 0 0}
-        .retake-student-choice .form-check-label{min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:.875rem;line-height:1.35}
+        .retake-student-choice>span{flex:1;min-width:0}
+        .retake-student-choice .form-check-label{display:block;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:normal;font-size:.875rem;line-height:1.35}
+        .retake-student-choice .retake-student-class{display:block;margin-top:.1rem;color:#66758a;font-size:.78rem;line-height:1.3}
         .retake-student-list>.d-flex{position:sticky;top:-.5rem;z-index:1;background:#fbfcfe;padding-top:.25rem}
-        @media(max-width:575.98px){.retake-class-list,.retake-student-choices,.retake-subject-choices{grid-template-columns:1fr}}
         .student-tab-heading{display:flex;align-items:center;gap:.9rem;margin:.5rem 0 1.1rem;padding:1rem 1.15rem;border:1px solid #e5ebf4;border-radius:15px;background:#fff;box-shadow:0 5px 18px rgba(33,52,80,.045)}
         .student-tab-heading-icon{display:grid;place-items:center;width:46px;height:46px;flex:0 0 46px;border-radius:14px;background:#edf4ff;color:#2865c2;font-size:1.1rem}
         .student-tab-heading h2{margin:0;color:#21334d;font-size:1.15rem;font-weight:750}
@@ -1235,8 +1236,13 @@ function renderOverrideStudents(classes, studentsByClass) {
         checkbox.dataset.classId = student.class_id;
         var name = document.createElement('span');
         name.className = 'form-check-label';
-        name.textContent = student.full_name + ' · ' + student.class_name;
-        label.append(checkbox, name);
+        name.textContent = student.full_name;
+        var className = document.createElement('span');
+        className.className = 'retake-student-class';
+        className.textContent = student.class_name;
+        var details = document.createElement('span');
+        details.append(name, className);
+        label.append(checkbox, details);
         choices.appendChild(label);
     });
     studentList.appendChild(choices);
@@ -1271,8 +1277,13 @@ function renderOverrideSubjects() {
         checkbox.dataset.classId = subject.class_id;
         var name = document.createElement('span');
         name.className = 'form-check-label';
-        name.textContent = subject.subject_name + ' · ' + subject.class_name;
-        label.append(checkbox, name);
+        name.textContent = subject.subject_name;
+        var className = document.createElement('span');
+        className.className = 'retake-student-class';
+        className.textContent = subject.class_name;
+        var details = document.createElement('span');
+        details.append(name, className);
+        label.append(checkbox, details);
         choices.appendChild(label);
     });
     subjectList.appendChild(choices);
