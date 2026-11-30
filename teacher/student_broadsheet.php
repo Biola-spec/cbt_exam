@@ -18,6 +18,7 @@ $subjects = [];
 $subject_options = [];
 $students = [];
 $attempts = [];
+$override_retake_attempts = [];
 $resit_requests = [];
 $resit_workflow_available = false;
 $selected_class_id = isset($_GET['class_id']) ? (int)$_GET['class_id'] : 0;
@@ -240,7 +241,11 @@ try {
         }
         $stmt->close();
 
-        $stmt = $mysqli->prepare("SELECT ea.student_id,
+        $stmt = $mysqli->prepare("SELECT ea.student_id, ea.id AS attempt_id,
+                                         EXISTS (SELECT 1 FROM exam_republish_log erl
+                                                 WHERE erl.student_id=ea.student_id
+                                                   AND erl.exam_subject_id=ea.exam_subject_id
+                                                   AND erl.republished_at<=ea.submitted_at) AS authorized_retake,
                                          CASE WHEN EXISTS (SELECT 1 FROM student_answers sa WHERE sa.attempt_id=ea.id)
                                               THEN (SELECT COALESCE(SUM(CASE
                                                   WHEN COALESCE(q.question_type,'objective')='objective' AND sa.selected_answer IS NOT NULL AND sa.selected_answer=q.correct_answer THEN c.marks_per_question
@@ -263,11 +268,14 @@ try {
                                   WHERE ea.exam_id = ?
                                     AND ea.exam_subject_id = ?
                                     AND ea.submitted_at IS NOT NULL
-                                  ORDER BY ea.student_id, ea.submitted_at DESC, ea.id DESC");
+                                  ORDER BY ea.student_id, ea.submitted_at ASC, ea.id ASC");
         $stmt->bind_param('ii', $selected_exam_id, $selection['exam_subject_id']);
         $stmt->execute();
         $result = $stmt->get_result();
         while ($row = $result->fetch_assoc()) {
+            if ((int)$row['authorized_retake'] === 1) {
+                $override_retake_attempts[$row['student_id']] = $row;
+            }
             if (!isset($attempts[$row['student_id']])) {
                 $attempts[$row['student_id']] = $row;
             }
@@ -288,6 +296,43 @@ try {
             while ($row = $result->fetch_assoc()) {
                 if (!isset($resit_requests[$row['student_id']])) {
                     $resit_requests[$row['student_id']] = $row;
+                }
+            }
+            $stmt->close();
+
+            $stmt = $mysqli->prepare("SELECT rr.id AS request_id, ea.student_id, ea.score AS stored_score,
+                                             ea.total_questions, ea.submitted_at, c.marks_per_question,
+                                             (SELECT COUNT(*) FROM questions q
+                                              WHERE q.exam_subject_id=ea.exam_subject_id
+                                                AND COALESCE(q.question_type,'objective')='objective') AS objective_questions,
+                                             (SELECT COALESCE(SUM(q.theory_marks),0) FROM questions q
+                                              WHERE q.exam_subject_id=ea.exam_subject_id
+                                                AND q.question_type='theory') AS theory_total_marks,
+                                             CASE WHEN EXISTS (SELECT 1 FROM student_answers sa WHERE sa.attempt_id=ea.id)
+                                                  THEN (SELECT COALESCE(SUM(CASE
+                                                      WHEN COALESCE(q.question_type,'objective')='objective' AND sa.selected_answer IS NOT NULL AND sa.selected_answer=q.correct_answer THEN c.marks_per_question
+                                                      WHEN q.question_type='theory' THEN COALESCE(sa.awarded_marks,0)
+                                                      ELSE 0 END),0)
+                                                        FROM student_answers sa JOIN questions q ON q.id=sa.question_id
+                                                        WHERE sa.attempt_id=ea.id)
+                                                  ELSE ea.score END AS score,
+                                             rr.penalty_percentage
+                                      FROM resit_requests rr
+                                      JOIN exam_attempts ea ON ea.exam_subject_id=rr.resit_exam_subject_id
+                                          AND ea.student_id=rr.student_id AND ea.submitted_at IS NOT NULL
+                                      JOIN exam_subjects res ON res.id=ea.exam_subject_id
+                                      JOIN classes c ON c.id=res.class_id
+                                      WHERE rr.exam_subject_id=? AND rr.status='approved'
+                                      ORDER BY ea.student_id,ea.submitted_at DESC,ea.id DESC");
+            $stmt->bind_param('i', $selection['exam_subject_id']);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            while ($row = $result->fetch_assoc()) {
+                $studentId = (int)$row['student_id'];
+                if (isset($resit_requests[$studentId])
+                    && (int)$resit_requests[$studentId]['id'] === (int)$row['request_id']
+                    && !isset($resit_requests[$studentId]['attempt'])) {
+                    $resit_requests[$studentId]['attempt'] = $row;
                 }
             }
             $stmt->close();
@@ -463,6 +508,7 @@ updateSubjectOptions();
                     <th>Percentage</th>
                     <th>Status</th>
                     <th>Submitted</th>
+                    <th>Retake Result</th>
                     <th>Resit Action</th>
                 </tr>
             </thead>
@@ -471,6 +517,13 @@ updateSubjectOptions();
                     <?php foreach ($students as $index => $student): ?>
                         <?php
                         $attempt = $attempts[$student['student_id']] ?? null;
+                        $resit_request = $resit_requests[$student['student_id']] ?? null;
+                        $resit_attempt = $resit_request['attempt'] ?? null;
+                        $override_retake_attempt = $override_retake_attempts[$student['student_id']] ?? null;
+                        $retake_attempt = $resit_attempt ?: $override_retake_attempt;
+                        $retake_penalty_percentage = $resit_attempt && $resit_request
+                            ? (float)$resit_request['penalty_percentage']
+                            : 0.0;
                         $score = null;
                         $max_score = null;
                         $percentage = null;
@@ -484,6 +537,18 @@ updateSubjectOptions();
                             }
                             $score = $attempt['score'] === null ? null : (float)$attempt['score'];
                             $percentage = $score !== null && $max_score > 0 ? ($score / $max_score) * 100 : null;
+                        }
+                        $retake_score = null;
+                        $retake_max_score = null;
+                        $retake_final_score = null;
+                        $retake_percentage = null;
+                        if ($retake_attempt && $retake_attempt['score'] !== null) {
+                            $retake_marks_per_question = (float)$retake_attempt['marks_per_question'];
+                            $retake_max_score = ((int)$retake_attempt['objective_questions'] * $retake_marks_per_question) + (float)$retake_attempt['theory_total_marks'];
+                            if ($retake_max_score <= 0) $retake_max_score = (int)$retake_attempt['total_questions'] * $retake_marks_per_question;
+                            $retake_score = (float)$retake_attempt['score'];
+                            $retake_final_score = $retake_score * (1 - ($retake_penalty_percentage / 100));
+                            $retake_percentage = $retake_max_score > 0 ? ($retake_final_score / $retake_max_score) * 100 : null;
                         }
                         ?>
                         <tr>
@@ -504,7 +569,22 @@ updateSubjectOptions();
                                 <td class="text-muted">-</td>
                             <?php endif; ?>
                             <td>
-                                <?php $resit_request = $resit_requests[$student['student_id']] ?? null; ?>
+                                <?php if ($retake_attempt && $retake_score !== null): ?>
+                                    <div class="fw-semibold"><?php echo number_format($retake_score, 2); ?> / <?php echo number_format($retake_max_score, 2); ?></div>
+                                    <?php if ($retake_penalty_percentage > 0): ?><div class="small text-muted">After <?php echo number_format($retake_penalty_percentage, 2); ?>% penalty: <?php echo number_format($retake_final_score, 2); ?></div><?php endif; ?>
+                                    <?php if ($retake_percentage !== null): ?><div class="small text-muted"><?php echo number_format($retake_percentage, 2); ?>% final</div><?php endif; ?>
+                                    <div class="small text-muted"><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($retake_attempt['submitted_at']))); ?></div>
+                                <?php elseif ($retake_attempt): ?>
+                                    <span class="badge bg-warning text-dark">Marking pending</span>
+                                <?php elseif ($resit_request && $resit_request['status'] === 'approved'): ?>
+                                    <span class="small text-muted">Not taken yet</span>
+                                <?php elseif ($resit_request && $resit_request['status'] === 'pending'): ?>
+                                    <span class="small text-muted">Awaiting approval</span>
+                                <?php else: ?>
+                                    <span class="text-muted">—</span>
+                                <?php endif; ?>
+                            </td>
+                            <td>
                                 <?php if (!$resit_workflow_available): ?>
                                     <span class="small text-danger">Import resit_workflow.sql</span>
                                 <?php elseif (!$attempt): ?>
