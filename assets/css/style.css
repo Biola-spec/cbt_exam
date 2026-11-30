@@ -292,6 +292,18 @@ footer .text-muted { color: #91a4b5 !important; }
     white-space: pre-wrap;
 }
 
+.question-bank-content math {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    vertical-align: middle;
+}
+
+.question-bank-content math[display="block"] {
+    display: block;
+}
+
 @media (max-width: 767.98px) {
     body > .container, body > div.container { padding: 1rem 1rem 2rem; }
     .dashboard-header { padding: 1.25rem; border-radius: 13px; }

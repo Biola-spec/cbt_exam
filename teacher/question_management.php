@@ -1889,8 +1889,9 @@ function fullyDecodeHtml($content) {
 // Function to sanitize HTML content while allowing safe tags like images
 function sanitizeHtml($text) {
     // Allow only safe HTML tags (like img, p, br, strong, em, b, i, u)
-    // Added MathML tags support
-    $allowed_tags = '<p><br><strong><em><b><i><u><img><span><div><ul><ol><li><h1><h2><h3><h4><h5><h6><table><thead><tbody><tfoot><tr><th><td><caption><math><mfrac><mi><mn><mo><msup><msub><mrow><msqrt><mroot><annotation><mstyle><merror><mpadded><mphantom><mfenced><menclose><mtext><munderover><munder><mover><msubsup><mmultiscripts><mtable><mtr><mtd><svg><g><rect><ellipse><circle><line><polygon><polyline><path><text><tspan>';
+    // Keep the full MathML structure used by imported equations, including tokens
+    // that follow matrices and other grouped expressions.
+    $allowed_tags = '<p><br><strong><em><b><i><u><img><span><div><ul><ol><li><h1><h2><h3><h4><h5><h6><table><thead><tbody><tfoot><tr><th><td><caption><math><mrow><mi><mn><mo><mtext><ms><mspace><mfrac><msqrt><mroot><msup><msub><msubsup><munderover><munder><mover><mmultiscripts><mtable><mtr><mtd><mfenced><menclose><mstyle><mpadded><mphantom><merror><annotation><semantics><maction><maligngroup><malignmark><mprescripts><none><svg><g><rect><ellipse><circle><line><polygon><polyline><path><text><tspan>';
     $text = strip_tags($text, $allowed_tags);
     
     // Additional security: Remove any javascript or on* attributes
