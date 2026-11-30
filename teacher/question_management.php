@@ -1270,6 +1270,21 @@ function convertOMMLtoMathML($node) {
         return "<$targetTag>" . htmlspecialchars($text) . "</$targetTag>";
     }
 
+    if ($nodeName === 'm:mr') {
+        $mathml = '<mtr>';
+        foreach ($node->childNodes as $cell) {
+            if ($cell->nodeName !== 'm:e') continue;
+            $mathml .= '<mtd>';
+            foreach ($cell->childNodes as $cellContent) {
+                if ($cellContent->nodeType === XML_ELEMENT_NODE) {
+                    $mathml .= convertOMMLtoMathML($cellContent);
+                }
+            }
+            $mathml .= '</mtd>';
+        }
+        return $mathml . '</mtr>';
+    }
+
     // Handle delimiters (m:d) - opening and closing chars
     if ($nodeName === 'm:d') {
         $open = '(';
