@@ -1067,6 +1067,7 @@ if (!empty($questions)) {
                     <button type="button" class="btn-sci" value="pow">x²</button>
                     <button type="button" class="btn-sci" value="pi">π</button>
                     <button type="button" class="btn-sci" value="exp">exp</button>
+                    <button type="button" class="btn-sci" value="angle" id="calcAngleMode">DEG</button>
 
                     <button type="button" class="btn-ac clear-btn" value="all-clear">AC</button>
                     <button type="button" class="btn-op" value="/">÷</button>
@@ -1155,61 +1156,25 @@ function confirmFinishExam() {
 
 // Calculator Logic
 <?php if ($exam_subject && isset($exam_subject['show_calculator']) && $exam_subject['show_calculator']): ?>
-// Override mathjs trig functions to use degrees and log to use base 10 globally
-if (typeof math !== 'undefined') {
-    math.import({
-        sin: function(x) {
-            if (typeof x === 'number') {
-                return Math.sin(x * Math.PI / 180);
-            }
-            if (x && x.isUnit) {
-                return math.sin(x);
-            }
-            return Math.sin(x * Math.PI / 180);
-        },
-        cos: function(x) {
-            if (typeof x === 'number') {
-                return Math.cos(x * Math.PI / 180);
-            }
-            if (x && x.isUnit) {
-                return math.cos(x);
-            }
-            return Math.cos(x * Math.PI / 180);
-        },
-        tan: function(x) {
-            if (typeof x === 'number') {
-                return Math.tan(x * Math.PI / 180);
-            }
-            if (x && x.isUnit) {
-                return math.tan(x);
-            }
-            return Math.tan(x * Math.PI / 180);
-        },
-        log: function(x) {
-            if (typeof x === 'number') {
-                return Math.log10(x);
-            }
-            return math.log10(x);
-        }
-    }, {override: true});
-}
-
 const calculator = {
     expression: '',
     result: null,
+    angleMode: 'deg',
 };
 
 function updateDisplay() {
     const display = document.querySelector('#calcDisplay');
     if (display) {
-        display.value = calculator.expression || '0';
+        display.value = calculator.result !== null
+            ? math.format(calculator.result, {precision: 12})
+            : calculator.expression || '0';
     }
 }
 
 function handleInput(val) {
     if (calculator.result !== null) {
         // If we just got a result and start typing a number, start fresh
-        if (!isNaN(val) || val === '.' || val === '(' || ['sin', 'cos', 'tan', 'log', 'sqrt', 'exp'].includes(val)) {
+        if (!isNaN(val) || val === '.' || val === '(' || val === 'pi' || ['sin', 'cos', 'tan', 'log', 'sqrt', 'exp'].includes(val)) {
             calculator.expression = '';
         } else {
             // If it's an operator, continue from result
@@ -1221,7 +1186,7 @@ function handleInput(val) {
     if (['sin', 'cos', 'tan', 'log', 'sqrt', 'exp'].includes(val)) {
         calculator.expression += val + '(';
     } else if (val === 'pi') {
-        calculator.expression += 'PI';
+        calculator.expression += 'pi';
     } else if (val === 'pow') {
         calculator.expression += '^2';
     } else if (val === '*') {
@@ -1263,15 +1228,24 @@ function handleBackspace() {
 function calculateResult() {
     if (!calculator.expression) return;
     try {
-        // Clean expression for mathjs
-        let expr = calculator.expression;
-        const res = math.evaluate(expr);
-        calculator.result = parseFloat(res.toFixed(8));
-        calculator.expression = calculator.result.toString();
+        const angleScale = calculator.angleMode === 'deg' ? Math.PI / 180 : 1;
+        const scope = {
+            sin: value => Math.sin(value * angleScale),
+            cos: value => Math.cos(value * angleScale),
+            tan: value => {
+                const radians = value * angleScale;
+                if (Math.abs(Math.cos(radians)) < 1e-12) throw new Error('Tangent is undefined at this angle');
+                return Math.tan(radians);
+            },
+            log: value => Math.log10(value),
+        };
+        const result = math.evaluate(calculator.expression, scope);
+        if (typeof result !== 'number' || !Number.isFinite(result)) throw new Error('Result is not a finite number');
+        calculator.result = result;
+        calculator.expression = result.toString();
         updateDisplay();
     } catch (error) {
-        alert('Invalid Expression');
-        resetCalculator();
+        alert(error.message === 'Tangent is undefined at this angle' ? error.message : 'Invalid expression');
     }
 }
 
@@ -1301,6 +1275,13 @@ if (keys) {
 
         if (val === '=') {
             calculateResult();
+            return;
+        }
+
+        if (val === 'angle') {
+            calculator.angleMode = calculator.angleMode === 'deg' ? 'rad' : 'deg';
+            const angleButton = document.getElementById('calcAngleMode');
+            if (angleButton) angleButton.textContent = calculator.angleMode.toUpperCase();
             return;
         }
 
