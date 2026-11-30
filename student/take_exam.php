@@ -102,8 +102,6 @@ function cleanOptionDisplay($text) {
 
 try {
     $mysqli = getDBConnection();
-    ensureTheoryExamSchema($mysqli);
-    
     // Get current user ID and store in a variable to avoid pass by reference error
     $current_user_id = getUserId();
     
@@ -621,8 +619,12 @@ if (!empty($questions)) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Take Exam - CBT Exam System</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preload" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></noscript>
+    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet"></noscript>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
@@ -1099,8 +1101,6 @@ if (!empty($questions)) {
     </div>
     <?php endif; ?>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/10.6.4/math.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 // Time limit countdown
 var timeRemaining = <?php echo $time_remaining; ?>;
@@ -1227,6 +1227,18 @@ function handleBackspace() {
 
 function calculateResult() {
     if (!calculator.expression) return;
+    if (typeof math === 'undefined') {
+        const display = document.querySelector('#calcDisplay');
+        if (display) display.value = 'Loading calculator…';
+        loadCalculatorLibrary().then(() => {
+            updateDisplay();
+            calculateResult();
+        }).catch(() => {
+            updateDisplay();
+            alert('Calculator functions could not load. Check your internet connection.');
+        });
+        return;
+    }
     try {
         const angleScale = calculator.angleMode === 'deg' ? Math.PI / 180 : 1;
         const scope = {
@@ -1253,6 +1265,21 @@ function resetCalculator() {
     calculator.expression = '';
     calculator.result = null;
     updateDisplay();
+}
+
+let calculatorLibraryPromise = null;
+function loadCalculatorLibrary() {
+    if (typeof math !== 'undefined') return Promise.resolve();
+    if (!calculatorLibraryPromise) {
+        calculatorLibraryPromise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/mathjs/10.6.4/math.min.js';
+            script.onload = resolve;
+            script.onerror = reject;
+            document.head.appendChild(script);
+        });
+    }
+    return calculatorLibraryPromise;
 }
 
 const keys = document.querySelector('.calc-keys');
@@ -1298,6 +1325,7 @@ const closeCalc = document.getElementById('closeCalc');
 if (toggleCalc) {
     toggleCalc.addEventListener('click', () => {
         calcContainer.style.display = calcContainer.style.display === 'block' ? 'none' : 'block';
+        if (calcContainer.style.display === 'block') loadCalculatorLibrary().catch(() => alert('Calculator functions could not load. Check your internet connection.'));
     });
 }
 
