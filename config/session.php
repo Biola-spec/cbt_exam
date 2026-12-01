@@ -337,11 +337,12 @@ function logout() {
 function authenticateUser($email, $password) {
     require_once __DIR__ . '/database.php';
     $mysqli = getDBConnection();
+    $email = strtolower(trim((string)$email));
 
     // The database is authoritative for live accounts and password changes.
     // In particular, do not require a teacher to have a class allocation to log in.
     if ($mysqli) {
-        $stmt = $mysqli->prepare("SELECT id, email, password, full_name, role FROM users WHERE email = ? LIMIT 1");
+        $stmt = $mysqli->prepare("SELECT id, email, password, full_name, role FROM users WHERE LOWER(email) = ? LIMIT 1");
         if (!$stmt) return false;
         $stmt->bind_param('s', $email);
         $stmt->execute();
@@ -358,15 +359,24 @@ function authenticateUser($email, $password) {
     global $users_file;
     if (!file_exists($users_file)) return false;
     $users = json_decode(file_get_contents($users_file), true);
-    if (!is_array($users) || !isset($users[$email]['password']) || !password_verify($password, $users[$email]['password'])) {
+    $user = false;
+    if (is_array($users)) {
+        foreach ($users as $storedEmail => $storedUser) {
+            if (strtolower(trim((string)$storedEmail)) === $email) {
+                $user = $storedUser;
+                break;
+            }
+        }
+    }
+    if (!$user || !isset($user['password']) || !password_verify($password, $user['password'])) {
         return false;
     }
 
     return [
         'id' => md5($email),
         'email' => $email,
-        'full_name' => $users[$email]['full_name'] ?? '',
-        'role' => $users[$email]['role'] ?? ''
+        'full_name' => $user['full_name'] ?? '',
+        'role' => $user['role'] ?? ''
     ];
 }
 ?>
