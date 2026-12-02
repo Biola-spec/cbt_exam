@@ -137,7 +137,7 @@ function authenticateStudentWithSubjectCode($email, $subject_code) {
         JOIN subjects s ON s.subject_code = ?
         JOIN exam_subjects es ON es.subject_id = s.id AND es.class_id = u.class_id AND es.is_published = 1
         JOIN exams e ON e.id = es.exam_id AND e.is_published = 1
-        WHERE LOWER(u.email) = ? AND u.role = 'student' AND u.class_id IS NOT NULL
+        WHERE u.email = ? AND u.role = 'student' AND u.class_id IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM entrance_exams ee WHERE ee.exam_subject_id=es.id)
         LIMIT 1");
     if (!$stmt) return false;
@@ -152,7 +152,7 @@ function authenticateStudentWithPassword(string $email, string $password) {
     $email = strtolower(trim($email));
     $mysqli = getDBConnection();
     if (!$mysqli) return false;
-    $stmt = $mysqli->prepare("SELECT id, email, full_name, role, password FROM users WHERE LOWER(email) = ? AND role = 'student' LIMIT 1");
+    $stmt = $mysqli->prepare("SELECT id, email, full_name, role, password FROM users WHERE email = ? AND role = 'student' LIMIT 1");
     if (!$stmt) return false;
     $stmt->bind_param('s', $email);
     $stmt->execute();
@@ -286,10 +286,11 @@ $body_class = 'login-page-bg';
                             </div>
                             <?php endif; ?>
                             <div class="d-grid">
-                                <button type="submit" class="btn btn-success btn-lg">
+                                <button type="submit" id="studentLoginSubmit" class="btn btn-success btn-lg">
                                     <i class="fas fa-sign-in-alt me-1"></i> Sign In as Student
                                 </button>
                             </div>
+                            <div id="studentLoginStatus" class="form-text text-center mt-2" role="status" aria-live="polite" hidden></div>
                             <?php if ($student_exam_access_mode): ?>
                             <div class="text-center mt-3"><a href="student/dashboard.php">Return to dashboard</a></div>
                             <?php endif; ?>
@@ -321,8 +322,29 @@ function togglePasswordVisibility(fieldId) {
     }
 }
 
+// Let students know the login request is being processed, and prevent repeat
+// submissions when a weak connection makes the server response take longer.
+document.querySelector('#student form')?.addEventListener('submit', function () {
+    const button = document.getElementById('studentLoginSubmit');
+    const status = document.getElementById('studentLoginStatus');
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Checking details…';
+    if (status) {
+        status.hidden = false;
+        status.textContent = 'Signing in. A slow connection may take a little longer; please keep this page open.';
+    }
+});
+
 // Browsers may restore previously entered credentials when returning to this page.
 window.addEventListener('pageshow', function () {
+    const submitButton = document.getElementById('studentLoginSubmit');
+    if (submitButton) {
+        submitButton.disabled = false;
+        submitButton.innerHTML = '<i class="fas fa-sign-in-alt me-1"></i> Sign In as Student';
+    }
+    const status = document.getElementById('studentLoginStatus');
+    if (status) { status.hidden = true; status.textContent = ''; }
     ['staff_email', 'staff_password', 'student_email', 'subject_code', 'student_password'].forEach(function (id) {
         const field = document.getElementById(id);
         if (field) {
