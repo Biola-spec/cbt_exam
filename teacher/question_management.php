@@ -31,6 +31,10 @@ if (isset($_POST['question_payload']) && is_string($_POST['question_payload'])) 
     $payload_json = base64_decode($_POST['question_payload'], true);
     $payload = $payload_json !== false ? json_decode($payload_json, true) : null;
     if (is_array($payload)) {
+        $unchanged_question_fields = array_values(array_intersect(
+            ['question_text', 'option_a', 'option_b', 'option_c', 'option_d', 'option_e', 'option_f', 'marking_scheme'],
+            is_array($payload['_unchanged_fields'] ?? null) ? $payload['_unchanged_fields'] : []
+        ));
         foreach (['question_text', 'option_a', 'option_b', 'option_c', 'option_d', 'option_e', 'option_f', 'marking_scheme'] as $field) {
             if (isset($payload[$field]) && is_string($payload[$field])) {
                 $_POST[$field] = $payload[$field];
@@ -38,6 +42,7 @@ if (isset($_POST['question_payload']) && is_string($_POST['question_payload'])) 
         }
     }
 }
+$unchanged_question_fields = $unchanged_question_fields ?? [];
 
 try {
     $mysqli = getDBConnection();
@@ -225,18 +230,18 @@ try {
     
     // Handle form submission for adding new question
     if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['action'] == 'add') {
-        $question_text = cleanWpsContent($_POST['question_text']);
+        $question_text = questionEditorContent('question_text', $unchanged_question_fields);
         $question_type = ($_POST['question_type'] ?? 'objective') === 'theory' ? 'theory' : 'objective';
         // Preserve line breaks in options by not using trim() which removes them
-        $option_a = $question_type === 'objective' ? cleanWpsContent($_POST['option_a'] ?? '') : null;
-        $option_b = $question_type === 'objective' ? cleanWpsContent($_POST['option_b'] ?? '') : null;
-        $option_c = $question_type === 'objective' ? cleanWpsContent($_POST['option_c'] ?? '') : null;
-        $option_d = $question_type === 'objective' ? cleanWpsContent($_POST['option_d'] ?? '') : null;
-        $option_e = !empty($_POST['option_e']) ? cleanWpsContent($_POST['option_e']) : null;
-        $option_f = !empty($_POST['option_f']) ? cleanWpsContent($_POST['option_f']) : null;
+        $option_a = $question_type === 'objective' ? questionEditorContent('option_a', $unchanged_question_fields) : null;
+        $option_b = $question_type === 'objective' ? questionEditorContent('option_b', $unchanged_question_fields) : null;
+        $option_c = $question_type === 'objective' ? questionEditorContent('option_c', $unchanged_question_fields) : null;
+        $option_d = $question_type === 'objective' ? questionEditorContent('option_d', $unchanged_question_fields) : null;
+        $option_e = !empty($_POST['option_e']) ? questionEditorContent('option_e', $unchanged_question_fields) : null;
+        $option_f = !empty($_POST['option_f']) ? questionEditorContent('option_f', $unchanged_question_fields) : null;
         $correct_answer = $question_type === 'objective' ? ($_POST['correct_answer'] ?? null) : null;
         $theory_marks = $question_type === 'theory' ? max(0, (float)($_POST['theory_marks'] ?? 0)) : null;
-        $marking_scheme = $question_type === 'theory' && !empty($_POST['marking_scheme']) ? cleanWpsContent($_POST['marking_scheme']) : null;
+        $marking_scheme = $question_type === 'theory' && !empty($_POST['marking_scheme']) ? questionEditorContent('marking_scheme', $unchanged_question_fields) : null;
         
         $is_valid_objective = $question_type === 'objective' && !empty($question_text) && !empty($option_a) && !empty($option_b) && !empty($option_c) && !empty($option_d) && !empty($correct_answer);
         $is_valid_theory = $question_type === 'theory' && !empty($question_text) && $theory_marks > 0;
@@ -278,17 +283,17 @@ try {
         }
     } else if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['action'] == 'edit') {
         $question_id = (int)$_POST['question_id'];
-        $question_text = cleanWpsContent($_POST['question_text']);
+        $question_text = questionEditorContent('question_text', $unchanged_question_fields);
         $question_type = ($_POST['question_type'] ?? 'objective') === 'theory' ? 'theory' : 'objective';
-        $option_a = $question_type === 'objective' ? cleanWpsContent($_POST['option_a'] ?? '') : null;
-        $option_b = $question_type === 'objective' ? cleanWpsContent($_POST['option_b'] ?? '') : null;
-        $option_c = $question_type === 'objective' ? cleanWpsContent($_POST['option_c'] ?? '') : null;
-        $option_d = $question_type === 'objective' ? cleanWpsContent($_POST['option_d'] ?? '') : null;
-        $option_e = !empty($_POST['option_e']) ? cleanWpsContent($_POST['option_e']) : null;
-        $option_f = !empty($_POST['option_f']) ? cleanWpsContent($_POST['option_f']) : null;
+        $option_a = $question_type === 'objective' ? questionEditorContent('option_a', $unchanged_question_fields) : null;
+        $option_b = $question_type === 'objective' ? questionEditorContent('option_b', $unchanged_question_fields) : null;
+        $option_c = $question_type === 'objective' ? questionEditorContent('option_c', $unchanged_question_fields) : null;
+        $option_d = $question_type === 'objective' ? questionEditorContent('option_d', $unchanged_question_fields) : null;
+        $option_e = !empty($_POST['option_e']) ? questionEditorContent('option_e', $unchanged_question_fields) : null;
+        $option_f = !empty($_POST['option_f']) ? questionEditorContent('option_f', $unchanged_question_fields) : null;
         $correct_answer = $question_type === 'objective' ? ($_POST['correct_answer'] ?? null) : null;
         $theory_marks = $question_type === 'theory' ? max(0, (float)($_POST['theory_marks'] ?? 0)) : null;
-        $marking_scheme = $question_type === 'theory' && !empty($_POST['marking_scheme']) ? cleanWpsContent($_POST['marking_scheme']) : null;
+        $marking_scheme = $question_type === 'theory' && !empty($_POST['marking_scheme']) ? questionEditorContent('marking_scheme', $unchanged_question_fields) : null;
         
         $is_valid_objective = $question_type === 'objective' && !empty($question_id) && !empty($question_text) && !empty($option_a) && !empty($option_b) && !empty($option_c) && !empty($option_d) && !empty($correct_answer);
         $is_valid_theory = $question_type === 'theory' && !empty($question_id) && !empty($question_text) && $theory_marks > 0;
@@ -1234,6 +1239,13 @@ function cleanWpsContent($content) {
     $content = rtrim($content);
     
     return $content;
+}
+
+// For untouched fields in an edit, keep the exact database HTML so the editor
+// cannot rewrite table and matrix markup during an unrelated question update.
+function questionEditorContent($field, array $unchangedFields = []) {
+    $content = (string)($_POST[$field] ?? '');
+    return in_array($field, $unchangedFields, true) ? $content : cleanWpsContent($content);
 }
 
 // Function to convert OMML (Office Math Markup Language) to MathML
@@ -2408,6 +2420,15 @@ document.addEventListener('DOMContentLoaded', function() {
             pane.classList.toggle('active', selected);
             pane.style.display = selected ? 'block' : 'none';
         });
+        // TinyMCE initializes while this tab is hidden; repaint its editors
+        // after showing the form so the editing surface gets its real size.
+        window.requestAnimationFrame(function() {
+            if (window.tinymce) {
+                tinymce.editors.forEach(function(editor) {
+                    if (editor.getElement()?.closest('#add')) editor.execCommand('mceRepaint');
+                });
+            }
+        });
     };
     document.querySelectorAll('#managementTabs .nav-link').forEach(function(link) {
         link.addEventListener('click', function(event) {
@@ -2460,18 +2481,37 @@ document.addEventListener('DOMContentLoaded', function() {
     const questionTypeSelect = document.getElementById('question_type');
     const correctAnswerSelect = document.getElementById('correct_answer');
     const theoryMarksInput = document.getElementById('theory_marks');
+    const richFields = ['question_text', 'option_a', 'option_b', 'option_c', 'option_d', 'option_e', 'option_f', 'marking_scheme'];
+
+    // Keep edits detectable if TinyMCE fails to load and the plain textareas
+    // are used instead.
+    richFields.forEach(id => {
+        document.getElementById(id)?.addEventListener('input', () => {
+            if (window.questionEditMode) window.questionEditDirtyFields.add(id);
+        });
+    });
 
     if (questionForm) {
         questionForm.addEventListener('submit', function() {
             // TinyMCE keeps edited content outside the textarea until save().
             if (window.tinymce) tinymce.triggerSave();
-            const richFields = ['question_text', 'option_a', 'option_b', 'option_c', 'option_d', 'option_e', 'option_f', 'marking_scheme'];
             const payload = {};
             richFields.forEach(id => {
                 const editor = window.tinymce && tinymce.get(id);
                 const field = document.getElementById(id);
                 payload[id] = editor ? editor.getContent() : (field ? field.value : '');
+                // TinyMCE normalizes HTML as it serializes it. Keep the exact
+                // stored markup for fields the teacher did not edit.
+                if (window.questionEditMode &&
+                    Object.prototype.hasOwnProperty.call(window.questionEditOriginalFields, id) &&
+                    !window.questionEditDirtyFields.has(id)) {
+                    payload[id] = window.questionEditOriginalFields[id];
+                }
             });
+            payload._unchanged_fields = window.questionEditMode
+                ? richFields.filter(id => !window.questionEditDirtyFields.has(id) &&
+                    Object.prototype.hasOwnProperty.call(window.questionEditOriginalFields, id))
+                : [];
             document.getElementById('question_payload').value = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
         });
     }
@@ -2485,6 +2525,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     if (questionTypeSelect) {
+        if (!['objective', 'theory'].includes(questionTypeSelect.value)) {
+            questionTypeSelect.value = 'objective';
+        }
         questionTypeSelect.addEventListener('change', syncQuestionTypeFields);
         syncQuestionTypeFields();
     }
@@ -2512,6 +2555,18 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // Set form to edit mode
         setTimeout(() => {
+            window.questionEditMode = false;
+            window.questionEditDirtyFields.clear();
+            window.questionEditOriginalFields = {
+                question_text: text,
+                option_a: a,
+                option_b: b,
+                option_c: c,
+                option_d: d,
+                option_e: e_val,
+                option_f: f_val,
+                marking_scheme: scheme
+            };
             questionAction.value = 'edit';
             formQuestionId.value = id;
             questionFormTitle.innerHTML = '<i class="fas fa-edit text-primary me-2"></i>Edit Question';
@@ -2532,6 +2587,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (theoryMarksInput) theoryMarksInput.value = marks;
             if (correctAnswerSelect) correctAnswerSelect.value = correct || '';
             syncQuestionTypeFields();
+            window.questionEditMode = true;
 
             const formCard = document.getElementById('questionFormCard');
             if (formCard) formCard.scrollIntoView({ behavior: 'smooth' });
@@ -2540,6 +2596,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (cancelQuestionEdit) {
         cancelQuestionEdit.addEventListener('click', function() {
+            window.questionEditMode = false;
+            window.questionEditDirtyFields.clear();
+            window.questionEditOriginalFields = {};
             questionAction.value = 'add';
             formQuestionId.value = '';
             questionFormTitle.innerHTML = '<i class="fas fa-plus-circle text-primary me-2"></i>Add New Question';
