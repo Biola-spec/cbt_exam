@@ -102,7 +102,7 @@ try {
         $score_row = $stmt->get_result()->fetch_assoc();
         $new_score = (float)($score_row['total_score'] ?? 0);
 
-        $stmt = $mysqli->prepare("UPDATE exam_attempts SET score = ? WHERE id = ?");
+        $stmt = $mysqli->prepare("UPDATE exam_attempts SET score = ?, score_released_at = NOW() WHERE id = ?");
         $stmt->bind_param("di", $new_score, $attempt_id);
         $stmt->execute();
         $attempt['score'] = $new_score;

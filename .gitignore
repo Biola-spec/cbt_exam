@@ -1,5 +1,6 @@
 # Dependencies
 node_modules/
+/vendor/
 
 # Zip files and archives
 *.zip
@@ -17,6 +18,7 @@ logs/*.log
 
 # Server-specific database credentials
 /config/database.local.php
+/config/push.local.php
 
 # Tool state & scratch
 .agents/

@@ -12,5 +12,15 @@
     <!-- CKEditor Math Plugin JS (Kept Katex in case of other formula dependencies) -->
     <script <?php echo $defer_public_exam_scripts ? 'defer' : ''; ?> src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
     <script <?php echo $defer_public_exam_scripts ? 'defer' : ''; ?> src="<?php echo $base_url; ?>assets/js/main.js"></script>
+    <?php
+    $pwa_push_public_key = '';
+    if (isLoggedIn() && getUserRole() === 'student') {
+        $pwa_config = require __DIR__ . '/../config/push.php';
+        $pwa_push_public_key = (string)($pwa_config['public_key'] ?? '');
+    }
+    ?>
+    <script>window.FAMA_PWA = <?php echo json_encode(['baseUrl' => $base_url, 'loggedInStudent' => isLoggedIn() && getUserRole() === 'student', 'pushPublicKey' => $pwa_push_public_key], JSON_UNESCAPED_SLASHES); ?>;</script>
+    <script defer src="<?php echo $base_url; ?>assets/js/pwa.js"></script>
+    <?php if (isLoggedIn() && getUserRole() === 'student'): ?><script defer src="<?php echo $base_url; ?>assets/js/student-notifications.js"></script><?php endif; ?>
 </body>
 </html>

@@ -395,7 +395,7 @@ try {
         $total_score = $objective_score * $marks_per_question;
         
         // Update attempt with score and submission time
-        $stmt = $mysqli->prepare("UPDATE exam_attempts SET score = ?, submitted_at = NOW() WHERE id = ?");
+        $stmt = $mysqli->prepare("UPDATE exam_attempts SET score = ?, submitted_at = NOW(), score_released_at = NOW() WHERE id = ?");
         $stmt->bind_param("di", $total_score, $attempt['id']);
         $stmt->execute();
         
@@ -581,7 +581,7 @@ try {
         $total_score = $objective_score * $marks_per_question;
         
         // Update attempt with score and submission time
-        $stmt = $mysqli->prepare("UPDATE exam_attempts SET score = ?, submitted_at = NOW() WHERE id = ?");
+        $stmt = $mysqli->prepare("UPDATE exam_attempts SET score = ?, submitted_at = NOW(), score_released_at = NOW() WHERE id = ?");
         $stmt->bind_param("di", $total_score, $attempt['id']);
         $stmt->execute();
         

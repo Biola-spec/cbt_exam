@@ -1,0 +1,8 @@
+.student-notification-menu { width: min(390px, calc(100vw - 2rem)); max-height: min(70vh, 560px); overflow-y: auto; }
+.student-notification-item { display: block; color: inherit; text-decoration: none; padding: .65rem .7rem; border-radius: .5rem; border-bottom: 1px solid #edf0f4; }
+.student-notification-item:hover { background: #f3f6fb; }
+.student-notification-item.is-unread { background: #eef5ff; }
+.student-notification-item strong, .student-notification-item span, .student-notification-item small { display: block; }
+.student-notification-item span { font-size: .9rem; color: #536174; margin-top: .2rem; white-space: normal; }
+.student-notification-item small { color: #8490a0; margin-top: .3rem; }
+@media (max-width: 575.98px) { .student-notification-menu { position: fixed !important; top: 4.2rem !important; left: .75rem !important; right: .75rem !important; width: auto; } }

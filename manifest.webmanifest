@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "FAMA CBT Examination",
+  "short_name": "FAMA CBT",
+  "description": "FAMA Islamic International School examination portal",
+  "start_url": "./login.php",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#f4f7fb",
+  "theme_color": "#193b73",
+  "icons": [
+    { "src": "./assets/pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#193b73">
     <title><?php echo htmlspecialchars(getSchoolName()); ?></title>
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -27,6 +28,9 @@
         $base_url = '../';
     }
     ?>
+    <link rel="manifest" href="<?php echo $base_url; ?>manifest.webmanifest">
+    <link rel="apple-touch-icon" href="<?php echo $base_url; ?>assets/pwa/icon-192.png">
+    <link rel="stylesheet" href="<?php echo $base_url; ?>assets/css/pwa-notifications.css">
     <link href="<?php echo $base_url; ?>assets/css/style.css?v=<?php echo filemtime(__DIR__ . '/../assets/css/style.css'); ?>" rel="stylesheet">
     <style>
         .user-profile-photo { width: 32px; height: 32px; object-fit: cover; border-radius: 50%; }
@@ -94,6 +98,7 @@
                             <li class="nav-item">
                                 <a class="nav-link" href="<?php echo $base_url; ?>admin/dashboard.php">Admin Dashboard</a>
                             </li>
+                            <li class="nav-item"><a class="nav-link" href="<?php echo $base_url; ?>admin/notifications.php">Send notice</a></li>
                         <?php elseif (getUserRole() === 'teacher'): ?>
                             <li class="nav-item">
                                 <a class="nav-link" href="<?php echo $base_url; ?>teacher/dashboard.php">Teacher Dashboard</a>
@@ -124,6 +129,26 @@
                             </span>
                         </li>
                         <li class="nav-item">
+                            <button type="button" class="btn btn-sm btn-outline-light mt-1 me-lg-2" id="pwa-install-button" hidden>Install app</button>
+                        </li>
+                        <?php if (getUserRole() === 'student'): ?>
+                        <li class="nav-item dropdown" id="student-notification-root">
+                            <button class="btn btn-sm btn-outline-light mt-1 me-lg-2 dropdown-toggle" id="student-notification-toggle" data-bs-toggle="dropdown" aria-expanded="false" type="button">
+                                <i class="fa-regular fa-bell"></i> Alerts <span class="badge bg-danger" id="student-notification-count" hidden>0</span>
+                            </button>
+                            <div class="dropdown-menu dropdown-menu-end p-3 student-notification-menu" aria-labelledby="student-notification-toggle">
+                                <div class="d-flex justify-content-between align-items-center mb-2"><strong>Notifications</strong><button class="btn btn-sm btn-link p-0" type="button" id="student-notification-read-all">Mark all read</button></div>
+                                <div id="student-notification-list" aria-live="polite"><p class="text-muted small mb-0">Loading…</p></div>
+                                <hr class="my-2">
+                                <div class="d-flex gap-2 flex-wrap">
+                                    <button class="btn btn-sm btn-primary" type="button" id="student-notification-enable">Enable alerts</button>
+                                    <button class="btn btn-sm btn-outline-secondary" type="button" id="student-notification-sound" aria-pressed="false">Sound: off</button>
+                                </div>
+                                <small class="text-muted d-block mt-2" id="student-notification-status">Alerts appear here while the site is open.</small>
+                            </div>
+                        </li>
+                        <?php endif; ?>
+                        <li class="nav-item">
                             <form method="POST" action="<?php echo $base_url; ?>logout.php" class="d-block d-lg-inline">
                                 <button type="submit" class="btn btn-link nav-link text-danger border-0 w-100 text-start text-lg-center" style="text-decoration: none;">
                                     <i class="fas fa-sign-out-alt me-2 d-lg-none"></i>Logout
@@ -131,6 +156,7 @@
                             </form>
                         </li>
                     <?php else: ?>
+                        <li class="nav-item"><button type="button" class="btn btn-sm btn-outline-light mt-1 me-lg-2" id="pwa-install-button" hidden>Install app</button></li>
                         <li class="nav-item">
                             <a class="nav-link" href="<?php echo $base_url; ?>login.php">Login</a>
                         </li>
