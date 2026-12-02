@@ -385,6 +385,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
+// Recall one active override only while its retake paper has not been started.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'recall_single_override') {
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+        $message = 'Invalid session token. Please refresh and try again.';
+    } else {
+        $overrideId = (int)($_POST['override_id'] ?? 0);
+        if ($overrideId <= 0) {
+            $message = 'Invalid override selected.';
+        } else {
+            try {
+                $mysqli->begin_transaction();
+                $overrideStmt = $mysqli->prepare('SELECT id, student_id, exam_subject_id, republished_at FROM exam_republish_log WHERE id=? AND revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM exam_attempts used WHERE used.student_id=exam_republish_log.student_id AND used.exam_subject_id=exam_republish_log.exam_subject_id AND used.submitted_at >= exam_republish_log.republished_at) FOR UPDATE');
+                $overrideStmt->bind_param('i', $overrideId);
+                $overrideStmt->execute();
+                $override = $overrideStmt->get_result()->fetch_assoc();
+                $overrideStmt->close();
+                if (!$override) throw new RuntimeException('This override is no longer active. Refresh the page to see current overrides.');
+
+                $attemptStmt = $mysqli->prepare("SELECT id FROM exam_attempts WHERE student_id=? AND exam_subject_id=? AND (submitted_at IS NULL OR started_at >= ?) LIMIT 1");
+                $overrideStudentId = (int)$override['student_id'];
+                $overrideSubjectId = (int)$override['exam_subject_id'];
+                $overrideGrantedAt = $override['republished_at'];
+                $attemptStmt->bind_param('iis', $overrideStudentId, $overrideSubjectId, $overrideGrantedAt);
+                $attemptStmt->execute();
+                $attemptStarted = (bool)$attemptStmt->get_result()->fetch_assoc();
+                $attemptStmt->close();
+                if ($attemptStarted) throw new RuntimeException('This override cannot be recalled because the student has already started the paper.');
+
+                $revokeStmt = $mysqli->prepare('UPDATE exam_republish_log SET revoked_at=NOW() WHERE id=? AND revoked_at IS NULL');
+                $revokeStmt->bind_param('i', $overrideId);
+                $revokeStmt->execute();
+                $recalled = $revokeStmt->affected_rows > 0;
+                $revokeStmt->close();
+                if (!$recalled) throw new RuntimeException('This override was already recalled. Refresh the page to see current overrides.');
+                $mysqli->commit();
+                $message = 'Override recalled before the student started the paper.';
+            } catch (Exception $e) {
+                $mysqli->rollback();
+                $message = $e->getMessage();
+            }
+        }
+    }
+}
+
 // Handle granting or recalling exam overrides
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['retake_exam', 'recall_exam'], true)) {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
@@ -444,6 +488,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                 $overrideTransactionStarted = true;
                 if ($action === 'retake_exam') {
                     $adminId = (int)getUserId();
+                    $activeOverrideStmt = $mysqli->prepare('SELECT id FROM exam_republish_log erl WHERE student_id=? AND exam_subject_id=? AND revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM exam_attempts used WHERE used.student_id=erl.student_id AND used.exam_subject_id=erl.exam_subject_id AND used.submitted_at >= erl.republished_at) LIMIT 1 FOR UPDATE');
+                    foreach ($student_ids as $studentId) {
+                        $studentClassId = $studentsById[$studentId];
+                        foreach ($subjectsByClass[$studentClassId] as $examSubjectId => $subject) {
+                            $activeOverrideStmt->bind_param('ii', $studentId, $examSubjectId);
+                            $activeOverrideStmt->execute();
+                            if ($activeOverrideStmt->get_result()->fetch_assoc()) {
+                                throw new RuntimeException($subject['subject_name'] . ' in ' . $subject['exam_title'] . ' already has an active override for one of the selected students. Recall it before granting another.');
+                            }
+                        }
+                    }
+                    $activeOverrideStmt->close();
                     $stmt = $mysqli->prepare('INSERT INTO exam_republish_log (student_id, exam_id, exam_subject_id, republished_by, reason, revoked_at) SELECT ?, es.exam_id, es.id, ?, ?, NULL FROM exam_subjects es WHERE es.id=? AND es.class_id=?');
                     foreach ($student_ids as $studentId) {
                         $studentClassId = $studentsById[$studentId];
@@ -455,15 +511,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                     $stmt->close();
                     $message = count($student_ids) . ' student' . (count($student_ids) === 1 ? ' is' : 's are') . ' authorized for the selected examination subjects.';
                 } else {
-                    $stmt = $mysqli->prepare('UPDATE exam_republish_log SET revoked_at=NOW() WHERE student_id=? AND exam_subject_id=? AND revoked_at IS NULL');
+                    $activeOverrideStmt = $mysqli->prepare('SELECT id,republished_at FROM exam_republish_log erl WHERE student_id=? AND exam_subject_id=? AND revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM exam_attempts used WHERE used.student_id=erl.student_id AND used.exam_subject_id=erl.exam_subject_id AND used.submitted_at >= erl.republished_at) FOR UPDATE');
+                    $startedAttemptStmt = $mysqli->prepare('SELECT id FROM exam_attempts WHERE student_id=? AND exam_subject_id=? AND (submitted_at IS NULL OR started_at >= ?) LIMIT 1');
+                    $revokeOverrideStmt = $mysqli->prepare('UPDATE exam_republish_log SET revoked_at=NOW() WHERE id=? AND revoked_at IS NULL');
                     foreach ($student_ids as $studentId) {
                         $studentClassId = $studentsById[$studentId];
                         foreach ($subjectsByClass[$studentClassId] as $examSubjectId => $subject) {
-                            $stmt->bind_param('ii', $studentId, $examSubjectId);
-                            $stmt->execute();
+                            $activeOverrideStmt->bind_param('ii', $studentId, $examSubjectId);
+                            $activeOverrideStmt->execute();
+                            $activeOverrides = $activeOverrideStmt->get_result();
+                            while ($activeOverride = $activeOverrides->fetch_assoc()) {
+                                $grantedAt = $activeOverride['republished_at'];
+                                $startedAttemptStmt->bind_param('iis', $studentId, $examSubjectId, $grantedAt);
+                                $startedAttemptStmt->execute();
+                                if ($startedAttemptStmt->get_result()->fetch_assoc()) {
+                                    throw new RuntimeException($subject['subject_name'] . ' in ' . $subject['exam_title'] . ' has already been started by a selected student and cannot be recalled.');
+                                }
+                                $overrideRowId = (int)$activeOverride['id'];
+                                $revokeOverrideStmt->bind_param('i', $overrideRowId);
+                                $revokeOverrideStmt->execute();
+                            }
                         }
                     }
-                    $stmt->close();
+                    $activeOverrideStmt->close();
+                    $startedAttemptStmt->close();
+                    $revokeOverrideStmt->close();
                     $message = 'Overrides recalled for the selected students and subjects.';
                 }
                 $mysqli->commit();
@@ -1094,6 +1166,7 @@ function setBulkStudentEmailDomain(domain) {
 // Add this after the existing content, just before the closing PHP tag
 // Fetch classes for the retake form
 $retake_classes = [];
+$current_overrides = [];
 try {
     $stmt = $mysqli->prepare("SELECT id, name FROM classes ORDER BY name");
     if ($stmt) {
@@ -1107,10 +1180,66 @@ try {
 } catch (Exception $e) {
     // Handle error silently
 }
+try {
+    $overrideQuery = $mysqli->query("SELECT erl.id AS override_id, erl.student_id, erl.exam_subject_id, erl.republished_at, erl.reason,
+            u.full_name, u.email, c.name AS class_name, e.title AS exam_title, s.name AS subject_name,
+            (SELECT CASE WHEN a.submitted_at IS NULL THEN 'in_progress' ELSE 'completed' END
+             FROM exam_attempts a
+             WHERE a.student_id=erl.student_id AND a.exam_subject_id=erl.exam_subject_id
+               AND (a.submitted_at IS NULL OR a.started_at >= erl.republished_at)
+             ORDER BY a.started_at DESC, a.id DESC LIMIT 1) AS attempt_status
+        FROM exam_republish_log erl
+        JOIN users u ON u.id=erl.student_id
+        LEFT JOIN classes c ON c.id=u.class_id
+        LEFT JOIN exams e ON e.id=erl.exam_id
+        LEFT JOIN exam_subjects es ON es.id=erl.exam_subject_id
+        LEFT JOIN subjects s ON s.id=es.subject_id
+        WHERE erl.revoked_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM exam_attempts used WHERE used.student_id=erl.student_id AND used.exam_subject_id=erl.exam_subject_id AND used.submitted_at >= erl.republished_at)
+        ORDER BY erl.republished_at DESC, u.full_name");
+    if ($overrideQuery) {
+        while ($row = $overrideQuery->fetch_assoc()) $current_overrides[] = $row;
+        $overrideQuery->close();
+    }
+} catch (Exception $e) {
+    $message = 'Could not load active overrides: ' . $e->getMessage();
+}
 ?>
 
 <div class="tab-pane fade <?php echo $active_student_tab === 'override' ? 'show active' : ''; ?> student-tab-panel" id="examination-override-panel" role="tabpanel" aria-labelledby="examination-override-tab" tabindex="0">
     <div class="student-tab-heading"><span class="student-tab-heading-icon"><i class="fas fa-rotate"></i></span><div><h2>Examination Override</h2><p>Authorize a student to retake a specific examination subject.</p></div></div>
+<?php if ($message): ?><div class="alert alert-info alert-dismissible fade show" role="alert"><?php echo htmlspecialchars($message); ?><button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div><?php endif; ?>
+<div class="card mb-4">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center"><h5 class="mb-0">Current Student Overrides</h5><span class="badge bg-warning text-dark"><?php echo count($current_overrides); ?> active</span></div>
+    <div class="card-body p-0">
+        <?php if (!$current_overrides): ?>
+            <p class="text-muted p-3 mb-0">There are no active student overrides.</p>
+        <?php else: ?>
+            <div class="table-responsive"><table class="table table-sm table-striped align-middle mb-0">
+                <thead><tr><th>Student</th><th>Class</th><th>Examination</th><th>Subject</th><th>Granted</th><th>Paper status</th><th>Action</th></tr></thead>
+                <tbody><?php foreach ($current_overrides as $override): $paperStarted = !empty($override['attempt_status']); ?>
+                    <tr>
+                        <td><?php echo htmlspecialchars($override['full_name'] . ' (' . $override['email'] . ')'); ?><div class="small text-muted"><?php echo htmlspecialchars($override['reason'] ?? ''); ?></div></td>
+                        <td><?php echo htmlspecialchars($override['class_name'] ?? 'Unassigned'); ?></td>
+                        <td><?php echo htmlspecialchars($override['exam_title'] ?? 'Exam removed'); ?></td>
+                        <td><?php echo htmlspecialchars($override['subject_name'] ?? 'Subject removed'); ?></td>
+                        <td><?php echo htmlspecialchars(date('d M Y, h:i A', strtotime($override['republished_at']))); ?></td>
+                        <td><?php echo $paperStarted ? ($override['attempt_status'] === 'completed' ? '<span class="badge bg-success">Submitted</span>' : '<span class="badge bg-primary">Started</span>') : '<span class="badge bg-secondary">Not started</span>'; ?></td>
+                        <td><?php if (!$paperStarted): ?>
+                            <form method="POST" class="d-inline" onsubmit="return confirm('Recall this override? The student will no longer be able to start this paper.');">
+                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                                <input type="hidden" name="student_tab" value="override">
+                                <input type="hidden" name="action" value="recall_single_override">
+                                <input type="hidden" name="override_id" value="<?php echo (int)$override['override_id']; ?>">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Recall</button>
+                            </form>
+                        <?php else: ?><span class="small text-muted">Paper already started</span><?php endif; ?></td>
+                    </tr>
+                <?php endforeach; ?></tbody>
+            </table></div>
+        <?php endif; ?>
+    </div>
+</div>
 <!-- Retake Exam Section -->
 <div class="row">
     <div class="col-md-8">
@@ -1122,6 +1251,7 @@ try {
                 <p class="text-muted small">Authorize students to retake specific examination subjects</p>
                 <form method="POST" id="retakeForm">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                    <input type="hidden" name="student_tab" value="override">
                     <div class="row">
                         <div class="col-md-4">
                             <div class="mb-3">
