@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#193b73">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="FAMAIIS">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <title><?php echo htmlspecialchars(getSchoolName()); ?></title>
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -36,7 +40,9 @@
         .user-profile-photo { width: 32px; height: 32px; object-fit: cover; border-radius: 50%; }
         .dashboard-profile-photo { width: 52px; height: 52px; object-fit: cover; border-radius: 50%; border: 2px solid rgba(255,255,255,.8); background: #e8eef8; }
         .dashboard-profile-welcome { display: inline-flex; align-items: center; gap: .75rem; margin-top: .75rem; }
+        .school-name-mobile { display: none; }
         @media (max-width: 991.98px) { .user-profile-photo { width: 28px; height: 28px; } }
+        @media (max-width: 767.98px) { .school-name-full { display: none; } .school-name-mobile { display: inline; } .navbar-brand { max-width: calc(100% - 4.5rem); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } }
     </style>
 </head>
 <body class="<?php echo isset($body_class) ? htmlspecialchars($body_class) : ''; ?>">
@@ -58,7 +64,7 @@
                         echo '<img src="' . htmlspecialchars($logo_path, ENT_QUOTES) . '" alt="Logo" style="height: 30px; margin-right: 10px;">';
                     }
                 }
-                echo '<span>' . htmlspecialchars(getSchoolName()) . '</span>';
+                echo '<span class="school-name-full">' . htmlspecialchars(getSchoolName()) . '</span><span class="school-name-mobile">FAMAIIS</span>';
                 ?>
             </a>
             

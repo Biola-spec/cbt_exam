@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fama-cbt-shell-v1';
+const CACHE_NAME = 'fama-cbt-shell-v2';
 const SHELL_FILES = [
   './offline.html',
   './assets/css/style.css',

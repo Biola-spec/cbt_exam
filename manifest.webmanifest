@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "FAMA CBT Examination",
-  "short_name": "FAMA CBT",
+  "name": "FAMAIIS CBT Examination",
+  "short_name": "FAMAIIS",
   "description": "FAMA Islamic International School examination portal",
   "start_url": "./login.php",
   "scope": "./",
