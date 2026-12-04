@@ -70,7 +70,7 @@ include '../includes/header.php';
 .term-report-page .report-table th,.term-report-page .report-table td{box-sizing:border-box;border:1px solid #707c82;padding:.4rem .45rem;vertical-align:middle;line-height:1.2}
 .term-report-page .report-table thead th{background:#eef2f3;font-size:.76rem;text-align:center;white-space:normal}
 .term-report-page .report-table th.component-header{padding:.3rem .15rem;line-height:1.05}
-.term-report-page .report-table th.component-header span,.term-report-page .report-table th.component-header small{display:block;white-space:normal;overflow-wrap:normal;word-break:normal}
+.term-report-page .report-table th.component-header span,.term-report-page .report-table th.component-header small{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:normal}
 .term-report-page .report-table th.component-header small{font-size:.68em;font-weight:400}
 .term-report-page .report-table td.numeric{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
 .term-report-page .report-table td.remark-cell{text-align:left;white-space:normal;overflow-wrap:break-word;word-break:normal}
@@ -147,7 +147,7 @@ include '../includes/header.php';
  .term-report-page .report-table thead th{font-size:inherit}
  .term-report-page .report-table td.numeric{white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important}
  .term-report-page .report-table th.component-header{height:auto;vertical-align:middle;text-align:center;padding:1px!important;font-size:7pt;line-height:1.15}
- .term-report-page .report-table th.component-header span,.term-report-page .report-table th.component-header small{display:block;writing-mode:horizontal-tb;transform:none;white-space:normal;overflow-wrap:normal;word-break:normal;font-size:inherit;line-height:1.1}
+ .term-report-page .report-table th.component-header span,.term-report-page .report-table th.component-header small{display:block;max-width:100%;writing-mode:horizontal-tb;transform:none;white-space:normal;overflow-wrap:anywhere;word-break:normal;font-size:inherit;line-height:1.1}
  .term-report-page .report-table th.component-header small{font-size:6pt;font-weight:400}
  .term-report-page .report-brand{grid-template-columns:18mm minmax(0,1fr) 18mm;gap:2mm;font-size:7pt}
  .term-report-page .report-brand img{max-width:16mm;max-height:16mm}
