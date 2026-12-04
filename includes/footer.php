@@ -20,7 +20,8 @@
     }
     ?>
     <script>window.FAMA_PWA = <?php echo json_encode(['baseUrl' => $base_url, 'loggedInStudent' => isLoggedIn() && getUserRole() === 'student', 'pushPublicKey' => $pwa_push_public_key], JSON_UNESCAPED_SLASHES); ?>;</script>
-    <script defer src="<?php echo $base_url; ?>assets/js/pwa.js"></script>
+    <?php $pwa_script_path = __DIR__ . '/../assets/js/pwa.js'; ?>
+    <script defer src="<?php echo $base_url; ?>assets/js/pwa.js?v=<?php echo is_file($pwa_script_path) ? filemtime($pwa_script_path) : '1'; ?>"></script>
     <?php if (isLoggedIn() && getUserRole() === 'student'): ?><script defer src="<?php echo $base_url; ?>assets/js/student-notifications.js"></script><?php endif; ?>
 </body>
 </html>

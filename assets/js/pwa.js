@@ -5,14 +5,62 @@
   const userAgent = window.navigator.userAgent || '';
   const isAppleMobile = /iPhone|iPad|iPod/i.test(userAgent)
     || (userAgent.includes('Macintosh') && window.navigator.maxTouchPoints > 1);
-  const isInstalled = window.navigator.standalone === true
-    || window.matchMedia('(display-mode: standalone)').matches
-    || window.matchMedia('(display-mode: fullscreen)').matches;
+  const installedModeQueries = [
+    window.matchMedia('(display-mode: standalone)'),
+    window.matchMedia('(display-mode: fullscreen)'),
+    window.matchMedia('(display-mode: minimal-ui)')
+  ];
+  const installedStorageKey = 'fama-pwa-installed';
+  function isInstalled() {
+    let previouslyInstalled = false;
+    try { previouslyInstalled = localStorage.getItem(installedStorageKey) === '1'; } catch (_) {}
+    return window.navigator.standalone === true
+      || installedModeQueries.some(query => query.matches)
+      || previouslyInstalled;
+  }
   let installPrompt = null;
 
   if ('serviceWorker' in navigator) {
+    function showUpdateButton(worker) {
+      let button = document.getElementById('pwa-update-button');
+      if (!button) {
+        button = document.createElement('button');
+        button.id = 'pwa-update-button';
+        button.type = 'button';
+        button.className = 'btn btn-primary';
+        button.textContent = 'Update available — tap to reload';
+        button.setAttribute('aria-label', 'Update available. Tap to reload the app.');
+        button.style.cssText = 'position:fixed;right:1rem;bottom:1rem;z-index:1999;max-width:calc(100vw - 2rem);box-shadow:0 4px 18px rgba(0,0,0,.24)';
+        document.body.appendChild(button);
+      }
+      button.onclick = () => {
+        button.disabled = true;
+        button.textContent = 'Updating…';
+        worker.postMessage({ type: 'FAMA_SKIP_WAITING' });
+      };
+    }
+
+    let reloadingForUpdate = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloadingForUpdate) return;
+      reloadingForUpdate = true;
+      window.location.reload();
+    });
+
     window.addEventListener('load', () => {
       navigator.serviceWorker.register(new URL('service-worker.js', baseUrl).href, { scope: baseUrl.pathname })
+        .then(registration => {
+          if (registration.waiting && navigator.serviceWorker.controller) showUpdateButton(registration.waiting);
+          registration.addEventListener('updatefound', () => {
+            const installing = registration.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) showUpdateButton(installing);
+            });
+          });
+          // Ask the browser to check for a newer worker when the app opens.
+          registration.update().catch(() => {});
+        })
         .catch(error => console.warn('FAMA app shell could not be registered.', error));
     });
   }
@@ -50,9 +98,18 @@
   }
 
   if (installButton) {
-    installButton.hidden = isInstalled;
+    installButton.hidden = isInstalled();
     installButton.textContent = isAppleMobile ? 'Add to Home Screen' : 'Install app';
+    installedModeQueries.forEach(query => {
+      const updateVisibility = () => { installButton.hidden = isInstalled(); };
+      if (query.addEventListener) query.addEventListener('change', updateVisibility);
+      else if (query.addListener) query.addListener(updateVisibility);
+    });
     installButton.addEventListener('click', async () => {
+      if (isInstalled()) {
+        installButton.hidden = true;
+        return;
+      }
       if (!installPrompt) {
         showInstallHelp();
         return;
@@ -67,11 +124,12 @@
   window.addEventListener('beforeinstallprompt', event => {
     event.preventDefault();
     installPrompt = event;
-    if (installButton && !isInstalled) installButton.hidden = false;
+    if (installButton && !isInstalled()) installButton.hidden = false;
   });
 
   window.addEventListener('appinstalled', () => {
     installPrompt = null;
+    try { localStorage.setItem(installedStorageKey, '1'); } catch (_) {}
     if (installButton) installButton.hidden = true;
   });
 })();

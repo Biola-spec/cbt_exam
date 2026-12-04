@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fama-cbt-shell-v2';
+const CACHE_NAME = 'fama-cbt-shell-v3';
 const SHELL_FILES = [
   './offline.html',
   './assets/css/style.css',
@@ -8,7 +8,10 @@ const SHELL_FILES = [
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL_FILES)));
-  self.skipWaiting();
+});
+
+self.addEventListener('message', event => {
+  if (event.data && event.data.type === 'FAMA_SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', event => {
