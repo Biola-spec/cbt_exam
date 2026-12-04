@@ -179,6 +179,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $transactionActive = false;
                 $selectedSession = $sessionId;
                 $message = 'Class settings saved. Classes in the same link group now share component counts, names and maximum marks.';
+            } elseif ($action === 'student_release' || $action === 'student_recall') {
+                $periodId=(int)($_POST['period_id']??0);$studentId=(int)($_POST['student_id']??0);$adminId=(int)getUserId();
+                $stmt=$mysqli->prepare("SELECT rp.class_id,COUNT(CASE WHEN EXISTS(SELECT 1 FROM term_score_items recorded WHERE recorded.term_score_id=ts.id AND recorded.score IS NOT NULL) THEN ts.id END) AS score_rows,SUM(CASE WHEN EXISTS(SELECT 1 FROM term_score_items recorded WHERE recorded.term_score_id=ts.id AND recorded.score IS NOT NULL) AND ts.release_status='submitted' THEN 1 ELSE 0 END) AS submitted_rows,SUM(CASE WHEN EXISTS(SELECT 1 FROM term_score_items recorded WHERE recorded.term_score_id=ts.id AND recorded.score IS NOT NULL) AND ts.release_status IN ('draft','recalled') THEN 1 ELSE 0 END) AS other_rows,SUM(CASE WHEN EXISTS(SELECT 1 FROM term_score_items recorded WHERE recorded.term_score_id=ts.id AND recorded.score IS NOT NULL) AND ((SELECT COUNT(*) FROM term_score_items tsi WHERE tsi.term_score_id=ts.id)<>COALESCE(crs.ca_count,3)+COALESCE(crs.exam_count,1) OR EXISTS(SELECT 1 FROM term_score_items blank WHERE blank.term_score_id=ts.id AND blank.score IS NULL)) THEN 1 ELSE 0 END) AS incomplete_rows,COUNT(DISTINCT CASE WHEN EXISTS(SELECT 1 FROM term_score_items recorded WHERE recorded.term_score_id=ts.id AND recorded.score IS NOT NULL) THEN ts.subject_id END) AS expected_rows FROM result_periods rp LEFT JOIN class_result_settings crs ON crs.class_id=rp.class_id AND crs.session_id=rp.session_id LEFT JOIN term_scores ts ON ts.period_id=rp.id AND ts.student_id=? WHERE rp.id=? GROUP BY rp.id");
+                $stmt->bind_param('ii',$studentId,$periodId);$stmt->execute();$summary=$stmt->get_result()->fetch_assoc();$stmt->close();if(!$summary||(int)$summary['score_rows']===0)throw new RuntimeException('No subject results were found for this student.');
+                if($action==='student_release'){
+                    if((int)$summary['score_rows']!==(int)$summary['expected_rows']||(int)$summary['incomplete_rows']>0||(int)$summary['other_rows']>0)throw new RuntimeException('Every subject must be submitted with all score components complete before releasing this student’s report card. Recall incomplete subjects to the class teacher.');
+                    if((int)$summary['submitted_rows']===0)throw new RuntimeException('There are no submitted subject results ready for release.');$stmt=$mysqli->prepare("UPDATE term_scores ts SET ts.release_status='approved',ts.released_by=?,ts.released_at=NOW() WHERE ts.period_id=? AND ts.student_id=? AND ts.release_status='submitted' AND EXISTS(SELECT 1 FROM term_score_items recorded WHERE recorded.term_score_id=ts.id AND recorded.score IS NOT NULL)");$stmt->bind_param('iii',$adminId,$periodId,$studentId);$stmt->execute();$count=$stmt->affected_rows;$stmt->close();$message='Released all '.$count.' subject results with recorded scores for this student.';
+                }else{
+                    $stmt=$mysqli->prepare("UPDATE term_scores ts SET ts.release_status='recalled',ts.released_by=NULL,ts.released_at=NULL WHERE ts.period_id=? AND ts.student_id=? AND ts.release_status IN ('draft','submitted','approved') AND EXISTS(SELECT 1 FROM term_score_items recorded WHERE recorded.term_score_id=ts.id AND recorded.score IS NOT NULL)");$stmt->bind_param('ii',$periodId,$studentId);$stmt->execute();$count=$stmt->affected_rows;$stmt->close();if(!$count)throw new RuntimeException('There are no scored subjects to recall.');$message='Recalled all recorded subject results, including saved drafts, to the class teacher for correction.';
+                }
+            } elseif ($action === 'bulk_release') {
+                $periodId=(int)($_POST['period_id']??0);$adminId=(int)getUserId();
+                $stmt=$mysqli->prepare("UPDATE term_scores ts JOIN result_periods rp ON rp.id=ts.period_id LEFT JOIN class_result_settings crs ON crs.class_id=rp.class_id AND crs.session_id=rp.session_id SET ts.release_status='approved',ts.released_by=?,ts.released_at=NOW() WHERE ts.period_id=? AND ts.release_status='submitted' AND (SELECT COUNT(*) FROM term_score_items tsi WHERE tsi.term_score_id=ts.id)=COALESCE(crs.ca_count,3)+COALESCE(crs.exam_count,1) AND NOT EXISTS (SELECT 1 FROM term_score_items blank WHERE blank.term_score_id=ts.id AND blank.score IS NULL)");
+                $stmt->bind_param('ii',$adminId,$periodId);$stmt->execute();$releasedCount=$stmt->affected_rows;$stmt->close();
+                $message=$releasedCount?'Released '.$releasedCount.' complete student results. Incomplete submissions remain pending for recall and correction.':'No complete submitted results were ready for release.';
             } elseif ($action === 'score_status') {
                 $periodId = (int)($_POST['period_id'] ?? 0);
                 $scoreId = (int)($_POST['score_id'] ?? 0);
@@ -203,12 +218,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($stmt->affected_rows !== 1) throw new RuntimeException('The result status changed. Refresh and try again.');
                     $stmt->close();
                     $message = 'Student result released.';
-                } elseif ($nextStatus === 'recalled' && $score['release_status'] === 'approved') {
-                    $stmt = $mysqli->prepare("UPDATE term_scores SET release_status='recalled', released_by=NULL, released_at=NULL WHERE id=? AND period_id=? AND release_status='approved'");
+                } elseif ($nextStatus === 'recalled' && in_array($score['release_status'], ['approved','submitted'], true)) {
+                    $stmt = $mysqli->prepare("UPDATE term_scores SET release_status='recalled', released_by=NULL, released_at=NULL WHERE id=? AND period_id=? AND release_status IN ('approved','submitted')");
                     $stmt->bind_param('ii', $scoreId, $periodId); $stmt->execute();
                     if ($stmt->affected_rows !== 1) throw new RuntimeException('The result status changed. Refresh and try again.');
                     $stmt->close();
-                    $message = 'Student result recalled. It is no longer visible to the student.';
+                    $message = 'Student result recalled to the class teacher for correction.';
                 } else {
                     throw new RuntimeException('Choose a valid release or recall action.');
                 }

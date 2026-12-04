@@ -4,11 +4,12 @@ require_once '../config/session.php';
 require_once '../includes/term_results.php';
 require_once '../includes/term_result_sheet.php';
 $familyView = !empty($_SESSION['early_years_family_id']);
-if (!$familyView) requireLogin();
-if (getUserRole() !== 'student' && !$familyView) { header('Location: ../login.php'); exit(); }
+$adminPreview = getUserRole()==='admin' && ($_GET['admin_preview']??'')==='1';
+if (!$familyView && !$adminPreview) requireLogin();
+if (getUserRole() !== 'student' && !$familyView && !$adminPreview) { header('Location: ../login.php'); exit(); }
 
 $mysqli = getDBConnection();
-$viewStudentId = $familyView ? (int)($_GET['student_id'] ?? 0) : (int)getUserId();
+$viewStudentId = ($familyView || $adminPreview) ? (int)($_GET['student_id'] ?? 0) : (int)getUserId();
 if ($familyView && $mysqli && $viewStudentId > 0) {
     require_once '../includes/family_access.php';
     if (!familyAccessEnsureSchema($mysqli)) { http_response_code(503); exit('Family results are temporarily unavailable.'); }
@@ -18,6 +19,7 @@ if ($familyView && $mysqli && $viewStudentId > 0) {
     if (!$authorized) { http_response_code(403); exit('This student is not linked to your family code.'); }
 } elseif ($familyView) { http_response_code(403); exit('Choose a linked student to view results.'); }
 $reports = [];
+$adminResultActions=[];
 $error = '';
 $maxComponentCount = 0;
 $wideReport = false;
@@ -30,7 +32,10 @@ $assetUrl = static function (?string $path): string {
 };
 try {
     if (!$mysqli) throw new RuntimeException('Database connection failed.');
-    foreach (termResultPeriods($mysqli, $viewStudentId) as $period) {
+    if($adminPreview){
+        $periodId=(int)($_GET['period_id']??0);$check=$mysqli->prepare("SELECT 1 FROM result_periods rp JOIN users u ON u.class_id=rp.class_id WHERE rp.id=? AND u.id=? AND u.role='student'");$check->bind_param('ii',$periodId,$viewStudentId);$check->execute();$allowed=(bool)$check->get_result()->fetch_row();$check->close();if(!$allowed)throw new RuntimeException('Student report not found.');$report=termResultSheetLoad($mysqli,$viewStudentId,$periodId,true);if($report){$maxComponentCount=count($report['components']);$reports[]=$report;}
+        $actionStmt=$mysqli->prepare("SELECT ts.id,subj.name AS subject_name,ts.release_status,COALESCE(crs.ca_count,3)+COALESCE(crs.exam_count,1) AS required_items,(SELECT COUNT(*) FROM term_score_items tsi WHERE tsi.term_score_id=ts.id) AS actual_items,(SELECT COUNT(*) FROM term_score_items tsi WHERE tsi.term_score_id=ts.id AND tsi.score IS NULL) AS blank_items FROM term_scores ts JOIN subjects subj ON subj.id=ts.subject_id JOIN result_periods rp ON rp.id=ts.period_id LEFT JOIN class_result_settings crs ON crs.class_id=rp.class_id AND crs.session_id=rp.session_id WHERE ts.period_id=? AND ts.student_id=? AND EXISTS(SELECT 1 FROM term_score_items recorded WHERE recorded.term_score_id=ts.id AND recorded.score IS NOT NULL) ORDER BY subj.name");$actionStmt->bind_param('ii',$periodId,$viewStudentId);$actionStmt->execute();$adminResultActions=$actionStmt->get_result()->fetch_all(MYSQLI_ASSOC);$actionStmt->close();
+    } else foreach (termResultPeriods($mysqli, $viewStudentId) as $period) {
         $report = termResultSheetLoad($mysqli, $viewStudentId, (int)$period['id']);
         if ($report) {
             $maxComponentCount = max($maxComponentCount, count($report['components']));
@@ -169,10 +174,10 @@ body.print-one .term-report-page .report-paper:not(.print-active){display:none}
 </style>
 <main class="container-fluid py-4 term-report-page">
     <div class="report-toolbar no-print">
-        <div><h1 class="h3 mb-1">My Term Results</h1><p class="text-muted mb-0">Released academic reports, organized by session and term.</p></div>
-        <a class="btn btn-outline-secondary" href="<?php echo $familyView ? '../early_years/parent_portal.php?student_id=' . $viewStudentId : 'dashboard.php'; ?>"><i class="fas fa-arrow-left me-1"></i> <?php echo $familyView ? 'Family results' : 'Student dashboard'; ?></a>
+        <div><h1 class="h3 mb-1"><?php echo $adminPreview?'Student report card preview':'My Term Results';?></h1><p class="text-muted mb-0"><?php echo $adminPreview?'Admin review preview':'Released academic reports, organized by session and term.';?></p></div>
+        <a class="btn btn-outline-secondary" href="<?php echo $adminPreview ? '../admin/term_results_view.php?period_id='.(int)($_GET['period_id']??0).'&student_id=0' : ($familyView ? '../early_years/parent_portal.php?student_id=' . $viewStudentId : 'dashboard.php'); ?>"><i class="fas fa-arrow-left me-1"></i> <?php echo $adminPreview?'Back to result review':($familyView ? 'Family results' : 'Student dashboard'); ?></a>
     </div>
-    <?php if ($error): ?><div class="alert alert-warning"><?php echo htmlspecialchars($error); ?></div>
+    <?php if($adminPreview):$allSubjectsComplete=count($adminResultActions)>0;$hasSubmissions=false;$hasRecallTargets=false;$incompleteSubjects=[];foreach($adminResultActions as $resultAction){$complete=(int)$resultAction['actual_items']===(int)$resultAction['required_items']&&(int)$resultAction['blank_items']===0;$allSubjectsComplete=$allSubjectsComplete&&$complete&&$resultAction['release_status']!=='draft'&&$resultAction['release_status']!=='recalled';if(!$complete)$incompleteSubjects[]=$resultAction['subject_name'].' ('.max(0,(int)$resultAction['actual_items']-(int)$resultAction['blank_items']).' of '.(int)$resultAction['required_items'].' scores entered)';$hasSubmissions=$hasSubmissions||$resultAction['release_status']==='submitted';$hasRecallTargets=$hasRecallTargets||in_array($resultAction['release_status'],['draft','approved','submitted'],true);} ?><section class="card card-body mb-3 no-print"><h2 class="h6 mb-2">Review this student's results</h2><p class="small text-muted mb-2">Release or recall all subject results together for this student. The report card below shows every recorded score; unentered components appear as “-”. Subjects with no scores entered are omitted because the student is not taking them.</p><?php if($incompleteSubjects):?><div class="alert alert-warning py-2 mb-3"><strong>Incomplete subjects:</strong> <?php echo htmlspecialchars(implode(', ',$incompleteSubjects)); ?>. Review their visible scores below, then recall the report to the class teacher for completion.</div><?php endif;?><div class="d-flex gap-2"><?php if($allSubjectsComplete&&$hasSubmissions):?><form method="post" action="../admin/term_results.php" onsubmit="return confirm('Release all subject results for this student?');"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(termResultsCsrfToken());?>"><input type="hidden" name="action" value="student_release"><input type="hidden" name="period_id" value="<?php echo (int)($_GET['period_id']??0);?>"><input type="hidden" name="student_id" value="<?php echo $viewStudentId;?>"><input type="hidden" name="return_to" value="review"><button class="btn btn-success">Release all subjects</button></form><?php elseif(!$allSubjectsComplete&&!$incompleteSubjects):?><span class="badge bg-warning text-dark align-self-center">Submitted scores need review before release</span><?php endif;?><?php if($hasRecallTargets):?><form method="post" action="../admin/term_results.php" onsubmit="return confirm('Return all scored subjects to the class teacher for correction?');"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(termResultsCsrfToken());?>"><input type="hidden" name="action" value="student_recall"><input type="hidden" name="period_id" value="<?php echo (int)($_GET['period_id']??0);?>"><input type="hidden" name="student_id" value="<?php echo $viewStudentId;?>"><input type="hidden" name="return_to" value="review"><button class="btn btn-outline-danger">Recall all subjects</button></form><?php endif;?></div></section><?php endif;?>    <?php if ($error): ?><div class="alert alert-warning"><?php echo htmlspecialchars($error); ?></div>
     <?php elseif (!$reports): ?><div class="alert alert-info">No term results have been released for you yet.</div>
     <?php else: foreach ($reports as $index => $report): $reportId = 'term-report-' . $index; $schoolNameLength = max(1, function_exists('mb_strlen') ? mb_strlen($report['school']['name']) : strlen($report['school']['name'])); $schoolNamePrintSize = min(18, max(10, 18 * 32 / $schoolNameLength)); ?>
         <article class="report-paper" id="<?php echo $reportId; ?>">

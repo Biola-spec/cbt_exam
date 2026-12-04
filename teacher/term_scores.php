@@ -18,8 +18,8 @@ if ($term < 1 || $term > 3) $term = 1;
 
 $stmt = $mysqli->prepare('SELECT DISTINCT c.id AS class_id, c.name AS class_name, s.id AS subject_id, s.name AS subject_name
     FROM teacher_allocations ta JOIN classes c ON c.id=ta.class_id JOIN subjects s ON s.id=ta.subject_id
-    WHERE ta.teacher_id=? ORDER BY c.name, s.name');
-$stmt->bind_param('i', $teacherId); $stmt->execute(); $allocationResult=$stmt->get_result(); $allocations=[];
+    WHERE ta.teacher_id=? UNION SELECT DISTINCT c.id,c.name,s.id,s.name FROM class_teacher_assignments cta JOIN classes c ON c.id=cta.class_id JOIN teacher_allocations ta ON ta.class_id=c.id JOIN subjects s ON s.id=ta.subject_id WHERE cta.teacher_id=? ORDER BY class_name,subject_name');
+$stmt->bind_param('ii', $teacherId,$teacherId); $stmt->execute(); $allocationResult=$stmt->get_result(); $allocations=[];
 while ($row=$allocationResult->fetch_assoc()) $allocations[]=$row;
 $stmt->close();
 $classes=[];
@@ -29,6 +29,8 @@ foreach ($allocations as $allocation) {
 }
 $isAssigned = false;
 foreach ($allocations as $allocation) if ((int)$allocation['class_id']===$classId && (int)$allocation['subject_id']===$subjectId) $isAssigned=true;
+$isClassTeacher=false;
+if($classId){$classTeacherStmt=$mysqli->prepare('SELECT 1 FROM class_teacher_assignments WHERE class_id=? AND teacher_id=? LIMIT 1');$classTeacherStmt->bind_param('ii',$classId,$teacherId);$classTeacherStmt->execute();$isClassTeacher=(bool)$classTeacherStmt->get_result()->fetch_row();$classTeacherStmt->close();}
 
 function completedResitScores(mysqli $mysqli, int $classId, int $subjectId, int $sessionId, int $term, array $maxScores): array {
     $scores=[];
@@ -92,6 +94,7 @@ function completedLinkedExamScores(mysqli $mysqli, int $classId, int $subjectId,
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!termResultsVerifyCsrf($_POST['csrf_token'] ?? '')) $message='Your session expired. Refresh and try again.';
     elseif (!$isAssigned || !$selectedSession || !in_array($selectedSession, array_map(fn($s)=>(int)$s['id'], $sessions), true)) $message='Choose a class, subject and session assigned to you.';
+    elseif (($_POST['save_action']??'')==='submit' && getUserRole()!=='admin' && !$isClassTeacher) $message='Only the assigned class teacher can submit this class’s scores for approval.';
     else {
         $transactionActive=false;
         try {
@@ -152,17 +155,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 foreach($componentValues[$studentId] as $type=>$items) foreach($items as $number=>$value) {
                     $componentStmt->bind_param('isid',$scoreId,$type,$number,$value); $componentStmt->execute();
                 }
-                $rowStatus=$submitted && $studentCompleteness[$studentId]?'submitted':'draft';
+                $rowStatus=$submitted?'submitted':'draft';
                 $releaseStmt->bind_param('si',$rowStatus,$scoreId); $releaseStmt->execute();
             }
             $scoreStmt->close(); $componentStmt->close(); $releaseStmt->close();
-            $nextStatus = $submitted && $complete ? 'submitted' : 'draft';
+            $nextStatus = $submitted ? 'submitted' : 'draft';
             $stmt=$mysqli->prepare('UPDATE result_periods SET status=?, submitted_at=? WHERE id=?');
             $submittedAt=$nextStatus==='submitted'?date('Y-m-d H:i:s'):null;
             $stmt->bind_param('ssi',$nextStatus,$submittedAt,$periodId); $stmt->execute(); $stmt->close();
             $mysqli->commit();
             $transactionActive=false;
-            $message=$nextStatus==='submitted'?'Scores submitted for admin approval.':($submitted?'Draft saved. Complete every score cell before submitting for approval.':'Draft saved.');
+            $message=$nextStatus==='submitted'?'Scores submitted for admin approval. Blank score cells will remain marked incomplete for review.':'Draft saved.';
         } catch(Throwable $e) {
             if ($transactionActive) $mysqli->rollback();
             $message=$e instanceof mysqli_sql_exception?'Scores could not be saved. Confirm the term-results database tables have been installed.':$e->getMessage();
@@ -341,7 +344,7 @@ include '../includes/header.php';
         <div class="mobile-component-picker"><label for="mobile-score-component" class="form-label fw-semibold mb-2">Choose score component</label><select class="form-select" id="mobile-score-component"><?php foreach(["ca"=>(int)$config["ca_count"],"exam"=>(int)$config["exam_count"]] as $mobileType=>$mobileCount):for($mobileNumber=1;$mobileNumber<=$mobileCount;$mobileNumber++):?><option value="<?php echo $mobileType."-".$mobileNumber;?>"><?php echo htmlspecialchars($labels[$mobileType][$mobileNumber]);?></option><?php endfor;endforeach;?></select><div class="form-text">Choose one component. The student list stays in place as you switch.</div></div><div class="score-sheet-wrap"><table class="table table-bordered table-sm align-middle mb-0 score-sheet"><thead class="table-light"><tr><th class="student-column">Students</th><?php foreach(['ca'=>(int)$config['ca_count'],'exam'=>(int)$config['exam_count']] as $type=>$count):for($i=1;$i<=$count;$i++):?><th class="component-column" data-component="<?php echo $type."-".$i;?>"><?php echo htmlspecialchars($labels[$type][$i]);?><span class="score-max">Maximum <?php echo htmlspecialchars((string)$maxScores[$type][$i]);?></span></th><?php endfor;endforeach;?><th class="total-heading">TOTAL<span class="score-max">/<?php echo htmlspecialchars((string)array_sum($maxScores['ca'])+array_sum($maxScores['exam']));?></span></th><th class="release-cell">Release status</th></tr></thead><tbody>
         <?php foreach($students as $student):$studentId=(int)$student['id'];$rowReleaseStatus=$releaseStates[$studentId]??'draft';?><tr><th><div class="student-identity"><span class="student-avatar"><i class="far fa-user"></i></span><div><div class="student-name"><?php echo htmlspecialchars($student['full_name']);?></div><div class="student-id">Student</div></div></div></th><?php foreach(['ca'=>(int)$config['ca_count'],'exam'=>(int)$config['exam_count']] as $type=>$count):for($i=1;$i<=$count;$i++):$hasResit=isset($resitScores[$studentId][$type][$i]);$isLinkedTaken=array_key_exists($i,$lockedLinkedScores[$studentId][$type]??[]);$hasSaved=array_key_exists($i,$saved[$studentId][$type]??[]);$value=$hasResit?$resitScores[$studentId][$type][$i]:($hasSaved?$saved[$studentId][$type][$i]:($isLinkedTaken&&$lockedLinkedScores[$studentId][$type][$i]!==null?$lockedLinkedScores[$studentId][$type][$i]:($importedScores[$studentId][$type][$i]??'')));$wasImported=!$hasResit&&!$hasSaved&&isset($importedScores[$studentId][$type][$i]);?><td class="score-cell component-column" data-component="<?php echo $type."-".$i;?>"><input class="form-control form-control-sm score-input" type="number" min="0" max="<?php echo htmlspecialchars((string)$maxScores[$type][$i]);?>" step="0.01" name="scores[<?php echo $studentId;?>][<?php echo $type;?>][<?php echo $i;?>]" value="<?php echo htmlspecialchars((string)$value);?>" aria-label="<?php echo htmlspecialchars($student['full_name'].' '.$labels[$type][$i]);?>" <?php echo $wasImported?'title="Imported from the linked CBT exam; editable."':'';?>><div class="score-error">Maximum score: <?php echo htmlspecialchars((string)$maxScores[$type][$i]);?>.</div></td><?php endfor;endforeach;?><td class="score-total" data-score-total>0.00</td><td class="release-cell"><?php if($rowReleaseStatus==='approved'):?><span class="badge bg-success">Released</span><?php elseif($rowReleaseStatus==='submitted'):?><span class="badge bg-primary">Awaiting admin</span><?php elseif($rowReleaseStatus==='recalled'):?><span class="badge bg-secondary">Recalled</span><?php else:?><span class="badge bg-light text-dark">Not submitted</span><?php endif;?></td></tr><?php endforeach;?>
         </tbody></table></div>
-        <?php if($hasReleasedScores):?><div class="card-footer small text-muted no-print">Score fields are editable. Saving changes clears the existing release and returns the scores to draft or submits them for approval.<div class="d-flex gap-2 justify-content-end mt-2"><button class="btn btn-outline-primary" name="save_action" value="draft"><i class="fas fa-save me-1"></i> Save draft</button><button class="btn btn-success" name="save_action" value="submit"><i class="fas fa-paper-plane me-1"></i> Submit for approval</button></div></div><?php else:?><div class="card-footer d-flex gap-2 justify-content-end no-print"><button class="btn btn-outline-primary" name="save_action" value="draft"><i class="fas fa-save me-1"></i> Save draft</button><button class="btn btn-success" name="save_action" value="submit"><i class="fas fa-paper-plane me-1"></i> Submit for approval</button></div><?php endif;?></form>
+        <?php if($hasReleasedScores):?><div class="card-footer small text-muted no-print">Score fields are editable. Saving changes clears the existing release and returns the scores to draft or submits them for approval.<div class="d-flex gap-2 justify-content-end mt-2"><button class="btn btn-outline-primary" name="save_action" value="draft"><i class="fas fa-save me-1"></i> Save scores</button><?php if($isClassTeacher||getUserRole()==='admin'):?><button class="btn btn-success" name="save_action" value="submit"><i class="fas fa-paper-plane me-1"></i> Submit for approval</button><?php endif;?></div></div><?php else:?><div class="card-footer d-flex gap-2 justify-content-end no-print"><button class="btn btn-outline-primary" name="save_action" value="draft"><i class="fas fa-save me-1"></i> Save scores</button><?php if($isClassTeacher||getUserRole()==='admin'):?><button class="btn btn-success" name="save_action" value="submit"><i class="fas fa-paper-plane me-1"></i> Submit for approval</button><?php endif;?></div><?php endif;?></form>
     <script>
     (function(){
         const componentSelect=document.getElementById('mobile-score-component');

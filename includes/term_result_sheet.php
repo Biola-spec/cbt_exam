@@ -1,7 +1,10 @@
 <?php
 function termResultPeriods(mysqli $mysqli, int $studentId): array {
     $stmt = $mysqli->prepare("SELECT rp.id, sess.name AS session_name, rp.term, c.name AS class_name,
-            COUNT(DISTINCT ts.subject_id) AS subject_count
+            COUNT(DISTINCT CASE WHEN EXISTS (
+                SELECT 1 FROM term_score_items tsi
+                WHERE tsi.term_score_id=ts.id AND tsi.score IS NOT NULL
+            ) THEN ts.subject_id END) AS subject_count
         FROM term_scores ts
         JOIN result_periods rp ON rp.id=ts.period_id
         JOIN academic_sessions sess ON sess.id=rp.session_id
@@ -16,7 +19,8 @@ function termResultPeriods(mysqli $mysqli, int $studentId): array {
     return $rows;
 }
 
-function termResultSheetLoad(mysqli $mysqli, int $studentId, int $periodId): ?array {
+function termResultSheetLoad(mysqli $mysqli, int $studentId, int $periodId, bool $includeUnreleased = false): ?array {
+    $releaseFilter=$includeUnreleased?"ts.release_status IN ('approved','submitted','draft','recalled')":"ts.release_status='approved'";
     $stmt = $mysqli->prepare("SELECT rp.id AS period_id, rp.session_id, rp.term, sess.name AS session_name,
             c.id AS class_id, c.name AS class_name, u.full_name, u.admission_number, u.passport,
             COALESCE(ctr.remark, '') AS class_teacher_remark,
@@ -34,7 +38,8 @@ function termResultSheetLoad(mysqli $mysqli, int $studentId, int $periodId): ?ar
         FROM result_periods rp
         JOIN academic_sessions sess ON sess.id=rp.session_id
         JOIN classes c ON c.id=rp.class_id
-        JOIN term_scores ts ON ts.period_id=rp.id AND ts.student_id=? AND ts.release_status='approved'
+        JOIN term_scores ts ON ts.period_id=rp.id AND ts.student_id=? AND {$releaseFilter}
+            AND EXISTS (SELECT 1 FROM term_score_items tsi WHERE tsi.term_score_id=ts.id AND tsi.score IS NOT NULL)
         JOIN users u ON u.id=ts.student_id
         LEFT JOIN class_term_remarks ctr ON ctr.class_id=rp.class_id AND ctr.session_id=rp.session_id AND ctr.term=rp.term AND ctr.student_id=ts.student_id
         LEFT JOIN term_report_settings trs ON trs.session_id=rp.session_id AND trs.term=rp.term
@@ -105,7 +110,7 @@ function termResultSheetLoad(mysqli $mysqli, int $studentId, int $periodId): ?ar
         FROM term_scores ts
         JOIN subjects subj ON subj.id=ts.subject_id
         JOIN term_score_items tsi ON tsi.term_score_id=ts.id
-        WHERE ts.period_id=? AND ts.student_id=? AND ts.release_status='approved' AND tsi.score IS NOT NULL
+        WHERE ts.period_id=? AND ts.student_id=? AND {$releaseFilter} AND tsi.score IS NOT NULL
         ORDER BY subj.name, subj.id,
             CASE WHEN tsi.component_type='ca' THEN 0 ELSE 1 END, tsi.component_number");
     $stmt->bind_param('ii', $periodId, $studentId);
