@@ -5,6 +5,9 @@
   const userAgent = window.navigator.userAgent || '';
   const isAppleMobile = /iPhone|iPad|iPod/i.test(userAgent)
     || (userAgent.includes('Macintosh') && window.navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(userAgent);
+  const isEdge = /Edg\//i.test(userAgent);
+  const isChrome = /Chrome\//i.test(userAgent) && !isEdge;
   const installedModeQueries = [
     window.matchMedia('(display-mode: standalone)'),
     window.matchMedia('(display-mode: fullscreen)'),
@@ -75,7 +78,7 @@
       dialog.id = 'pwa-install-help';
       dialog.className = 'pwa-help-backdrop';
       dialog.setAttribute('role', 'presentation');
-      dialog.innerHTML = '<section class="pwa-help-card" role="dialog" aria-modal="true" aria-labelledby="pwa-help-title"><h2 id="pwa-help-title">Add FAMAIIS to your phone</h2><p class="pwa-help-instructions"></p><p class="pwa-help-note" hidden></p><div class="text-end"><button type="button" class="btn btn-primary pwa-help-close">Got it</button></div></section>';
+      dialog.innerHTML = '<section class="pwa-help-card" role="dialog" aria-modal="true" aria-labelledby="pwa-help-title"><h2 id="pwa-help-title">Install FAMAIIS</h2><p class="pwa-help-instructions"></p><p class="pwa-help-note" hidden></p><div class="text-end"><button type="button" class="btn btn-primary pwa-help-close">Got it</button></div></section>';
       dialog.addEventListener('click', event => {
         if (event.target === dialog || event.target.closest('.pwa-help-close')) dialog.remove();
       });
@@ -83,9 +86,23 @@
     }
 
     const instructions = dialog.querySelector('.pwa-help-instructions');
-    instructions.textContent = isAppleMobile
-      ? 'In Safari, tap the Share button, choose “Add to Home Screen”, then tap “Add”. If you opened this page in another iPhone browser, open it in Safari first.'
-      : 'Open your browser menu and choose “Install app”, “Install”, or “Add to Home Screen”. The wording depends on your browser.';
+    const title = dialog.querySelector('#pwa-help-title');
+    if (isAppleMobile) {
+      title.textContent = 'Add FAMAIIS to your iPhone';
+      instructions.textContent = 'iPhone does not allow websites to start installation from a page button. Open this page in Safari, tap Share, choose “Add to Home Screen”, turn on “Open as Web App” if shown, then tap “Add”.';
+    } else if (isAndroid) {
+      title.textContent = 'Install FAMAIIS on Android';
+      instructions.textContent = 'Your browser has not offered its one-tap install prompt yet. In Chrome, tap ⋮ and choose “Install app” or “Add to Home screen”. If Chrome shows an install prompt, the Install button will open it directly.';
+    } else if (isEdge) {
+      title.textContent = 'Install FAMAIIS on this computer';
+      instructions.textContent = 'Your browser has not offered its one-tap install prompt yet. In Microsoft Edge, open Settings and more (…) → Apps → Install this site as an app. If Edge offers an install prompt, the Install button opens it directly.';
+    } else if (isChrome) {
+      title.textContent = 'Install FAMAIIS on this computer';
+      instructions.textContent = 'Your browser has not offered its one-tap install prompt yet. In Chrome, use the install icon at the right of the address bar, or open ⋮ → Cast, save, and share → Install page as app. If Chrome offers an install prompt, the Install button opens it directly.';
+    } else {
+      title.textContent = 'Install FAMAIIS';
+      instructions.textContent = 'This browser has not offered a direct install prompt. Open this HTTPS site in Chrome or Microsoft Edge on a computer, Chrome on Android, or Safari on iPhone, then use that browser’s Install or Add to Home Screen option.';
+    }
 
     const note = dialog.querySelector('.pwa-help-note');
     const needsHostedAddress = !window.isSecureContext
