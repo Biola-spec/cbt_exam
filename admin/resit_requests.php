@@ -27,6 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $resit_date = trim($_POST['resit_date'] ?? '');
         $resit_start_time = trim($_POST['resit_start_time'] ?? '');
         $resit_end_time = trim($_POST['resit_end_time'] ?? '');
+        $resit_duration_minutes = filter_var($_POST['resit_duration_minutes'] ?? null, FILTER_VALIDATE_INT);
         $venue = trim($_POST['venue'] ?? '');
         $penalty_percentage = filter_var($_POST['penalty_percentage'] ?? null, FILTER_VALIDATE_FLOAT);
 
@@ -58,6 +59,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($resit_date === '' || $resit_start_time === '' || $resit_end_time === '' || $venue === '') {
                     throw new Exception('Date, start time, end time, and venue are required for approval.');
                 }
+                if ($resit_duration_minutes === false || $resit_duration_minutes < 1 || $resit_duration_minutes > 600) {
+                    throw new Exception('Resit duration must be between 1 and 600 minutes.');
+                }
                 if ($resit_end_time <= $resit_start_time) {
                     throw new Exception('The resit end time must be after the start time.');
                 }
@@ -65,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt = $mysqli->prepare("SELECT es.subject_id, es.class_id, es.time_limit, e.description
                                           FROM exam_subjects es
                                           JOIN exams e ON e.id = es.exam_id
-                                          WHERE es.id = ?");
+                                          WHERE es.id = ? FOR UPDATE");
                 $stmt->bind_param('i', $request['exam_subject_id']);
                 $stmt->execute();
                 $source = $stmt->get_result()->fetch_assoc();
@@ -75,15 +79,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 $admin_id = (int)getUserId();
-                $resit_exam_id = (int)($request['resit_exam_id'] ?? 0);
-                $resit_exam_subject_id = (int)($request['resit_exam_subject_id'] ?? 0);
+                // One shared resit paper is created per original exam subject. Every
+                // approved student in this class/subject uses this question set.
+                $groupStmt = $mysqli->prepare("SELECT rr.resit_exam_id, rr.resit_exam_subject_id
+                    FROM resit_requests rr
+                    WHERE rr.exam_subject_id=? AND rr.status='approved'
+                      AND rr.resit_exam_id IS NOT NULL AND rr.resit_exam_subject_id IS NOT NULL
+                    ORDER BY rr.id ASC LIMIT 1 FOR UPDATE");
+                $groupStmt->bind_param('i', $request['exam_subject_id']);
+                $groupStmt->execute();
+                $group = $groupStmt->get_result()->fetch_assoc();
+                $groupStmt->close();
 
-                // Reuse the individual exam when an existing approval is edited or reinstated.
-                if ($resit_exam_id > 0 && $resit_exam_subject_id > 0) {
-                    // Keep the existing teacher question set and its publication state.
-                } else {
-                    $resit_title = 'Resit - ' . $request['subject_name'] . ' - ' . $request['student_name'];
-                    $resit_description = 'Individual resit for ' . $request['exam_title'] . ' / ' . $request['subject_name'];
+                $resit_exam_id = (int)($group['resit_exam_id'] ?? 0);
+                $resit_exam_subject_id = (int)($group['resit_exam_subject_id'] ?? 0);
+                if ($resit_exam_id <= 0 || $resit_exam_subject_id <= 0) {
+                    $resit_title = 'Resit Group - ' . $request['subject_name'] . ' - ' . $request['class_name'];
+                    $resit_description = 'Shared resit group for ' . $request['exam_title'] . ' / ' . $request['subject_name'] . ' (' . $request['class_name'] . ')';
                     $stmt = $mysqli->prepare("INSERT INTO exams (title, description, is_published, created_by) VALUES (?, ?, 0, ?)");
                     $stmt->bind_param('ssi', $resit_title, $resit_description, $admin_id);
                     $stmt->execute();
@@ -91,20 +103,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmt->close();
 
                     $stmt = $mysqli->prepare("INSERT INTO exam_subjects (exam_id, subject_id, class_id, resit_request_id, time_limit, is_published) VALUES (?, ?, ?, ?, ?, 0)");
-                    $stmt->bind_param('iiiii', $resit_exam_id, $source['subject_id'], $source['class_id'], $request_id, $source['time_limit']);
+                    $stmt->bind_param('iiiii', $resit_exam_id, $source['subject_id'], $source['class_id'], $request_id, $resit_duration_minutes);
                     $stmt->execute();
                     $resit_exam_subject_id = $mysqli->insert_id;
                     $stmt->close();
                 }
 
-                // Approval makes the resit manageable by its teacher immediately.
-                // Student access remains request-scoped and requires questions to exist.
+                // Preserve older individual papers for their historical scores,
+                // while routing the request to the shared group for future attempts.
+                $stmt = $mysqli->prepare("UPDATE resit_requests
+                    SET legacy_resit_exam_subject_id = CASE
+                            WHEN resit_exam_subject_id IS NOT NULL AND resit_exam_subject_id <> ?
+                            THEN COALESCE(legacy_resit_exam_subject_id, resit_exam_subject_id)
+                            ELSE legacy_resit_exam_subject_id END
+                    WHERE id=?");
+                $stmt->bind_param('ii', $resit_exam_subject_id, $request_id);
+                $stmt->execute();
+                $stmt->close();
+                $stmt = $mysqli->prepare("UPDATE resit_requests
+                    SET legacy_resit_exam_subject_id = CASE
+                            WHEN resit_exam_subject_id IS NOT NULL AND resit_exam_subject_id <> ?
+                            THEN COALESCE(legacy_resit_exam_subject_id, resit_exam_subject_id)
+                            ELSE legacy_resit_exam_subject_id END,
+                        resit_exam_id=?, resit_exam_subject_id=?
+                    WHERE exam_subject_id=? AND id<>? AND resit_exam_subject_id IS NOT NULL");
+                $stmt->bind_param('iiiii', $resit_exam_subject_id, $resit_exam_id, $resit_exam_subject_id, $request['exam_subject_id'], $request_id);
+                $stmt->execute();
+                $stmt->close();
+
+                // Approval publishes the scheduled group for shared teacher setup.
                 $stmt = $mysqli->prepare("UPDATE exams SET is_published=1, published_at=COALESCE(published_at,NOW()) WHERE id=?");
                 $stmt->bind_param('i', $resit_exam_id);
                 $stmt->execute();
                 $stmt->close();
-                $stmt = $mysqli->prepare("UPDATE exam_subjects SET is_published=1, published_at=COALESCE(published_at,NOW()) WHERE id=?");
-                $stmt->bind_param('i', $resit_exam_subject_id);
+                $availability_start = $resit_date . ' ' . $resit_start_time . ':00';
+                $availability_end = $resit_date . ' ' . $resit_end_time . ':00';
+                $stmt = $mysqli->prepare("UPDATE exam_subjects SET time_limit=?, availability_start=?, availability_end=?, is_published=1, published_at=COALESCE(published_at,NOW()) WHERE id=?");
+                $stmt->bind_param('issi', $resit_duration_minutes, $availability_start, $availability_end, $resit_exam_subject_id);
+                $stmt->execute();
+                $stmt->close();
+                $resit_title = 'Resit Group - ' . $request['subject_name'] . ' - ' . $request['class_name'];
+                $resit_description = 'Shared resit group for ' . $request['exam_title'] . ' / ' . $request['subject_name'] . ' (' . $request['class_name'] . ')';
+                $stmt = $mysqli->prepare("UPDATE exams SET title=?, description=? WHERE id=?");
+                $stmt->bind_param('ssi', $resit_title, $resit_description, $resit_exam_id);
                 $stmt->execute();
                 $stmt->close();
 
@@ -118,15 +159,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->bind_param('sssssdiiii', $admin_note, $resit_date, $resit_start_time, $resit_end_time, $venue, $penalty_percentage, $admin_id, $resit_exam_id, $resit_exam_subject_id, $request_id);
                 $stmt->execute();
                 $stmt->close();
+                // One schedule applies to every student approved for this group.
+                $stmt = $mysqli->prepare("UPDATE resit_requests SET resit_date=?, resit_start_time=?, resit_end_time=?, venue=?
+                    WHERE resit_exam_subject_id=? AND status='approved'");
+                $stmt->bind_param('ssssi', $resit_date, $resit_start_time, $resit_end_time, $venue, $resit_exam_subject_id);
+                $stmt->execute();
+                $stmt->close();
                 $mysqli->commit();
-                $message = 'Resit approved and added to the requesting teacher’s dashboard. The approved student can access it after questions are added.';
+                $message = 'Resit group approved and published for the assigned teacher to prepare one shared question set.';
                 $message_type = 'success';
             } elseif ($decision === 'reject') {
+                $groupSubjectId = (int)($request['resit_exam_subject_id'] ?? 0);
                 $stmt = $mysqli->prepare("UPDATE resit_requests SET status = 'rejected', admin_note = ?, approved_by = ?, reviewed_at = NOW() WHERE id = ?");
                 $admin_id = (int)getUserId();
                 $stmt->bind_param('sii', $admin_note, $admin_id, $request_id);
                 $stmt->execute();
                 $stmt->close();
+                if ($groupSubjectId > 0) {
+                    $activeStmt = $mysqli->prepare("SELECT COUNT(*) AS active_count FROM resit_requests WHERE resit_exam_subject_id=? AND status='approved'");
+                    $activeStmt->bind_param('i', $groupSubjectId);
+                    $activeStmt->execute();
+                    $activeGroup = $activeStmt->get_result()->fetch_assoc();
+                    $activeStmt->close();
+                    if ((int)($activeGroup['active_count'] ?? 0) === 0) {
+                        $unpublishStmt = $mysqli->prepare("UPDATE exam_subjects SET is_published=0 WHERE id=?");
+                        $unpublishStmt->bind_param('i', $groupSubjectId);
+                        $unpublishStmt->execute();
+                        $unpublishStmt->close();
+                        $unpublishStmt = $mysqli->prepare("UPDATE exams e JOIN exam_subjects es ON es.exam_id=e.id SET e.is_published=0 WHERE es.id=?");
+                        $unpublishStmt->bind_param('i', $groupSubjectId);
+                        $unpublishStmt->execute();
+                        $unpublishStmt->close();
+                    }
+                }
                 $mysqli->commit();
                 $message = 'Resit rejection saved.';
                 $message_type = 'success';
@@ -146,7 +211,7 @@ try {
     $stmt = $mysqli->prepare("SELECT rr.*, e.title AS exam_title, s.name AS subject_name,
                                      c.name AS class_name, u.full_name AS student_name,
                                      t.full_name AS teacher_name,
-                                     res.is_published AS resit_subject_published,
+                                     res.is_published AS resit_subject_published, res.time_limit AS resit_duration_minutes,
                                      (SELECT COUNT(*) FROM questions rq
                                       WHERE rq.exam_subject_id = rr.resit_exam_subject_id) AS resit_question_count
                               FROM resit_requests rr
@@ -316,7 +381,7 @@ foreach ($requests as $request) {
             <div class="col-md-8">
                 <div class="print-only small fw-bold mb-1"><?php echo htmlspecialchars(getSchoolName()); ?></div>
                 <h1 class="dashboard-title"><i class="fas fa-clipboard-check me-2"></i> Resit Requests</h1>
-                <p class="mb-0">Review teacher requests and schedule approved individual resits</p>
+                <p class="mb-0">Review teacher requests and schedule shared resit groups for each class subject</p>
             </div>
             <div class="col-md-4 text-md-end no-print">
                 <button type="button" class="btn btn-light btn-sm me-2" onclick="window.print()"><i class="fas fa-print me-1"></i> Print requests</button>
@@ -331,7 +396,7 @@ foreach ($requests as $request) {
     <div class="card-body">
         <?php if ($message): ?><div class="alert alert-<?php echo $message_type; ?>"><?php echo htmlspecialchars($message); ?></div><?php endif; ?>
         <div class="alert alert-info">
-            Approved resits are automatically added to the requesting teacher’s exam dashboard. They remain available only to the approved student after the teacher adds questions.
+            Approval publishes one resit group for the class and subject. The assigned teacher prepares one shared question set; only approved students can take it during the scheduled window.
         </div>
         <div class="table-responsive">
             <table class="table table-bordered align-middle resit-requests-table">
@@ -352,7 +417,7 @@ foreach ($requests as $request) {
                                 <?php if ($request['status'] !== 'pending'): ?>
                                     <div class="mb-2">
                                         <div><?php echo $request['resit_date'] ? htmlspecialchars(date('M j, Y', strtotime($request['resit_date']))) : 'No schedule'; ?></div>
-                                        <?php if ($request['status'] === 'approved'): ?><div class="small">Penalty: <?php echo number_format((float)$request['penalty_percentage'], 2); ?>%</div><?php endif; ?>
+                                        <?php if ($request['status'] === 'approved'): ?><div class="small">Duration: <?php echo (int)($request['resit_duration_minutes'] ?: 30); ?> minutes · Penalty: <?php echo number_format((float)$request['penalty_percentage'], 2); ?>%</div><?php endif; ?>
                                         <div class="small text-muted"><?php echo $request['resit_start_time'] ? htmlspecialchars(date('g:i A', strtotime($request['resit_start_time'])) . ' - ' . date('g:i A', strtotime($request['resit_end_time'])) . ' · ' . $request['venue']) : ''; ?></div>
                                     </div>
                                     <button type="button" class="btn btn-outline-primary btn-sm mb-2 no-print" onclick="document.getElementById('resit-edit-<?php echo (int)$request['id']; ?>').style.display=''; this.style.display='none';"><i class="fas fa-edit me-1"></i> Edit</button>
@@ -364,6 +429,7 @@ foreach ($requests as $request) {
                                         <div class="col-md-6"><input type="date" name="resit_date" class="form-control form-control-sm" value="<?php echo htmlspecialchars($request['resit_date'] ?? ''); ?>"></div>
                                         <div class="col-md-3"><input type="time" name="resit_start_time" class="form-control form-control-sm" value="<?php echo htmlspecialchars($request['resit_start_time'] ?? ''); ?>"></div>
                                         <div class="col-md-3"><input type="time" name="resit_end_time" class="form-control form-control-sm" value="<?php echo htmlspecialchars($request['resit_end_time'] ?? ''); ?>"></div>
+                                        <div class="col-md-4"><label class="form-label small mb-1">Duration (minutes)</label><input type="number" name="resit_duration_minutes" class="form-control form-control-sm" min="1" max="600" value="<?php echo (int)($request['resit_duration_minutes'] ?: 30); ?>" required></div>
                                         <div class="col-md-7"><input type="text" name="venue" class="form-control form-control-sm" placeholder="Venue" value="<?php echo htmlspecialchars($request['venue'] ?? ''); ?>"></div>
                                         <div class="col-md-5"><input type="text" name="admin_note" class="form-control form-control-sm" placeholder="Note (optional)" value="<?php echo htmlspecialchars($request['admin_note'] ?? ''); ?>"></div>
                                         <div class="col-md-5"><label class="form-label small mb-1">Penalty (%)</label><input type="number" name="penalty_percentage" class="form-control form-control-sm" min="0" max="100" step="0.01" value="<?php echo htmlspecialchars((string)($request['penalty_percentage'] ?? '0')); ?>" required></div>

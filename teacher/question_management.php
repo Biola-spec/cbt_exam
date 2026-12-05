@@ -84,18 +84,18 @@ try {
     // teacher links were rejected by the entrance-only check below.
     if (getUserRole() === 'teacher') {
         $teacher_id = (int)getUserId();
-        if (!empty($exam_subject['resit_request_id'])) {
-            $resitCheck = $mysqli->prepare("SELECT 1 FROM resit_requests WHERE id=? AND requested_by=? AND status='approved' LIMIT 1");
-            $resitCheck->bind_param('ii', $exam_subject['resit_request_id'], $teacher_id);
+        $allocationCheck = $mysqli->prepare("SELECT 1 FROM teacher_allocations WHERE teacher_id = ? AND class_id = ? AND subject_id = ? LIMIT 1");
+        $allocationCheck->bind_param('iii', $teacher_id, $class_id, $subject_id);
+        $allocationCheck->execute();
+        $hasAllocation = (bool)$allocationCheck->get_result()->fetch_row();
+        $allocationCheck->close();
+        if ($hasAllocation && !empty($exam_subject['resit_request_id'])) {
+            $resitCheck = $mysqli->prepare("SELECT 1 FROM resit_requests WHERE resit_exam_subject_id=? AND status='approved' LIMIT 1");
+            $resit_subject_id = (int)$exam_subject['exam_subject_id'];
+            $resitCheck->bind_param('i', $resit_subject_id);
             $resitCheck->execute();
             $hasAllocation = (bool)$resitCheck->get_result()->fetch_row();
             $resitCheck->close();
-        } else {
-            $allocationCheck = $mysqli->prepare("SELECT 1 FROM teacher_allocations WHERE teacher_id = ? AND class_id = ? AND subject_id = ? LIMIT 1");
-            $allocationCheck->bind_param('iii', $teacher_id, $class_id, $subject_id);
-            $allocationCheck->execute();
-            $hasAllocation = (bool)$allocationCheck->get_result()->fetch_row();
-            $allocationCheck->close();
         }
         if (!$hasAllocation && empty($exam_subject['resit_request_id'])) {
             // Entrance exams can be assigned directly without a regular

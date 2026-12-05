@@ -98,8 +98,8 @@ function pwaSyncStudentNotifications(mysqli $mysqli, int $userId): void {
     // keep generating availability alerts unless a newer retake is authorized.
     $resitSchemaAvailable = pwaTableExists($mysqli, 'resit_requests') && pwaColumnExists($mysqli, 'exam_subjects', 'resit_request_id');
     $resitRequestSelect = $resitSchemaAvailable ? 'es.resit_request_id' : 'NULL';
-    $resitRequestAccess = $resitSchemaAvailable ? "AND (es.resit_request_id IS NULL OR EXISTS (SELECT 1 FROM resit_requests rr WHERE rr.id=es.resit_request_id AND rr.student_id=u.id AND rr.status='approved'))" : '';
-    $resitVisibility = $resitSchemaAvailable ? 'OR (es.resit_request_id IS NOT NULL AND EXISTS (SELECT 1 FROM questions q WHERE q.exam_subject_id=es.id))' : '';
+    $resitRequestAccess = $resitSchemaAvailable ? "AND (es.resit_request_id IS NULL AND NOT EXISTS (SELECT 1 FROM resit_requests group_check WHERE group_check.resit_exam_subject_id=es.id OR group_check.legacy_resit_exam_subject_id=es.id) OR EXISTS (SELECT 1 FROM resit_requests rr WHERE rr.resit_exam_subject_id=es.id AND rr.student_id=u.id AND rr.status='approved'))" : '';
+    $resitVisibility = $resitSchemaAvailable ? 'OR (EXISTS (SELECT 1 FROM resit_requests group_check WHERE group_check.resit_exam_subject_id=es.id) AND EXISTS (SELECT 1 FROM questions q WHERE q.exam_subject_id=es.id))' : '';
     $examStmt = $mysqli->prepare("SELECT es.id AS exam_subject_id, es.exam_id, $resitRequestSelect AS resit_request_id,
             e.title AS exam_title, s.name AS subject_name, e.published_at AS exam_published_at,
             es.published_at AS subject_published_at,

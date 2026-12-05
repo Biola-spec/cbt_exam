@@ -28,7 +28,8 @@ try {
                           FROM exam_attempts ea
                           JOIN exams e ON ea.exam_id = e.id
                           JOIN exam_subjects es ON ea.exam_subject_id = es.id
-                          LEFT JOIN resit_requests rr ON rr.id = es.resit_request_id AND rr.student_id = ea.student_id AND rr.status = 'approved'
+                          LEFT JOIN resit_requests rr ON rr.student_id = ea.student_id AND rr.status = 'approved'
+                              AND (rr.resit_exam_subject_id = es.id OR rr.legacy_resit_exam_subject_id = es.id)
                           JOIN classes c ON es.class_id = c.id
                           JOIN subjects s ON es.subject_id = s.id
                           WHERE ea.id = ? AND ea.student_id = ?");

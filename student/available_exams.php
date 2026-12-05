@@ -65,26 +65,27 @@ try {
     $resit_schema_available = $table_check && $table_check->num_rows > 0 && $column_check && $column_check->num_rows > 0;
     $student_subject_filter = $public_exam_access ? ($resit_schema_available ? "
                AND (
-                   (es.resit_request_id IS NULL AND s.subject_code = ?)
+                   (es.resit_request_id IS NULL AND NOT EXISTS (SELECT 1 FROM resit_requests group_check WHERE group_check.resit_exam_subject_id=es.id OR group_check.legacy_resit_exam_subject_id=es.id) AND s.subject_code = ?)
                    OR (
-                       es.resit_request_id IS NOT NULL
-                       AND EXISTS (
+                       EXISTS (
                            SELECT 1 FROM resit_requests rr
-                           WHERE rr.id = es.resit_request_id
+                           WHERE rr.resit_exam_subject_id = es.id
                              AND rr.student_id = ?
                              AND rr.status = 'approved'
                        )
                    )
                )" : "AND s.subject_code = ?") : ($resit_schema_available ? "
-               AND (es.resit_request_id IS NULL OR EXISTS (
+               AND (es.resit_request_id IS NULL AND NOT EXISTS (SELECT 1 FROM resit_requests group_check WHERE group_check.resit_exam_subject_id=es.id OR group_check.legacy_resit_exam_subject_id=es.id) OR EXISTS (
                    SELECT 1 FROM resit_requests rr
-                   WHERE rr.id = es.resit_request_id AND rr.student_id = ? AND rr.status = 'approved'
+                   WHERE rr.resit_exam_subject_id=es.id AND rr.student_id = ? AND rr.status = 'approved'
                ))" : "");
     $exam_visibility_filter = $resit_schema_available ? "
                AND (
                    (e.is_published = 1 AND es.is_published = 1)
                    OR (
-                       es.resit_request_id IS NOT NULL
+                       EXISTS (
+                           SELECT 1 FROM resit_requests group_check WHERE group_check.resit_exam_subject_id=es.id
+                       )
                        AND EXISTS (
                            SELECT 1 FROM questions rq
                            WHERE rq.exam_subject_id = es.id

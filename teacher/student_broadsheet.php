@@ -14,7 +14,7 @@ $user_role = getUserRole();
 $resit_table_check = $mysqli->query("SHOW TABLES LIKE 'resit_requests'");
 $resit_workflow_available = $resit_table_check && $resit_table_check->num_rows > 0;
 $rejected_resit_filter = $resit_workflow_available
-    ? " AND NOT EXISTS (SELECT 1 FROM resit_requests rr WHERE rr.resit_exam_subject_id=es.id AND rr.status='rejected')"
+    ? " AND NOT EXISTS (SELECT 1 FROM resit_requests rr WHERE rr.resit_exam_subject_id=es.id OR rr.legacy_resit_exam_subject_id=es.id)"
     : '';
 $message = '';
 $classes = [];
@@ -25,7 +25,6 @@ $students = [];
 $attempts = [];
 $override_retake_attempts = [];
 $resit_requests = [];
-$resit_workflow_available = false;
 $selected_class_id = isset($_GET['class_id']) ? (int)$_GET['class_id'] : 0;
 $selected_exam_id = isset($_GET['exam_id']) ? (int)$_GET['exam_id'] : 0;
 $selected_subject_id = isset($_GET['subject_id']) ? (int)$_GET['subject_id'] : 0;
@@ -311,7 +310,7 @@ try {
             }
             $stmt->close();
 
-            $stmt = $mysqli->prepare("SELECT rr.id AS request_id, ea.student_id, ea.score AS stored_score,
+            $stmt = $mysqli->prepare("SELECT rr.id AS request_id, ea.id AS attempt_id, ea.student_id, ea.score AS stored_score,
                                              ea.total_questions, ea.submitted_at, c.marks_per_question,
                                              (SELECT COUNT(*) FROM questions q
                                               WHERE q.exam_subject_id=ea.exam_subject_id
@@ -329,8 +328,10 @@ try {
                                                   ELSE ea.score END AS score,
                                              rr.penalty_percentage
                                       FROM resit_requests rr
-                                      JOIN exam_attempts ea ON ea.exam_subject_id=rr.resit_exam_subject_id
-                                          AND ea.student_id=rr.student_id AND ea.submitted_at IS NOT NULL
+                                       JOIN exam_attempts ea ON ea.student_id=rr.student_id
+                                           AND ea.submitted_at IS NOT NULL
+                                           AND (ea.exam_subject_id=rr.resit_exam_subject_id
+                                                OR ea.exam_subject_id=rr.legacy_resit_exam_subject_id)
                                       JOIN exam_subjects res ON res.id=ea.exam_subject_id
                                       JOIN classes c ON c.id=res.class_id
                                       WHERE rr.exam_subject_id=? AND rr.status='approved'
@@ -344,6 +345,13 @@ try {
                     && (int)$resit_requests[$studentId]['id'] === (int)$row['request_id']
                     && !isset($resit_requests[$studentId]['attempt'])) {
                     $resit_requests[$studentId]['attempt'] = $row;
+                    // The approved resit is the student's recorded result for
+                    // this original exam component. Apply the request penalty.
+                    $recordedAttempt = $row;
+                    $recordedAttempt['score'] = $row['score'] === null
+                        ? null
+                        : (float)$row['score'] * (1 - ((float)$row['penalty_percentage'] / 100));
+                    $attempts[$studentId] = $recordedAttempt;
                 }
             }
             $stmt->close();

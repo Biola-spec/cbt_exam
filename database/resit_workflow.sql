@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS resit_requests (
     reviewed_at TIMESTAMP NULL DEFAULT NULL,
     resit_exam_id INT NULL,
     resit_exam_subject_id INT NULL,
+    legacy_resit_exam_subject_id INT NULL,
     PRIMARY KEY (id),
     KEY idx_resit_requests_student (student_id),
     KEY idx_resit_requests_status (status),
@@ -37,3 +38,14 @@ DEALLOCATE PREPARE resit_penalty_stmt;
 ALTER TABLE exam_subjects
     ADD COLUMN resit_request_id INT NULL AFTER class_id,
     ADD KEY idx_exam_subjects_resit_request (resit_request_id);
+
+SET @has_legacy_resit_exam_subject_id = (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'resit_requests' AND COLUMN_NAME = 'legacy_resit_exam_subject_id'
+);
+SET @legacy_resit_subject_sql = IF(@has_legacy_resit_exam_subject_id = 0,
+    'ALTER TABLE resit_requests ADD COLUMN legacy_resit_exam_subject_id INT NULL AFTER resit_exam_subject_id',
+    'SELECT 1');
+PREPARE legacy_resit_subject_stmt FROM @legacy_resit_subject_sql;
+EXECUTE legacy_resit_subject_stmt;
+DEALLOCATE PREPARE legacy_resit_subject_stmt;

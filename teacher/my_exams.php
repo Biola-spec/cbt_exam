@@ -17,6 +17,7 @@ try {
     
     // Get the current user ID and store in a variable to avoid pass by reference error
     $current_user_id = getUserId();
+    $resitTeacherAccess = getUserRole() === 'admin' ? '1=1' : 'ta.teacher_id IS NOT NULL';
     
     $exam_id = isset($_GET['exam_id']) ? (int)$_GET['exam_id'] : 0;
     
@@ -27,9 +28,9 @@ try {
               FROM exams e
               JOIN exam_subjects es ON e.id = es.exam_id
               LEFT JOIN teacher_allocations ta ON es.class_id = ta.class_id AND es.subject_id = ta.subject_id AND ta.teacher_id = ?
-              LEFT JOIN resit_requests rr ON rr.id = es.resit_request_id
-              WHERE (ta.teacher_id IS NOT NULL OR rr.requested_by = ?)
-                AND (es.resit_request_id IS NULL OR (rr.status='approved' AND rr.requested_by=?))
+              WHERE {$resitTeacherAccess}
+                AND (NOT EXISTS (SELECT 1 FROM resit_requests group_check WHERE group_check.resit_exam_subject_id=es.id OR group_check.legacy_resit_exam_subject_id=es.id)
+                     OR EXISTS (SELECT 1 FROM resit_requests approved_member WHERE approved_member.resit_exam_subject_id=es.id AND approved_member.status='approved'))
                 AND NOT EXISTS (SELECT 1 FROM entrance_exams ee WHERE ee.exam_subject_id=es.id)";
     
     if ($exam_id > 0) {
@@ -40,9 +41,9 @@ try {
     
     $stmt = $mysqli->prepare($query);
     if ($exam_id > 0) {
-        $stmt->bind_param("iiii", $current_user_id, $current_user_id, $current_user_id, $exam_id);
+        $stmt->bind_param("ii", $current_user_id, $exam_id);
     } else {
-        $stmt->bind_param("iii", $current_user_id, $current_user_id, $current_user_id);
+        $stmt->bind_param("i", $current_user_id);
     }
     $stmt->execute();
     $result = $stmt->get_result();
@@ -58,11 +59,11 @@ try {
                               JOIN classes c ON es.class_id = c.id
                               JOIN subjects s ON es.subject_id = s.id
                               LEFT JOIN teacher_allocations ta ON es.class_id = ta.class_id AND es.subject_id = ta.subject_id AND ta.teacher_id = ?
-                              LEFT JOIN resit_requests rr ON rr.id = es.resit_request_id
-                              WHERE es.exam_id = ? AND (ta.teacher_id IS NOT NULL OR rr.requested_by = ?)
-                                AND (es.resit_request_id IS NULL OR (rr.status='approved' AND rr.requested_by=?))
+                              WHERE es.exam_id = ? AND {$resitTeacherAccess}
+                                AND (NOT EXISTS (SELECT 1 FROM resit_requests group_check WHERE group_check.resit_exam_subject_id=es.id OR group_check.legacy_resit_exam_subject_id=es.id)
+                                     OR EXISTS (SELECT 1 FROM resit_requests approved_member WHERE approved_member.resit_exam_subject_id=es.id AND approved_member.status='approved'))
                               ORDER BY c.name, s.name");
-        $stmt->bind_param("iiii", $current_user_id, $exam['id'], $current_user_id, $current_user_id);
+        $stmt->bind_param("ii", $current_user_id, $exam['id']);
         $stmt->execute();
         $result = $stmt->get_result();
         $exam['subjects'] = [];

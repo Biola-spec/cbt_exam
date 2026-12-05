@@ -6,7 +6,9 @@ try {
     $stmt = $mysqli->prepare("SELECT rr.id, rr.status, rr.reason, rr.admin_note, rr.resit_date,
                                      rr.resit_start_time, rr.resit_end_time, rr.venue,
                                      e.title AS exam_title, s.name AS subject_name,
-                                     c.name AS class_name, res.is_published AS resit_subject_published
+                                      c.name AS class_name, res.is_published AS resit_subject_published,
+                                      res.time_limit AS resit_duration_minutes,
+                                      (SELECT COUNT(*) FROM questions rq WHERE rq.exam_subject_id=res.id) AS resit_question_count
                               FROM resit_requests rr
                               JOIN exams e ON e.id = rr.exam_id
                               JOIN exam_subjects es ON es.id = rr.exam_subject_id
@@ -42,8 +44,9 @@ try {
                 <?php if ($notice['status'] === 'approved'): ?>
                     <p class="mb-1"><strong>Date:</strong> <?php echo htmlspecialchars(date('l, F j, Y', strtotime($notice['resit_date']))); ?></p>
                     <p class="mb-1"><strong>Time:</strong> <?php echo htmlspecialchars(date('g:i A', strtotime($notice['resit_start_time'])) . ' - ' . date('g:i A', strtotime($notice['resit_end_time']))); ?></p>
+                    <p class="mb-1"><strong>Duration:</strong> <?php echo (int)($notice['resit_duration_minutes'] ?: 30); ?> minutes</p>
                     <p class="mb-1"><strong>Venue:</strong> <?php echo htmlspecialchars($notice['venue']); ?></p>
-                    <?php if (!$notice['resit_subject_published']): ?><p class="mb-0 fw-semibold">Your resit questions are being prepared. The exam will appear under Available Exams after your teacher completes the question set.</p><?php endif; ?>
+                    <?php if ((int)$notice['resit_question_count'] === 0): ?><p class="mb-0 fw-semibold">Your shared resit group is published. The exam will appear under Available Exams after your teacher completes the group question set.</p><?php else: ?><p class="mb-0 fw-semibold">Your shared resit paper is ready for the scheduled window shown above.</p><?php endif; ?>
                 <?php elseif ($notice['status'] === 'pending'): ?>
                     <p class="mb-0">Your teacher has requested that you resit this subject. The administrator is reviewing the request and will publish the date, time, and venue here.</p>
                 <?php else: ?>

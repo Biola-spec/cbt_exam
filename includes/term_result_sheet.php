@@ -150,9 +150,10 @@ function termResultSheetLoad(mysqli $mysqli, int $studentId, int $periodId, bool
         FROM resit_requests rr
         JOIN exam_subjects original_es ON original_es.id=rr.exam_subject_id
         JOIN exam_class_result_links ecl ON ecl.exam_id=rr.exam_id AND ecl.class_id=original_es.class_id
-        JOIN exam_subjects resit_es ON resit_es.resit_request_id=rr.id
+        JOIN exam_attempts ea ON ea.student_id=rr.student_id AND ea.submitted_at IS NOT NULL
+            AND (ea.exam_subject_id=rr.resit_exam_subject_id OR ea.exam_subject_id=rr.legacy_resit_exam_subject_id)
+        JOIN exam_subjects resit_es ON resit_es.id=ea.exam_subject_id
         JOIN subjects subj ON subj.id=resit_es.subject_id
-        JOIN exam_attempts ea ON ea.exam_subject_id=resit_es.id AND ea.student_id=rr.student_id AND ea.submitted_at IS NOT NULL
         WHERE rr.student_id=? AND rr.status='approved' AND original_es.class_id=?
             AND ecl.result_session_id=? AND ecl.result_term=?
         ORDER BY subject_name");

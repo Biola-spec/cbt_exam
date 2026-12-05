@@ -107,9 +107,24 @@ function backfillLinkedExamScores(mysqli $mysqli, int $examId, int $classId, int
             FROM exam_subjects es
             JOIN (SELECT student_id, exam_subject_id, MAX(id) AS attempt_id FROM exam_attempts WHERE submitted_at IS NOT NULL GROUP BY student_id, exam_subject_id) latest ON latest.exam_subject_id=es.id
             JOIN exam_attempts ea ON ea.id=latest.attempt_id
-            LEFT JOIN resit_requests rr ON rr.id=es.resit_request_id AND rr.status='approved'
-            WHERE es.exam_id=? AND es.class_id=? AND ea.score IS NOT NULL AND (rr.id IS NULL OR rr.student_id=ea.student_id)");
-        $attemptStmt->bind_param('ii', $examId, $classId);
+            LEFT JOIN resit_requests rr ON rr.status='approved' AND rr.student_id=ea.student_id
+                AND (rr.resit_exam_subject_id=es.id OR rr.legacy_resit_exam_subject_id=es.id)
+            LEFT JOIN exam_subjects original_es ON original_es.id=rr.exam_subject_id
+            WHERE ea.score IS NOT NULL
+              AND ((es.exam_id=? AND es.class_id=? AND rr.id IS NULL
+                    AND NOT EXISTS (
+                        SELECT 1 FROM resit_requests completed_rr
+                        JOIN exam_subjects completed_source ON completed_source.id=completed_rr.exam_subject_id
+                        JOIN exam_attempts completed_attempt ON completed_attempt.student_id=completed_rr.student_id
+                            AND completed_attempt.submitted_at IS NOT NULL
+                            AND (completed_attempt.exam_subject_id=completed_rr.resit_exam_subject_id
+                                 OR completed_attempt.exam_subject_id=completed_rr.legacy_resit_exam_subject_id)
+                        WHERE completed_rr.student_id=ea.student_id AND completed_rr.status='approved'
+                          AND completed_source.exam_id=es.exam_id AND completed_source.class_id=es.class_id
+                          AND completed_source.subject_id=es.subject_id
+                    ))
+                   OR (rr.exam_id=? AND original_es.class_id=?))");
+        $attemptStmt->bind_param('iiii', $examId, $classId, $examId, $classId);
         $attemptStmt->execute();
         $attemptResult = $attemptStmt->get_result();
         $scoreStmt = $mysqli->prepare('INSERT INTO term_scores (period_id,student_id,subject_id,teacher_id) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)');

@@ -41,7 +41,8 @@ function completedResitScores(mysqli $mysqli, int $classId, int $subjectId, int 
             (SELECT COALESCE(SUM(q.theory_marks),0) FROM questions q WHERE q.exam_subject_id=es.id AND q.question_type='theory') AS theory_total_marks
         FROM exam_subjects es
         JOIN exam_attempts ea ON ea.exam_subject_id=es.id AND ea.submitted_at IS NOT NULL AND ea.score IS NOT NULL
-        JOIN resit_requests rr ON rr.id=es.resit_request_id AND rr.status='approved' AND rr.student_id=ea.student_id
+        JOIN resit_requests rr ON rr.student_id=ea.student_id AND rr.status='approved'
+            AND (rr.resit_exam_subject_id=es.id OR rr.legacy_resit_exam_subject_id=es.id)
         JOIN exam_class_result_links resit_link ON resit_link.exam_id=rr.exam_id AND resit_link.class_id=es.class_id
         JOIN classes c ON c.id=es.class_id
         WHERE es.class_id=? AND es.subject_id=? AND resit_link.result_session_id=? AND resit_link.result_term=?
@@ -73,16 +74,20 @@ function completedLinkedExamScores(mysqli $mysqli, int $classId, int $subjectId,
         FROM exam_subjects es
         JOIN exams e ON e.id=es.exam_id
         LEFT JOIN exam_class_result_links ecl ON ecl.exam_id=e.id AND ecl.class_id=es.class_id
-        LEFT JOIN resit_requests rr ON rr.id=es.resit_request_id AND rr.status='approved'
-        LEFT JOIN exam_class_result_links resit_link ON resit_link.exam_id=rr.exam_id AND resit_link.class_id=es.class_id
         JOIN (
             SELECT student_id, exam_subject_id, MAX(id) AS attempt_id
             FROM exam_attempts WHERE submitted_at IS NOT NULL
             GROUP BY student_id, exam_subject_id
         ) latest ON latest.exam_subject_id=es.id
         JOIN exam_attempts ea ON ea.id=latest.attempt_id
+        LEFT JOIN resit_requests rr ON rr.status='approved' AND rr.student_id=ea.student_id
+            AND (rr.resit_exam_subject_id=es.id OR rr.legacy_resit_exam_subject_id=es.id)
+        LEFT JOIN exam_class_result_links resit_link ON resit_link.exam_id=rr.exam_id AND resit_link.class_id=es.class_id
         WHERE es.class_id=? AND es.subject_id=?
-            AND (rr.id IS NULL OR rr.student_id=ea.student_id)
+            AND (rr.id IS NOT NULL OR NOT EXISTS (
+                SELECT 1 FROM resit_requests any_rr
+                WHERE any_rr.resit_exam_subject_id=es.id OR any_rr.legacy_resit_exam_subject_id=es.id
+            ))
             AND COALESCE(resit_link.result_session_id,ecl.result_session_id)=?
             AND COALESCE(resit_link.result_term,ecl.result_term)=?
             AND COALESCE(resit_link.result_component_type,ecl.result_component_type) IS NOT NULL
@@ -213,8 +218,6 @@ if ($isAssigned && $selectedSession) {
         FROM exam_subjects es
         JOIN exams e ON e.id=es.exam_id
         LEFT JOIN exam_class_result_links ecl ON ecl.exam_id=e.id AND ecl.class_id=es.class_id
-        LEFT JOIN resit_requests rr ON rr.id=es.resit_request_id AND rr.status='approved'
-        LEFT JOIN exam_class_result_links resit_link ON resit_link.exam_id=rr.exam_id AND resit_link.class_id=es.class_id
         JOIN classes c ON c.id=es.class_id
         JOIN (
             SELECT student_id, exam_subject_id, MAX(id) AS attempt_id
@@ -222,8 +225,14 @@ if ($isAssigned && $selectedSession) {
             GROUP BY student_id, exam_subject_id
         ) latest ON latest.exam_subject_id=es.id
         JOIN exam_attempts ea ON ea.id=latest.attempt_id
+        LEFT JOIN resit_requests rr ON rr.status='approved' AND rr.student_id=ea.student_id
+            AND (rr.resit_exam_subject_id=es.id OR rr.legacy_resit_exam_subject_id=es.id)
+        LEFT JOIN exam_class_result_links resit_link ON resit_link.exam_id=rr.exam_id AND resit_link.class_id=es.class_id
         WHERE es.class_id=? AND es.subject_id=?
-            AND (rr.id IS NULL OR rr.student_id=ea.student_id)
+            AND (rr.id IS NOT NULL OR NOT EXISTS (
+                SELECT 1 FROM resit_requests any_rr
+                WHERE any_rr.resit_exam_subject_id=es.id OR any_rr.legacy_resit_exam_subject_id=es.id
+            ))
             AND COALESCE(resit_link.result_session_id,ecl.result_session_id)=?
             AND COALESCE(resit_link.result_term,ecl.result_term)=?
             AND ea.score IS NOT NULL

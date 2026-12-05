@@ -149,12 +149,11 @@ try {
         }
         $student_access_filter = $resit_schema_available ? "
                               AND (
-                                  (es.resit_request_id IS NULL AND {$regular_exam_filter})
+                                  (es.resit_request_id IS NULL AND NOT EXISTS (SELECT 1 FROM resit_requests group_check WHERE group_check.resit_exam_subject_id=es.id OR group_check.legacy_resit_exam_subject_id=es.id) AND {$regular_exam_filter})
                                   OR (
-                                      es.resit_request_id IS NOT NULL
-                                      AND EXISTS (
+                                      EXISTS (
                                           SELECT 1 FROM resit_requests rr
-                                          WHERE rr.id = es.resit_request_id
+                                          WHERE rr.resit_exam_subject_id = es.id
                                             AND rr.student_id = ?
                                             AND rr.status = 'approved'
                                       )
@@ -187,9 +186,9 @@ try {
 
         if ($resit_schema_available && !empty($exam_subject['resit_request_id'])) {
             $stmt = $mysqli->prepare("SELECT id FROM resit_requests
-                                      WHERE id = ? AND student_id = ? AND status = 'approved'
-                                        AND resit_exam_subject_id = ?");
-            $stmt->bind_param('iii', $exam_subject['resit_request_id'], $current_user_id, $exam_subject_id);
+                                      WHERE resit_exam_subject_id = ? AND student_id = ? AND status = 'approved'
+                                      LIMIT 1");
+            $stmt->bind_param('ii', $exam_subject_id, $current_user_id);
             $stmt->execute();
             if (!$stmt->get_result()->fetch_assoc()) {
                 header('Location: ' . ($public_exam_access ? 'public_exams.php' : 'dashboard.php?tab=available'));
