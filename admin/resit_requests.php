@@ -66,9 +66,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new Exception('The resit end time must be after the start time.');
                 }
 
-                $stmt = $mysqli->prepare("SELECT es.subject_id, es.class_id, es.time_limit, e.description
+                $stmt = $mysqli->prepare("SELECT es.subject_id, es.class_id, es.time_limit, e.description,
+                                                  COALESCE(NULLIF(e.academic_session, ''), source_session.name) AS academic_session,
+                                                  COALESCE(source_link.result_session_id, es.result_session_id, e.result_session_id) AS result_session_id,
+                                                  COALESCE(source_link.result_term, es.result_term, e.result_term) AS result_term,
+                                                  COALESCE(source_link.result_component_type, es.result_component_type, e.result_component_type) AS result_component_type,
+                                                  COALESCE(source_link.result_component_number, es.result_component_number, e.result_component_number) AS result_component_number
                                           FROM exam_subjects es
                                           JOIN exams e ON e.id = es.exam_id
+                                          LEFT JOIN exam_class_result_links source_link ON source_link.exam_id=e.id AND source_link.class_id=es.class_id
+                                          LEFT JOIN academic_sessions source_session ON source_session.id=COALESCE(source_link.result_session_id,es.result_session_id,e.result_session_id)
                                           WHERE es.id = ? FOR UPDATE");
                 $stmt->bind_param('i', $request['exam_subject_id']);
                 $stmt->execute();
@@ -96,14 +103,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($resit_exam_id <= 0 || $resit_exam_subject_id <= 0) {
                     $resit_title = 'Resit Group - ' . $request['subject_name'] . ' - ' . $request['class_name'];
                     $resit_description = 'Shared resit group for ' . $request['exam_title'] . ' / ' . $request['subject_name'] . ' (' . $request['class_name'] . ')';
-                    $stmt = $mysqli->prepare("INSERT INTO exams (title, description, is_published, created_by) VALUES (?, ?, 0, ?)");
-                    $stmt->bind_param('ssi', $resit_title, $resit_description, $admin_id);
+                    $stmt = $mysqli->prepare("INSERT INTO exams (title, academic_session, result_session_id, result_term, result_component_type, result_component_number, description, is_published, created_by)
+                                              VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)");
+                    $stmt->bind_param('ssiisisi', $resit_title, $source['academic_session'], $source['result_session_id'], $source['result_term'], $source['result_component_type'], $source['result_component_number'], $resit_description, $admin_id);
                     $stmt->execute();
                     $resit_exam_id = $mysqli->insert_id;
                     $stmt->close();
 
-                    $stmt = $mysqli->prepare("INSERT INTO exam_subjects (exam_id, subject_id, class_id, resit_request_id, time_limit, is_published) VALUES (?, ?, ?, ?, ?, 0)");
-                    $stmt->bind_param('iiiii', $resit_exam_id, $source['subject_id'], $source['class_id'], $request_id, $resit_duration_minutes);
+                    $stmt = $mysqli->prepare("INSERT INTO exam_subjects (exam_id, subject_id, class_id, resit_request_id, time_limit, result_session_id, result_term, result_component_type, result_component_number, is_published)
+                                              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)");
+                    $stmt->bind_param('iiiiiiisi', $resit_exam_id, $source['subject_id'], $source['class_id'], $request_id, $resit_duration_minutes, $source['result_session_id'], $source['result_term'], $source['result_component_type'], $source['result_component_number']);
                     $stmt->execute();
                     $resit_exam_subject_id = $mysqli->insert_id;
                     $stmt->close();
@@ -144,8 +153,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->close();
                 $resit_title = 'Resit Group - ' . $request['subject_name'] . ' - ' . $request['class_name'];
                 $resit_description = 'Shared resit group for ' . $request['exam_title'] . ' / ' . $request['subject_name'] . ' (' . $request['class_name'] . ')';
-                $stmt = $mysqli->prepare("UPDATE exams SET title=?, description=? WHERE id=?");
-                $stmt->bind_param('ssi', $resit_title, $resit_description, $resit_exam_id);
+                $stmt = $mysqli->prepare("UPDATE exams
+                    SET title=?, description=?, academic_session=?, result_session_id=?, result_term=?,
+                        result_component_type=?, result_component_number=?
+                    WHERE id=?");
+                $stmt->bind_param('sssiisii', $resit_title, $resit_description, $source['academic_session'], $source['result_session_id'], $source['result_term'], $source['result_component_type'], $source['result_component_number'], $resit_exam_id);
+                $stmt->execute();
+                $stmt->close();
+                $stmt = $mysqli->prepare("UPDATE exam_subjects
+                    SET result_session_id=?, result_term=?, result_component_type=?, result_component_number=?
+                    WHERE id=?");
+                $stmt->bind_param('iisii', $source['result_session_id'], $source['result_term'], $source['result_component_type'], $source['result_component_number'], $resit_exam_subject_id);
                 $stmt->execute();
                 $stmt->close();
 

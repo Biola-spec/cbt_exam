@@ -78,7 +78,13 @@ UPDATE exam_subjects group_es
 JOIN tmp_resit_group_migration gm ON gm.group_exam_subject_id=group_es.id
 JOIN resit_requests schedule_rr ON schedule_rr.id=gm.canonical_request_id
 JOIN exam_subjects source_es ON source_es.id=gm.source_exam_subject_id
+JOIN exams source_exam ON source_exam.id=source_es.exam_id
+LEFT JOIN exam_class_result_links source_link ON source_link.exam_id=source_exam.id AND source_link.class_id=source_es.class_id
 SET group_es.time_limit=COALESCE(NULLIF(group_es.time_limit,0), NULLIF(source_es.time_limit,0), 30),
+    group_es.result_session_id=COALESCE(source_link.result_session_id, source_es.result_session_id, source_exam.result_session_id),
+    group_es.result_term=COALESCE(source_link.result_term, source_es.result_term, source_exam.result_term),
+    group_es.result_component_type=COALESCE(source_link.result_component_type, source_es.result_component_type, source_exam.result_component_type),
+    group_es.result_component_number=COALESCE(source_link.result_component_number, source_es.result_component_number, source_exam.result_component_number),
     group_es.availability_start=COALESCE(
         CONCAT(schedule_rr.resit_date, ' ', schedule_rr.resit_start_time),
         group_es.availability_start
@@ -97,8 +103,15 @@ JOIN exam_subjects source_es ON source_es.id=gm.source_exam_subject_id
 JOIN subjects subj ON subj.id=source_es.subject_id
 JOIN classes cls ON cls.id=source_es.class_id
 JOIN exams source_exam ON source_exam.id=source_es.exam_id
+LEFT JOIN exam_class_result_links source_link ON source_link.exam_id=source_exam.id AND source_link.class_id=source_es.class_id
+LEFT JOIN academic_sessions source_session ON source_session.id=COALESCE(source_link.result_session_id,source_es.result_session_id,source_exam.result_session_id)
 SET group_exam.title=CONCAT('Resit Group - ', subj.name, ' - ', cls.name),
     group_exam.description=CONCAT('Shared resit group for ', source_exam.title, ' / ', subj.name, ' (', cls.name, ')'),
+    group_exam.academic_session=COALESCE(NULLIF(source_exam.academic_session,''), source_session.name),
+    group_exam.result_session_id=COALESCE(source_link.result_session_id, source_es.result_session_id, source_exam.result_session_id),
+    group_exam.result_term=COALESCE(source_link.result_term, source_es.result_term, source_exam.result_term),
+    group_exam.result_component_type=COALESCE(source_link.result_component_type, source_es.result_component_type, source_exam.result_component_type),
+    group_exam.result_component_number=COALESCE(source_link.result_component_number, source_es.result_component_number, source_exam.result_component_number),
     group_exam.is_published=1,
     group_exam.published_at=COALESCE(group_exam.published_at, NOW());
 
