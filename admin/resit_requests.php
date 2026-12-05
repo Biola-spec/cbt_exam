@@ -176,13 +176,20 @@ try {
     $message = 'Resit requests could not be loaded from database ' . $database_name . ': ' . $e->getMessage();
     $message_type = 'danger';
 }
+$approved_request_count = 0;
+foreach ($requests as $request) {
+    if ($request['status'] === 'approved') {
+        $approved_request_count++;
+    }
+}
 ?>
 
 <?php include '../includes/header.php'; ?>
 
 <style>
     .resit-print-meta,
-    .print-only {
+    .print-only,
+    .print-only-row {
         display: none;
     }
 
@@ -231,6 +238,14 @@ try {
         .resit-print-meta,
         .print-only {
             display: block !important;
+        }
+
+        .resit-requests-table tr.print-excluded-row {
+            display: none !important;
+        }
+
+        .resit-requests-table tr.print-only-row {
+            display: table-row !important;
         }
 
         .resit-print-meta {
@@ -308,7 +323,7 @@ try {
                 <a href="dashboard.php" class="btn btn-outline-light btn-sm"><i class="fas fa-arrow-left me-1"></i> Admin Dashboard</a>
             </div>
         </div>
-        <div class="resit-print-meta">Printed <?php echo htmlspecialchars(date('F j, Y g:i A')); ?> · <?php echo count($requests); ?> request<?php echo count($requests) === 1 ? '' : 's'; ?></div>
+        <div class="resit-print-meta">Printed <?php echo htmlspecialchars(date('F j, Y g:i A')); ?> · <?php echo $approved_request_count; ?> approved resit request<?php echo $approved_request_count === 1 ? '' : 's'; ?></div>
     </div>
 </div>
 
@@ -319,14 +334,14 @@ try {
             Approved resits are automatically added to the requesting teacher’s exam dashboard. They remain available only to the approved student after the teacher adds questions.
         </div>
         <div class="table-responsive">
-            <table class="table table-bordered align-middle">
+            <table class="table table-bordered align-middle resit-requests-table">
                 <thead class="table-light">
                     <tr><th>Student</th><th>Exam / Subject</th><th>Reason</th><th>Teacher</th><th>Status</th><th><span class="no-print">Schedule / Action</span><span class="print-only">Schedule</span></th></tr>
                 </thead>
                 <tbody>
                 <?php if ($requests): ?>
                     <?php foreach ($requests as $request): ?>
-                        <tr>
+                        <tr class="<?php echo $request['status'] === 'approved' ? 'print-approved-row' : 'print-excluded-row'; ?>">
                             <td><strong><?php echo htmlspecialchars($request['student_name']); ?></strong><div class="small text-muted"><?php echo htmlspecialchars($request['class_name']); ?></div></td>
                             <td><?php echo htmlspecialchars($request['exam_title']); ?><div class="small text-muted"><?php echo htmlspecialchars($request['subject_name']); ?></div></td>
                             <td><?php echo nl2br(htmlspecialchars(trim((string)($request['reason'] ?? '')) ?: 'No reason provided')); ?></td>
@@ -360,7 +375,10 @@ try {
                         </tr>
                     <?php endforeach; ?>
                 <?php else: ?>
-                    <tr><td colspan="6" class="text-center text-muted py-5">No resit requests found.</td></tr>
+                    <tr class="print-excluded-row"><td colspan="6" class="text-center text-muted py-5">No resit requests found.</td></tr>
+                <?php endif; ?>
+                <?php if ($approved_request_count === 0): ?>
+                    <tr class="print-only-row"><td colspan="6" class="text-center text-muted py-5">No approved resit requests to print.</td></tr>
                 <?php endif; ?>
                 </tbody>
             </table>

@@ -63,7 +63,13 @@ function completedLinkedExamScores(mysqli $mysqli, int $classId, int $subjectId,
             COALESCE(resit_link.result_component_type,ecl.result_component_type) AS component_type,
             COALESCE(resit_link.result_component_number,ecl.result_component_number) AS component_number,
             ea.score, COALESCE(rr.penalty_percentage,0) AS penalty_percentage,
-            (rr.id IS NOT NULL) AS is_resit
+            (rr.id IS NOT NULL) AS is_resit,
+            EXISTS (
+                SELECT 1 FROM exam_republish_log erl
+                WHERE erl.student_id=ea.student_id
+                  AND erl.exam_subject_id=ea.exam_subject_id
+                  AND erl.republished_at<=ea.submitted_at
+            ) AS is_override
         FROM exam_subjects es
         JOIN exams e ON e.id=es.exam_id
         LEFT JOIN exam_class_result_links ecl ON ecl.exam_id=e.id AND ecl.class_id=es.class_id
@@ -85,7 +91,10 @@ function completedLinkedExamScores(mysqli $mysqli, int $classId, int $subjectId,
     while($row=$res->fetch_assoc()) {
         $studentId=(int)$row['student_id']; $type=$row['component_type']; $number=(int)$row['component_number'];
         if(array_key_exists($number,$scores[$studentId][$type] ?? [])) continue;
-        $scores[$studentId][$type][$number]=$row['score']===null ? null : round((float)$row['score']*(1-((float)$row['penalty_percentage']/100)),2);
+        $scores[$studentId][$type][$number]=[
+            'score'=>$row['score']===null ? null : round((float)$row['score']*(1-((float)$row['penalty_percentage']/100)),2),
+            'is_override'=>(int)$row['is_override']===1,
+        ];
     }
     $stmt->close();
     return $scores;
@@ -342,7 +351,35 @@ include '../includes/header.php';
     <form method="post" class="card" id="term-score-print-area"><div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h5 class="mb-1"><?php echo htmlspecialchars($chosenAllocation['class_name'].' · '.$chosenAllocation['subject_name']);?></h5><span class="text-muted"><?php echo htmlspecialchars(termLabel($term));?> · <?php echo (int)$config['ca_count'];?> CA and <?php echo (int)$config['exam_count'];?> exam components</span></div><div class="d-flex align-items-center gap-2"><span class="badge bg-<?php echo strtolower($status)==='approved'?'success':(strtolower($status)==='submitted'?'warning text-dark':'secondary');?>"><?php echo htmlspecialchars($status);?></span><button type="button" class="btn btn-outline-primary btn-sm no-print" onclick="window.print()"><i class="fas fa-print me-1"></i> Print / Save PDF</button></div></div>
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(termResultsCsrfToken());?>"><input type="hidden" name="session_id" value="<?php echo $selectedSession;?>"><input type="hidden" name="class_id" value="<?php echo $classId;?>"><input type="hidden" name="subject_id" value="<?php echo $subjectId;?>"><input type="hidden" name="term" value="<?php echo $term;?>">
         <div class="mobile-component-picker"><label for="mobile-score-component" class="form-label fw-semibold mb-2">Choose score component</label><select class="form-select" id="mobile-score-component"><?php foreach(["ca"=>(int)$config["ca_count"],"exam"=>(int)$config["exam_count"]] as $mobileType=>$mobileCount):for($mobileNumber=1;$mobileNumber<=$mobileCount;$mobileNumber++):?><option value="<?php echo $mobileType."-".$mobileNumber;?>"><?php echo htmlspecialchars($labels[$mobileType][$mobileNumber]);?></option><?php endfor;endforeach;?></select><div class="form-text">Choose one component. The student list stays in place as you switch.</div></div><div class="score-sheet-wrap"><table class="table table-bordered table-sm align-middle mb-0 score-sheet"><thead class="table-light"><tr><th class="student-column">Students</th><?php foreach(['ca'=>(int)$config['ca_count'],'exam'=>(int)$config['exam_count']] as $type=>$count):for($i=1;$i<=$count;$i++):?><th class="component-column" data-component="<?php echo $type."-".$i;?>"><?php echo htmlspecialchars($labels[$type][$i]);?><span class="score-max">Maximum <?php echo htmlspecialchars((string)$maxScores[$type][$i]);?></span></th><?php endfor;endforeach;?><th class="total-heading">TOTAL<span class="score-max">/<?php echo htmlspecialchars((string)array_sum($maxScores['ca'])+array_sum($maxScores['exam']));?></span></th><th class="release-cell">Release status</th></tr></thead><tbody>
-        <?php foreach($students as $student):$studentId=(int)$student['id'];$rowReleaseStatus=$releaseStates[$studentId]??'draft';?><tr><th><div class="student-identity"><span class="student-avatar"><i class="far fa-user"></i></span><div><div class="student-name"><?php echo htmlspecialchars($student['full_name']);?></div><div class="student-id">Student</div></div></div></th><?php foreach(['ca'=>(int)$config['ca_count'],'exam'=>(int)$config['exam_count']] as $type=>$count):for($i=1;$i<=$count;$i++):$hasResit=isset($resitScores[$studentId][$type][$i]);$isLinkedTaken=array_key_exists($i,$lockedLinkedScores[$studentId][$type]??[]);$hasSaved=array_key_exists($i,$saved[$studentId][$type]??[]);$value=$hasResit?$resitScores[$studentId][$type][$i]:($hasSaved?$saved[$studentId][$type][$i]:($isLinkedTaken&&$lockedLinkedScores[$studentId][$type][$i]!==null?$lockedLinkedScores[$studentId][$type][$i]:($importedScores[$studentId][$type][$i]??'')));$wasImported=!$hasResit&&!$hasSaved&&isset($importedScores[$studentId][$type][$i]);?><td class="score-cell component-column" data-component="<?php echo $type."-".$i;?>"><input class="form-control form-control-sm score-input" type="number" min="0" max="<?php echo htmlspecialchars((string)$maxScores[$type][$i]);?>" step="0.01" name="scores[<?php echo $studentId;?>][<?php echo $type;?>][<?php echo $i;?>]" value="<?php echo htmlspecialchars((string)$value);?>" aria-label="<?php echo htmlspecialchars($student['full_name'].' '.$labels[$type][$i]);?>" <?php echo $wasImported?'title="Imported from the linked CBT exam; editable."':'';?>><div class="score-error">Maximum score: <?php echo htmlspecialchars((string)$maxScores[$type][$i]);?>.</div></td><?php endfor;endforeach;?><td class="score-total" data-score-total>0.00</td><td class="release-cell"><?php if($rowReleaseStatus==='approved'):?><span class="badge bg-success">Released</span><?php elseif($rowReleaseStatus==='submitted'):?><span class="badge bg-primary">Awaiting admin</span><?php elseif($rowReleaseStatus==='recalled'):?><span class="badge bg-secondary">Recalled</span><?php else:?><span class="badge bg-light text-dark">Not submitted</span><?php endif;?></td></tr><?php endforeach;?>
+        <?php foreach($students as $student):
+            $studentId=(int)$student['id'];
+            $rowReleaseStatus=$releaseStates[$studentId]??'draft';
+        ?>
+        <tr>
+            <th><div class="student-identity"><span class="student-avatar"><i class="far fa-user"></i></span><div><div class="student-name"><?php echo htmlspecialchars($student['full_name']);?></div><div class="student-id">Student</div></div></div></th>
+            <?php foreach(['ca'=>(int)$config['ca_count'],'exam'=>(int)$config['exam_count']] as $type=>$count): for($i=1;$i<=$count;$i++):
+                $hasResit=isset($resitScores[$studentId][$type][$i]);
+                $isLinkedTaken=array_key_exists($i,$lockedLinkedScores[$studentId][$type]??[]);
+                $linkedScore=$lockedLinkedScores[$studentId][$type][$i]??null;
+                $isOverride=$isLinkedTaken&&!empty($linkedScore['is_override']);
+                $hasSaved=array_key_exists($i,$saved[$studentId][$type]??[]);
+                if($hasResit) $value=$resitScores[$studentId][$type][$i];
+                elseif($isOverride) $value=$linkedScore['score']??'';
+                elseif($hasSaved) $value=$saved[$studentId][$type][$i];
+                elseif($isLinkedTaken&&$linkedScore['score']!==null) $value=$linkedScore['score'];
+                else $value=$importedScores[$studentId][$type][$i]??'';
+                $wasImported=!$hasResit&&!$isOverride&&!$hasSaved&&isset($importedScores[$studentId][$type][$i]);
+            ?>
+            <td class="score-cell component-column" data-component="<?php echo $type."-".$i;?>">
+                <input class="form-control form-control-sm score-input" type="number" min="0" max="<?php echo htmlspecialchars((string)$maxScores[$type][$i]);?>" step="0.01" name="scores[<?php echo $studentId;?>][<?php echo $type;?>][<?php echo $i;?>]" value="<?php echo htmlspecialchars((string)$value);?>" aria-label="<?php echo htmlspecialchars($student['full_name'].' '.$labels[$type][$i]);?>" <?php if($isOverride):?>title="Authorized CBT override score; editable."<?php elseif($wasImported):?>title="Imported from the linked CBT exam; editable."<?php endif;?> />
+                <?php if($isOverride):?><div class="small text-primary mt-1">Authorized override</div><?php endif;?>
+                <div class="score-error">Maximum score: <?php echo htmlspecialchars((string)$maxScores[$type][$i]);?>.</div>
+            </td>
+            <?php endfor; endforeach;?>
+            <td class="score-total" data-score-total>0.00</td>
+            <td class="release-cell"><?php if($rowReleaseStatus==='approved'):?><span class="badge bg-success">Released</span><?php elseif($rowReleaseStatus==='submitted'):?><span class="badge bg-primary">Awaiting admin</span><?php elseif($rowReleaseStatus==='recalled'):?><span class="badge bg-secondary">Recalled</span><?php else:?><span class="badge bg-light text-dark">Not submitted</span><?php endif;?></td>
+        </tr>
+        <?php endforeach;?>
         </tbody></table></div>
         <?php if($hasReleasedScores):?><div class="card-footer small text-muted no-print">Score fields are editable. Saving changes clears the existing release and returns the scores to draft or submits them for approval.<div class="d-flex gap-2 justify-content-end mt-2"><button class="btn btn-outline-primary" name="save_action" value="draft"><i class="fas fa-save me-1"></i> Save scores</button><?php if($isClassTeacher||getUserRole()==='admin'):?><button class="btn btn-success" name="save_action" value="submit"><i class="fas fa-paper-plane me-1"></i> Submit for approval</button><?php endif;?></div></div><?php else:?><div class="card-footer d-flex gap-2 justify-content-end no-print"><button class="btn btn-outline-primary" name="save_action" value="draft"><i class="fas fa-save me-1"></i> Save scores</button><?php if($isClassTeacher||getUserRole()==='admin'):?><button class="btn btn-success" name="save_action" value="submit"><i class="fas fa-paper-plane me-1"></i> Submit for approval</button><?php endif;?></div><?php endif;?></form>
     <script>

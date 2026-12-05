@@ -273,11 +273,15 @@ try {
         $stmt->execute();
         $result = $stmt->get_result();
         while ($row = $result->fetch_assoc()) {
+            $student_id = (int)$row['student_id'];
             if ((int)$row['authorized_retake'] === 1) {
-                $override_retake_attempts[$row['student_id']] = $row;
+                $override_retake_attempts[$student_id] = $row;
+                // An authorized override becomes the student's recorded attempt.
+                // The query is ordered oldest first, so a later override replaces it.
+                $attempts[$student_id] = $row;
             }
-            if (!isset($attempts[$row['student_id']])) {
-                $attempts[$row['student_id']] = $row;
+            if (!isset($attempts[$student_id])) {
+                $attempts[$student_id] = $row;
             }
         }
         $stmt->close();
@@ -508,7 +512,7 @@ updateSubjectOptions();
                     <th>Percentage</th>
                     <th>Status</th>
                     <th>Submitted</th>
-                    <th>Retake Result</th>
+                    <th>Resit Result</th>
                     <th>Resit Action</th>
                 </tr>
             </thead>
@@ -520,7 +524,7 @@ updateSubjectOptions();
                         $resit_request = $resit_requests[$student['student_id']] ?? null;
                         $resit_attempt = $resit_request['attempt'] ?? null;
                         $override_retake_attempt = $override_retake_attempts[$student['student_id']] ?? null;
-                        $retake_attempt = $resit_attempt ?: $override_retake_attempt;
+                        $retake_attempt = $resit_attempt;
                         $retake_penalty_percentage = $resit_attempt && $resit_request
                             ? (float)$resit_request['penalty_percentage']
                             : 0.0;
@@ -558,7 +562,12 @@ updateSubjectOptions();
                                 <div class="small text-muted"><?php echo htmlspecialchars($student['email']); ?></div>
                             </td>
                             <?php if ($attempt && $score !== null): ?>
-                                <td><?php echo number_format($score, 2); ?></td>
+                                <td>
+                                    <?php echo number_format($score, 2); ?>
+                                    <?php if ($override_retake_attempt && (int)$attempt['attempt_id'] === (int)$override_retake_attempt['attempt_id']): ?>
+                                        <div class="small text-primary">Authorized override</div>
+                                    <?php endif; ?>
+                                </td>
                                 <td><?php echo number_format($max_score, 2); ?></td>
                                 <td><?php echo number_format($percentage, 2); ?>%</td>
                                 <td><span class="badge <?php echo $percentage >= 50 ? 'bg-success' : 'bg-danger'; ?>"><?php echo $percentage >= 50 ? 'Pass' : 'Fail'; ?></span></td>
