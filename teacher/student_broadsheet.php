@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reque
             }
 
             $stmt = $mysqli->prepare("SELECT id FROM users
-                                      WHERE id = ? AND role = 'student'
+                                      WHERE id = ? AND role = 'student' AND is_active=1
                                         AND (class_id = ? OR EXISTS (
                                             SELECT 1 FROM exam_attempts
                                             WHERE student_id = users.id AND exam_subject_id = ?
@@ -222,7 +222,7 @@ try {
 
         $stmt = $mysqli->prepare("SELECT DISTINCT u.id AS student_id, u.full_name, u.email
                                   FROM users u
-                                  WHERE u.role = 'student'
+                                  WHERE u.role = 'student' AND u.is_active=1
                                     AND (u.class_id = ? OR EXISTS (
                                         SELECT 1
                                         FROM exam_attempts ea

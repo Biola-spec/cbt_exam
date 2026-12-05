@@ -87,7 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $mysqli->begin_transaction();
             $transactionActive = true;
             if ($mode === 'attendance') {
-                $studentStmt = $mysqli->prepare("SELECT id FROM users WHERE role='student' AND class_id=?");
+                $studentStmt = $mysqli->prepare("SELECT id FROM users WHERE role='student' AND is_active=1 AND class_id=?");
                 $studentStmt->bind_param('i', $selectedClass);
                 $studentStmt->execute();
                 $studentRows = $studentStmt->get_result();
@@ -108,7 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $message = "Attendance saved for {$savedCount} students on " . date('M j, Y', strtotime($selectedDate)) . '.';
             } elseif ($mode === 'remarks') {
                 if (!$selectedSession || !in_array($selectedSession, array_map(static fn($session) => (int)$session['id'], $sessions), true)) throw new RuntimeException('Choose an academic session.');
-                $studentStmt = $mysqli->prepare("SELECT id FROM users WHERE role='student' AND class_id=?");
+                $studentStmt = $mysqli->prepare("SELECT id FROM users WHERE role='student' AND is_active=1 AND class_id=?");
                 $studentStmt->bind_param('i', $selectedClass);
                 $studentStmt->execute();
                 $studentRows = $studentStmt->get_result();
@@ -128,7 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $message = "Class remarks saved for {$savedCount} students.";
             } elseif ($mode === 'report_remarks') {
                 if (!$selectedSession || !in_array($selectedSession, array_map(static fn($session) => (int)$session['id'], $sessions), true)) throw new RuntimeException('Choose an academic session.');
-                $studentStmt = $mysqli->prepare("SELECT id FROM users WHERE role='student' AND class_id=?");
+                $studentStmt = $mysqli->prepare("SELECT id FROM users WHERE role='student' AND is_active=1 AND class_id=?");
                 $studentStmt->bind_param('i', $selectedClass);
                 $studentStmt->execute();
                 $studentRows = $studentStmt->get_result();
@@ -152,7 +152,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$categories) throw new RuntimeException('Ask the administrator to add report-card rating fields first.');
                 if (isset($_POST['student_id'])) {
                     $studentId = (int)$_POST['student_id'];
-                    $studentCheck = $mysqli->prepare("SELECT id FROM users WHERE id=? AND role='student' AND class_id=?");
+                    $studentCheck = $mysqli->prepare("SELECT id FROM users WHERE id=? AND role='student' AND is_active=1 AND class_id=?");
                     $studentCheck->bind_param('ii', $studentId, $selectedClass);
                     $studentCheck->execute();
                     $validStudent = (bool)$studentCheck->get_result()->fetch_row();
@@ -180,7 +180,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $studentNameStmt->close();
                     $message = 'Ratings saved for ' . $studentName . '.';
                 } else {
-                $studentStmt = $mysqli->prepare("SELECT id FROM users WHERE role='student' AND class_id=?");
+                $studentStmt = $mysqli->prepare("SELECT id FROM users WHERE role='student' AND is_active=1 AND class_id=?");
                 $studentStmt->bind_param('i', $selectedClass);
                 $studentStmt->execute();
                 $studentRows = $studentStmt->get_result();
@@ -225,7 +225,7 @@ $savedDaysPresent = [];
 $savedRatings = [];
 $savedAuthorityRemarks = [];
 if ($canManageClass && $selectedClass) {
-    $stmt = $mysqli->prepare("SELECT id, full_name, admission_number FROM users WHERE role='student' AND class_id=? ORDER BY full_name");
+    $stmt = $mysqli->prepare("SELECT id, full_name, admission_number FROM users WHERE role='student' AND is_active=1 AND class_id=? ORDER BY full_name");
     $stmt->bind_param('i', $selectedClass);
     $stmt->execute();
     $rows = $stmt->get_result();

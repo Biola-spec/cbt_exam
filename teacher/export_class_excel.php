@@ -99,7 +99,7 @@ try {
                 FROM users u
                 LEFT JOIN exam_attempts ea ON u.id = ea.student_id
                 LEFT JOIN exam_subjects es ON ea.exam_subject_id = es.id
-                WHERE u.role = 'student'
+                WHERE u.role = 'student' AND u.is_active=1
                   AND (u.class_id = ? OR es.class_id = ?)
                 ORDER BY u.full_name ASC";
     $stmt = $mysqli->prepare($sql_stu);

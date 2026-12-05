@@ -1,5 +1,16 @@
 -- Manual, three-term academic results. Safe to apply again to upgrade an existing database.
 -- Student enrollment uses users.class_id; add it only on older installations where it is absent.
+SET @has_student_active = (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'is_active'
+);
+SET @student_active_sql = IF(@has_student_active = 0,
+    'ALTER TABLE users ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER role',
+    'SELECT 1');
+PREPARE student_active_stmt FROM @student_active_sql;
+EXECUTE student_active_stmt;
+DEALLOCATE PREPARE student_active_stmt;
+
 SET @has_student_class_id = (
     SELECT COUNT(*) FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'class_id'

@@ -110,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $authoritativeResitScores=completedResitScores($mysqli,$classId,$subjectId,$selectedSession,$term,$maxScores);
             $lockedLinkedScores=completedLinkedExamScores($mysqli,$classId,$subjectId,$selectedSession,$term);
             $submitted = ($_POST['save_action'] ?? '') === 'submit';
-            $studentsStmt=$mysqli->prepare("SELECT id FROM users WHERE role='student' AND class_id=? ORDER BY full_name");
+            $studentsStmt=$mysqli->prepare("SELECT id FROM users WHERE role='student' AND is_active=1 AND class_id=? ORDER BY full_name");
             $studentsStmt->bind_param('i',$classId); $studentsStmt->execute(); $studentRes=$studentsStmt->get_result(); $studentIds=[];
             while($student=$studentRes->fetch_assoc()) $studentIds[]=(int)$student['id'];
             $studentsStmt->close();
@@ -183,7 +183,7 @@ if ($isAssigned && $selectedSession) {
     while($row=$res->fetch_assoc()) { $labels[$row['component_type']][(int)$row['component_number']]=$row['label']; $maxScores[$row['component_type']][(int)$row['component_number']]=(float)$row['max_score']; } $stmt->close();
     $resitScores=completedResitScores($mysqli,$classId,$subjectId,$selectedSession,$term,$maxScores);
     $lockedLinkedScores=completedLinkedExamScores($mysqli,$classId,$subjectId,$selectedSession,$term);
-    $stmt=$mysqli->prepare('SELECT id,full_name FROM users WHERE role=\'student\' AND class_id=? ORDER BY full_name');
+    $stmt=$mysqli->prepare('SELECT id,full_name FROM users WHERE role=\'student\' AND is_active=1 AND class_id=? ORDER BY full_name');
     $stmt->bind_param('i',$classId); $stmt->execute(); $res=$stmt->get_result(); while($row=$res->fetch_assoc())$students[]=$row; $stmt->close();
     $stmt=$mysqli->prepare('SELECT id,status FROM result_periods WHERE class_id=? AND session_id=? AND term=?');
     $stmt->bind_param('iii',$classId,$selectedSession,$term); $stmt->execute(); $period=$stmt->get_result()->fetch_assoc(); $stmt->close();

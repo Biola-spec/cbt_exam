@@ -19,6 +19,11 @@ if ($republishColumns && !$republishColumns->num_rows) {
     $mysqli->query('ALTER TABLE exam_republish_log ADD COLUMN revoked_at DATETIME NULL DEFAULT NULL');
 }
 if ($republishColumns) $republishColumns->close();
+$activeColumns = $mysqli->query("SHOW COLUMNS FROM users LIKE 'is_active'");
+if ($activeColumns && !$activeColumns->num_rows) {
+    $mysqli->query('ALTER TABLE users ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER role');
+}
+if ($activeColumns) $activeColumns->close();
 
 // Utility: check if users.class_id exists
 function usersHasClassId(mysqli $mysqli): bool {
@@ -51,6 +56,46 @@ unset($_SESSION['student_management_message']);
 $bulk_password_results = $_SESSION['bulk_generated_passwords'] ?? [];
 unset($_SESSION['bulk_generated_passwords']);
 $has_class_id = usersHasClassId($mysqli);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'set_students_active') {
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+        $_SESSION['student_management_message'] = 'Invalid session token. Please refresh and try again.';
+    } else {
+        $submittedIds = $_POST['student_ids'] ?? [];
+        $studentIds = is_array($submittedIds)
+            ? array_values(array_unique(array_filter(array_map('intval', $submittedIds), static fn($id) => $id > 0)))
+            : [];
+        $isActive = (int)($_POST['target_status'] ?? -1);
+        if (!$studentIds || !in_array($isActive, [0, 1], true)) {
+            $_SESSION['student_management_message'] = 'Select one or more students and choose Activate or Deactivate.';
+        } else {
+            $classFilter = (int)($_POST['class_filter'] ?? 0);
+            $sql = "UPDATE users SET is_active=? WHERE id=? AND role='student'" . ($classFilter > 0 ? ' AND class_id=?' : '');
+            $stmt = $mysqli->prepare($sql);
+            $changed = 0;
+            try {
+                $mysqli->begin_transaction();
+                foreach ($studentIds as $studentId) {
+                    if ($classFilter > 0) $stmt->bind_param('iii', $isActive, $studentId, $classFilter);
+                    else $stmt->bind_param('ii', $isActive, $studentId);
+                    $stmt->execute();
+                    $changed += $stmt->affected_rows;
+                }
+                $mysqli->commit();
+                $_SESSION['student_management_message'] = $changed
+                    ? $changed . ' student account(s) ' . ($isActive ? 'activated.' : 'deactivated.')
+                    : 'The selected student accounts already have that status or are not in the selected class.';
+            } catch (Throwable $e) {
+                $mysqli->rollback();
+                $_SESSION['student_management_message'] = 'Could not update the selected student accounts.';
+            }
+            $stmt->close();
+        }
+    }
+    $classFilter = (int)($_POST['class_filter'] ?? 0);
+    header('Location: student_management.php?tab=students&student_tab=directory&class_filter=' . $classFilter);
+    exit();
+}
 
 // Save all editable details for the currently selected class in one transaction.
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk_update_students') {
@@ -552,16 +597,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
 $students = [];
 $class_filter = isset($_GET['class_filter']) ? intval($_GET['class_filter']) : (int)($_POST['class_filter'] ?? 0);
 $requested_student_tab = $_GET['student_tab'] ?? $_POST['student_tab'] ?? '';
-$active_student_tab = in_array($requested_student_tab, ['register', 'directory', 'override'], true) ? $requested_student_tab : 'register';
+$active_student_tab = in_array($requested_student_tab, ['register', 'directory', 'override'], true) ? $requested_student_tab : 'directory';
 try {
     if ($has_class_id) {
-        $sql = "SELECT u.id, u.full_name, u.admission_number, u.email, u.passport, c.name AS class_name, u.class_id FROM users u LEFT JOIN classes c ON u.class_id = c.id WHERE u.role = 'student'";
+        $sql = "SELECT u.id, u.full_name, u.admission_number, u.email, u.passport, u.is_active, c.name AS class_name, u.class_id FROM users u LEFT JOIN classes c ON u.class_id = c.id WHERE u.role = 'student'";
         if ($class_filter > 0) {
             $sql .= " AND u.class_id = ?";
         }
         $sql .= " ORDER BY u.full_name";
     } else {
-        $sql = "SELECT id, full_name, admission_number, email, passport FROM users WHERE role = 'student' ORDER BY full_name";
+        $sql = "SELECT id, full_name, admission_number, email, passport, is_active FROM users WHERE role = 'student' ORDER BY full_name";
     }
     $stmt = $mysqli->prepare($sql);
     if ($stmt) {
@@ -803,27 +848,40 @@ try {
                 <?php if (count($students) === 0): ?>
                     <div class="alert alert-info">No students found for the selected criteria.</div>
                 <?php else: ?>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 no-print">
+                        <form method="POST" id="studentStatusBulkForm" class="d-flex flex-wrap align-items-center gap-2">
+                            <input type="hidden" name="action" value="set_students_active">
+                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                            <input type="hidden" name="class_filter" value="<?php echo (int)$class_filter; ?>">
+                            <button type="submit" name="target_status" value="0" class="btn btn-outline-danger btn-sm" onclick="return confirm('Deactivate all selected students?');"><i class="fas fa-user-slash me-1"></i>Deactivate selected</button>
+                            <button type="submit" name="target_status" value="1" class="btn btn-success btn-sm" onclick="return confirm('Activate all selected students?');"><i class="fas fa-user-check me-1"></i>Activate selected</button>
+                        </form>
+                        <span class="small text-muted" id="studentSelectionCount">0 students selected</span>
+                    </div>
                     <div class="table-responsive">
                         <table class="table table-sm table-bordered table-striped align-middle compact-student-directory">
                             <colgroup>
-                                <col style="width:4%"><col style="width:6%"><col style="width:20%">
-                                <col style="width:14%"><col style="width:27%"><col style="width:15%">
-                                <col class="no-print" style="width:105px">
+                                <col class="no-print" style="width:38px"><col style="width:4%"><col style="width:6%"><col style="width:18%">
+                                <col style="width:12%"><col style="width:22%"><col style="width:12%">
+                                <col class="no-print" style="width:125px"><col class="no-print" style="width:175px">
                             </colgroup>
                             <thead class="table-light">
                                 <tr>
+                                    <th class="text-center no-print"><input type="checkbox" id="selectAllStudents" aria-label="Select all students"></th>
                                     <th width="50">#</th>
                                     <th width="70">Photo</th>
                                     <th>Full Name</th>
                                     <th>Admission No.</th>
                                     <th>Email</th>
                                     <th>Class</th>
+                                    <th class="no-print">Account Status</th>
                                     <th width="150" class="text-center no-print">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <?php foreach ($students as $index => $s): ?>
                                     <tr>
+                                        <td class="text-center no-print"><input type="checkbox" class="student-status-checkbox" name="student_ids[]" value="<?php echo (int)$s['id']; ?>" form="studentStatusBulkForm" aria-label="Select <?php echo htmlspecialchars($s['full_name'], ENT_QUOTES); ?>"></td>
                                         <td><?php echo $index + 1; ?></td>
                                         <td class="text-center">
                                             <?php if (!empty($s['passport'])): ?>
@@ -836,6 +894,9 @@ try {
                                         <td><?php echo htmlspecialchars($s['admission_number'] ?? ''); ?></td>
                                         <td class="student-email"><?php echo htmlspecialchars($s['email']); ?></td>
                                         <td><?php echo htmlspecialchars($s['class_name'] ?? 'Unassigned'); ?></td>
+                                        <td class="text-center no-print">
+                                            <span class="badge bg-<?php echo !empty($s['is_active']) ? 'success' : 'secondary'; ?> mb-1"><?php echo !empty($s['is_active']) ? 'Active' : 'Deactivated'; ?></span>
+                                        </td>
                                         <td class="text-center no-print">
                                             <button type="button" class="btn btn-sm btn-info text-white" 
                                                 data-bs-toggle="modal" data-bs-target="#editStudentModal" 
@@ -863,6 +924,30 @@ try {
                             </tbody>
                         </table>
                     </div>
+                    <script>
+                    (function () {
+                        const checkboxes = Array.from(document.querySelectorAll('.student-status-checkbox'));
+                        const selectAll = document.getElementById('selectAllStudents');
+                        const count = document.getElementById('studentSelectionCount');
+                        function updateSelection() {
+                            const selected = checkboxes.filter(function (checkbox) { return checkbox.checked; }).length;
+                            count.textContent = selected + ' student' + (selected === 1 ? '' : 's') + ' selected';
+                            selectAll.checked = checkboxes.length > 0 && selected === checkboxes.length;
+                            selectAll.indeterminate = selected > 0 && selected < checkboxes.length;
+                        }
+                        selectAll.addEventListener('change', function () {
+                            checkboxes.forEach(function (checkbox) { checkbox.checked = selectAll.checked; });
+                            updateSelection();
+                        });
+                        checkboxes.forEach(function (checkbox) { checkbox.addEventListener('change', updateSelection); });
+                        document.getElementById('studentStatusBulkForm').addEventListener('submit', function (event) {
+                            if (!checkboxes.some(function (checkbox) { return checkbox.checked; })) {
+                                event.preventDefault();
+                                alert('Select at least one student first.');
+                            }
+                        });
+                    })();
+                    </script>
                 <?php endif; ?>
                 <style>
                     .compact-directory-body { padding:.75rem; }

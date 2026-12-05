@@ -137,7 +137,7 @@ function authenticateStudentWithSubjectCode($email, $subject_code) {
         JOIN subjects s ON s.subject_code = ?
         JOIN exam_subjects es ON es.subject_id = s.id AND es.class_id = u.class_id AND es.is_published = 1
         JOIN exams e ON e.id = es.exam_id AND e.is_published = 1
-        WHERE u.email = ? AND u.role = 'student' AND u.class_id IS NOT NULL
+        WHERE u.email = ? AND u.role = 'student' AND u.is_active=1 AND u.class_id IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM entrance_exams ee WHERE ee.exam_subject_id=es.id)
         LIMIT 1");
     if (!$stmt) return false;
@@ -152,7 +152,7 @@ function authenticateStudentWithPassword(string $email, string $password) {
     $email = strtolower(trim($email));
     $mysqli = getDBConnection();
     if (!$mysqli) return false;
-    $stmt = $mysqli->prepare("SELECT id, email, full_name, role, password FROM users WHERE email = ? AND role = 'student' LIMIT 1");
+    $stmt = $mysqli->prepare("SELECT id, email, full_name, role, password FROM users WHERE email = ? AND role = 'student' AND is_active=1 LIMIT 1");
     if (!$stmt) return false;
     $stmt->bind_param('s', $email);
     $stmt->execute();

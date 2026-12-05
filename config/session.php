@@ -75,7 +75,7 @@ function isLoggedIn() {
             require_once __DIR__ . '/database.php';
             $db = getDBConnection();
             if (!$db) return false;
-            $stmt = $db->prepare("SELECT id FROM users WHERE id=? AND role='student' LIMIT 1");
+            $stmt = $db->prepare("SELECT id FROM users WHERE id=? AND role='student' AND is_active=1 LIMIT 1");
             if (!$stmt) return false;
             $stmt->bind_param('i', $studentId);
             $stmt->execute();

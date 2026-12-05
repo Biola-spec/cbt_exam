@@ -52,7 +52,7 @@ try {
             $hasClassDuties = true;
         }
         $stmt->close();
-        $stmt = $teacherDb->prepare("SELECT DISTINCT u.id,u.full_name,u.class_id FROM users u WHERE u.role='student' AND (EXISTS(SELECT 1 FROM class_teacher_assignments cta WHERE cta.class_id=u.class_id AND cta.teacher_id=?) OR EXISTS(SELECT 1 FROM teacher_allocations ta WHERE ta.class_id=u.class_id AND ta.teacher_id=?)) ORDER BY u.full_name");
+        $stmt = $teacherDb->prepare("SELECT DISTINCT u.id,u.full_name,u.class_id FROM users u WHERE u.role='student' AND u.is_active=1 AND (EXISTS(SELECT 1 FROM class_teacher_assignments cta WHERE cta.class_id=u.class_id AND cta.teacher_id=?) OR EXISTS(SELECT 1 FROM teacher_allocations ta WHERE ta.class_id=u.class_id AND ta.teacher_id=?)) ORDER BY u.full_name");
         $stmt->bind_param('ii', $teacherId, $teacherId); $stmt->execute(); $rows = $stmt->get_result();
         while ($row = $rows->fetch_assoc()) {
             $classId=(int)$row['class_id']; if(isset($teacherClasses[$classId])) $teacherClasses[$classId]['students'][]=$row;
