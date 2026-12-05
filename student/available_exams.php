@@ -1,6 +1,7 @@
 <?php
 require_once '../config/database.php';
 require_once '../config/session.php'; // Added this to ensure session functions are available
+require_once '../includes/exam_schedule.php';
 
 $public_exam_access = isPublicExamSession();
 if ((!$public_exam_access && !isLoggedIn()) || getUserRole() !== 'student') {
@@ -96,7 +97,7 @@ try {
     // NEW ROBUST QUERY: Get exams with their latest attempt status and retake permission comparison
     $query = "SELECT 
                 es.id as exam_subject_id, es.time_limit, 
-                e.title, e.description, e.published_at, 
+                e.title, e.description, e.published_at, es.availability_start, es.availability_end,
                 c.name as class_name, s.name as subject_name,
                 (SELECT id FROM exam_attempts 
                  WHERE student_id = ? AND exam_subject_id = es.id AND submitted_at IS NOT NULL 
@@ -132,6 +133,7 @@ try {
     }
     $stmt->execute();
     $result = $stmt->get_result();
+    $schedule_now = examScheduleNow();
     
     while ($row = $result->fetch_assoc()) {
         $has_submitted = !empty($row['submitted_attempt_id']);
@@ -145,10 +147,16 @@ try {
         }
         
         // Determine status
+        $row['schedule_state'] = examScheduleState($row['availability_start'], $row['availability_end'], $schedule_now);
+        $has_active_attempt = !empty($row['in_progress_attempt_id']);
         if ($has_submitted && !$has_retake_permission) {
             $row['status'] = 'completed';
             $row['attempt_id'] = $row['submitted_attempt_id'];
-        } elseif ($row['in_progress_attempt_id']) {
+        } elseif ($row['schedule_state'] === 'upcoming') {
+            $row['status'] = 'upcoming';
+        } elseif ($row['schedule_state'] === 'closed') {
+            $row['status'] = $has_active_attempt ? 'closed_in_progress' : 'closed';
+        } elseif ($has_active_attempt) {
             $row['status'] = 'in_progress';
         } else {
             $row['status'] = 'available';
@@ -178,6 +186,12 @@ try {
                                 <span class="badge bg-success">Completed</span>
                             <?php elseif ($exam['status'] === 'in_progress'): ?>
                                 <span class="badge bg-warning text-dark">In Progress</span>
+                            <?php elseif ($exam['status'] === 'upcoming'): ?>
+                                <span class="badge bg-info text-dark">Upcoming</span>
+                            <?php elseif ($exam['status'] === 'closed'): ?>
+                                <span class="badge bg-secondary">Closed</span>
+                            <?php elseif ($exam['status'] === 'closed_in_progress'): ?>
+                                <span class="badge bg-danger">Time Window Ended</span>
                             <?php else: ?>
                                 <span class="badge bg-primary">Available</span>
                             <?php endif; ?>
@@ -190,6 +204,9 @@ try {
                                 <i class="fas fa-clock me-1"></i> <?php echo $exam['time_limit']; ?> minutes
                             </small>
                         </p>
+                        <?php if (!empty($exam['availability_start']) && !empty($exam['availability_end'])): ?>
+                            <p class="card-text mb-1"><small class="text-muted"><i class="fas fa-calendar-alt me-1"></i><?php echo htmlspecialchars(formatExamSchedule($exam['availability_start']) . ' – ' . formatExamSchedule($exam['availability_end']) . ' WAT'); ?></small></p>
+                        <?php endif; ?>
                         
                         <div class="mt-3">
                             <?php if ($exam['status'] === 'completed'): ?>
@@ -201,6 +218,18 @@ try {
                                 <a href="take_exam.php?exam_subject_id=<?php echo $exam['exam_subject_id']; ?>" 
                                    class="btn btn-warning w-100">
                                     <i class="fas fa-play me-1"></i> Continue Exam
+                                </a>
+                            <?php elseif ($exam['status'] === 'upcoming'): ?>
+                                <button type="button" class="btn btn-outline-secondary w-100" disabled>
+                                    <i class="fas fa-lock me-1"></i> Opens <?php echo htmlspecialchars(formatExamSchedule($exam['availability_start'])); ?> WAT
+                                </button>
+                            <?php elseif ($exam['status'] === 'closed'): ?>
+                                <button type="button" class="btn btn-outline-secondary w-100" disabled>
+                                    <i class="fas fa-lock me-1"></i> Exam window closed
+                                </button>
+                            <?php elseif ($exam['status'] === 'closed_in_progress'): ?>
+                                <a href="take_exam.php?exam_subject_id=<?php echo $exam['exam_subject_id']; ?>" class="btn btn-danger w-100">
+                                    <i class="fas fa-stop me-1"></i> Finalize Exam
                                 </a>
                             <?php else: ?>
                                 <a href="take_exam.php?exam_subject_id=<?php echo $exam['exam_subject_id']; ?>" 

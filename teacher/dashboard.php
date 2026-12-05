@@ -193,6 +193,9 @@ try {
                 <a href="term_scores.php" class="list-group-item list-group-item-action">
                     <i class="fas fa-edit me-2"></i> Enter Term Scores
                 </a>
+                <?php if ($hasClassDuties): ?><a href="class_score_review.php" class="list-group-item list-group-item-action">
+                    <i class="fas fa-clipboard-check me-2"></i> Class Score Review
+                </a><?php endif; ?>
                 <?php if ($hasClassDuties): ?><a href="class_duties.php" class="list-group-item list-group-item-action">
                     <i class="fas fa-calendar-check me-2"></i> Class Duties
                 </a><?php endif; ?>

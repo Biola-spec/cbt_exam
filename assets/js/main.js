@@ -19,17 +19,6 @@ document.addEventListener('DOMContentLoaded', function() {
         item.classList.add('slide-in-left');
     });
     
-    // Add confirmation to delete forms
-    const deleteForms = document.querySelectorAll('form[onsubmit*="confirm"]');
-    deleteForms.forEach(form => {
-        form.addEventListener('submit', function(e) {
-            const message = this.getAttribute('onsubmit').replace('return confirm(\'', '').replace('\')', '');
-            if (!confirm(message)) {
-                e.preventDefault();
-            }
-        });
-    });
-    
     // Add focus effect to form controls
     const formControls = document.querySelectorAll('.form-control, .form-select');
     formControls.forEach(control => {

@@ -115,6 +115,7 @@ $stmt->close();
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="../assets/css/style.css?v=<?php echo filemtime(__DIR__ . '/../assets/css/style.css'); ?>" rel="stylesheet">
+    <link href="../assets/css/system-notifications.css?v=<?php echo filemtime(__DIR__ . '/../assets/css/system-notifications.css'); ?>" rel="stylesheet">
     <style>
         @media print {
             .no-print { display: none !important; }
@@ -258,11 +259,17 @@ $stmt->close();
     </form>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="../assets/js/system-notifications.js?v=<?php echo filemtime(__DIR__ . '/../assets/js/system-notifications.js'); ?>"></script>
     <script>
         document.getElementById('btn-delete-this').addEventListener('click', function() {
-            if (confirm('Are you sure you want to delete this exam result? This action cannot be undone.')) {
+            window.AppNotifications.confirm('Are you sure you want to delete this exam result? This action cannot be undone.', {
+                title: 'Delete this exam result?',
+                confirmText: 'Delete result',
+                type: 'danger'
+            }).then(function (confirmed) {
+                if (!confirmed) return;
                 document.getElementById('delete-form').submit();
-            }
+            });
         });
     </script>
 </body>

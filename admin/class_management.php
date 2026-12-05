@@ -476,7 +476,7 @@ try {
                                         <a href="dashboard.php?tab=classes&edit=<?php echo $class['id']; ?>" class="btn btn-info text-white">
                                             <i class="fas fa-edit"></i>
                                         </a>
-                                        <form method="POST" class="d-inline" onsubmit="return confirm('Delete this class? This action cannot be undone.')">
+                                        <form method="POST" class="d-inline" data-confirm="Delete this class? This action cannot be undone.">
                                             <input type="hidden" name="action" value="delete">
                                             <input type="hidden" name="class_id" value="<?php echo $class['id']; ?>">
                                             <button type="submit" class="btn btn-danger">

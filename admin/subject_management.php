@@ -832,11 +832,26 @@ if ($_SERVER['REQUEST_METHOD'] == 'GET' && isset($_GET['action']) && $_GET['acti
         updateSelection();
     });
     checks.forEach((check) => check.addEventListener('change', updateSelection));
-    form.addEventListener('submit', (event) => {
-        const selected = checks.filter((check) => check.checked).length;
-        if (!selected || !window.confirm('Delete ' + selected + ' selected subject' + (selected === 1 ? '' : 's') + '? This cannot be undone.')) {
-            event.preventDefault();
+    form.addEventListener('submit', async (event) => {
+        if (form.dataset.bulkDeleteConfirmed === 'true') {
+            delete form.dataset.bulkDeleteConfirmed;
+            return;
         }
+        const selected = checks.filter((check) => check.checked).length;
+        if (!selected) {
+            event.preventDefault();
+            window.AppNotifications.show('Select at least one subject first.', { type: 'warning' });
+            return;
+        }
+        event.preventDefault();
+        const confirmed = await window.AppNotifications.confirm(
+            'Delete ' + selected + ' selected subject' + (selected === 1 ? '' : 's') + '? This cannot be undone.',
+            { title: 'Delete selected subjects?', confirmText: 'Delete subjects', type: 'danger' }
+        );
+        if (!confirmed) return;
+        form.dataset.bulkDeleteConfirmed = 'true';
+        if (event.submitter) form.requestSubmit(event.submitter);
+        else form.requestSubmit();
     });
 })();
 </script>

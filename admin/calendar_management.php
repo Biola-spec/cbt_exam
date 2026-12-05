@@ -208,7 +208,7 @@ $tab = $_GET['tab'] ?? 'events';
                                                 <a href="calendar_management.php?tab=add&action=edit&id=<?php echo $ev['id']; ?>" class="btn btn-outline-primary" title="Edit">
                                                     <i class="fas fa-edit"></i>
                                                 </a>
-                                                <form method="POST" style="display: inline;" onsubmit="return confirm('Delete this event? This cannot be undone.');">
+                                                <form method="POST" style="display: inline;" data-confirm="Delete this event? This cannot be undone.">
                                                     <input type="hidden" name="sub_action" value="delete">
                                                     <input type="hidden" name="delete_id" value="<?php echo $ev['id']; ?>">
                                                     <button type="submit" class="btn btn-outline-danger" title="Delete">

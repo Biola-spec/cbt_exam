@@ -410,7 +410,12 @@ document.addEventListener('DOMContentLoaded', function() {
 function attachSimpleDeletions() {
     document.querySelectorAll('.btn-delete-result').forEach(button => {
         button.addEventListener('click', function() {
-            if (confirm('Are you sure you want to delete this result?')) {
+            window.AppNotifications.confirm('Are you sure you want to delete this result?', {
+                title: 'Delete this result?',
+                confirmText: 'Delete result',
+                type: 'danger'
+            }).then(confirmed => {
+                if (!confirmed) return;
                 const attemptId = this.getAttribute('data-attempt-id');
                 const form = document.createElement('form');
                 form.method = 'POST';
@@ -430,7 +435,7 @@ function attachSimpleDeletions() {
                 
                 document.body.appendChild(form);
                 form.submit();
-            }
+            });
         });
     });
     

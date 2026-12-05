@@ -113,6 +113,8 @@ CREATE TABLE `exam_subjects` (
   `subject_id` int(11) NOT NULL,
   `class_id` int(11) NOT NULL,
   `time_limit` int(11) DEFAULT 60,
+  `availability_start` datetime DEFAULT NULL,
+  `availability_end` datetime DEFAULT NULL,
   `is_published` tinyint(1) NOT NULL DEFAULT 0,
   `published_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()

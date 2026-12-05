@@ -1,6 +1,7 @@
 <?php
 require_once '../config/database.php';
 require_once '../config/session.php'; // Added this to ensure session functions are available
+require_once '../includes/exam_schedule.php';
 
 $public_exam_access = isPublicExamSession();
 if ((!$public_exam_access && !isLoggedIn()) || getUserRole() !== 'student') {
@@ -160,7 +161,7 @@ try {
                                   )
                               )" : "AND {$regular_exam_filter}";
         $stmt = $mysqli->prepare("SELECT es.id as exam_subject_id, es.exam_id, es.subject_id, es.class_id, {$resit_request_select} as resit_request_id, es.time_limit, es.show_calculator, es.created_at,
-                              e.title as exam_title, c.name as class_name, s.name as subject_name
+                              e.title as exam_title, es.availability_start, es.availability_end, c.name as class_name, s.name as subject_name
                               FROM exam_subjects es
                               JOIN exams e ON es.exam_id = e.id
                               JOIN classes c ON es.class_id = c.id
@@ -219,7 +220,17 @@ try {
     $time_limit = $exam_subject['time_limit'];
 
     // --- GET ATTEMPT LOGIC ---
-    // Check for submitted attempt
+    // Earlier logout handling incorrectly set submitted_at without calculating a score.
+    // Restore those interrupted attempts so students can resume them; elapsed time
+    // is still enforced below from the original started_at value.
+    $stmt = $mysqli->prepare("UPDATE exam_attempts SET submitted_at=NULL, score_released_at=NULL
+                              WHERE student_id=? AND exam_subject_id=?
+                                AND submitted_at IS NOT NULL AND score IS NULL");
+    $stmt->bind_param("ii", $current_user_id, $exam_subject_id);
+    $stmt->execute();
+    $stmt->close();
+
+    // Check for a genuinely submitted attempt.
     $stmt = $mysqli->prepare("SELECT id, student_id, exam_id, exam_subject_id, started_at, submitted_at, score, total_questions FROM exam_attempts 
                           WHERE student_id = ? AND exam_subject_id = ? AND submitted_at IS NOT NULL");
     $stmt->bind_param("ii", $current_user_id, $exam_subject_id);
@@ -242,6 +253,18 @@ try {
     $stmt->bind_param("ii", $current_user_id, $exam_subject_id);
     $stmt->execute();
     $attempt = $stmt->get_result()->fetch_assoc();
+
+    $schedule_state = examScheduleState($exam_subject['availability_start'] ?? null, $exam_subject['availability_end'] ?? null);
+    if ($schedule_state === 'upcoming' || (!$attempt && $schedule_state !== 'open')) {
+        http_response_code(403);
+        if ($schedule_state === 'upcoming') {
+            $schedule_message = 'This exam is not open yet. It opens on ' . formatExamSchedule($exam_subject['availability_start']) . ' WAT.';
+        } else {
+            $schedule_message = 'The scheduled time for this exam has ended. Please contact your administrator if you need assistance.';
+        }
+        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Exam unavailable</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head><body class="bg-light"><main class="container py-5"><div class="card mx-auto" style="max-width:620px"><div class="card-body p-4"><h1 class="h4">' . htmlspecialchars($exam_subject['exam_title']) . '</h1><div class="alert alert-warning mt-3 mb-4">' . htmlspecialchars($schedule_message) . '</div><a class="btn btn-primary" href="' . ($public_exam_access ? 'public_exams.php' : 'dashboard.php?tab=available') . '">Back to available exams</a></div></div></main></body></html>';
+        exit();
+    }
     
     if (!$attempt) {
         $stmt = $mysqli->prepare("SELECT COUNT(*) as count FROM questions WHERE exam_subject_id = ?");
@@ -319,6 +342,13 @@ try {
     $stmt->execute();
     $elapsed = $stmt->get_result()->fetch_assoc()['elapsed'];
     $time_remaining = max(0, ($time_limit * 60) - (int)$elapsed);
+    if (!empty($exam_subject['availability_end'])) {
+        $schedule_end = examScheduleDateTime($exam_subject['availability_end']);
+        if ($schedule_end) {
+            $schedule_seconds_remaining = max(0, $schedule_end->getTimestamp() - examScheduleNow()->getTimestamp());
+            $time_remaining = min($time_remaining, $schedule_seconds_remaining);
+        }
+    }
 
     // Passage detection
     if (!empty($comprehension_passages) && isset($questions[$current_question_index])) {
@@ -625,6 +655,8 @@ if (!empty($questions)) {
     <noscript><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></noscript>
     <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet"></noscript>
+    <link rel="stylesheet" href="../assets/css/system-notifications.css?v=<?php echo filemtime(__DIR__ . '/../assets/css/system-notifications.css'); ?>">
+    <script defer src="../assets/js/system-notifications.js?v=<?php echo filemtime(__DIR__ . '/../assets/js/system-notifications.js'); ?>"></script>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
@@ -1150,11 +1182,16 @@ function confirmFinishExam() {
         message = 'You have ' + currentUnansweredCount + ' unanswered questions. Are you sure you want to submit the exam?';
     }
     
-    var proceed = confirm(message);
-    if (proceed) {
+    window.AppNotifications.confirm(message, {
+        title: 'Submit this exam?',
+        confirmText: 'Submit exam',
+        cancelText: 'Review answers',
+        type: 'warning'
+    }).then(function (proceed) {
+        if (!proceed) return;
         document.getElementById('finalSubmitInput').value = '1';
         document.getElementById('questionForm').submit();
-    }
+    });
 }
 
 // Calculator Logic

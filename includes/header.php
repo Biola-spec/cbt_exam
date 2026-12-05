@@ -36,6 +36,7 @@
     <link rel="apple-touch-icon" href="<?php echo $base_url; ?>assets/pwa/icon-192.png">
     <link rel="stylesheet" href="<?php echo $base_url; ?>assets/css/pwa-notifications.css">
     <link href="<?php echo $base_url; ?>assets/css/style.css?v=<?php echo filemtime(__DIR__ . '/../assets/css/style.css'); ?>" rel="stylesheet">
+    <link href="<?php echo $base_url; ?>assets/css/system-notifications.css?v=<?php echo filemtime(__DIR__ . '/../assets/css/system-notifications.css'); ?>" rel="stylesheet">
     <style>
         .user-profile-photo { width: 32px; height: 32px; object-fit: cover; border-radius: 50%; }
         .dashboard-profile-photo { width: 52px; height: 52px; object-fit: cover; border-radius: 50%; border: 2px solid rgba(255,255,255,.8); background: #e8eef8; }

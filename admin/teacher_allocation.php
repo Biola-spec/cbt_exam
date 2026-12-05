@@ -436,7 +436,7 @@ try {
                                                             <a href="edit_teacher.php?id=<?php echo $staff['id']; ?>" class="btn btn-primary" title="Edit Staff Member">
                                                                 <i class="fas fa-user-edit"></i> Edit
                                                             </a>
-                                                            <form method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this staff member? All their allocations will be removed.');">
+                                                            <form method="POST" class="d-inline" data-confirm="Are you sure you want to delete this staff member? All their allocations will be removed.">
                                                                 <input type="hidden" name="action" value="delete_teacher">
                                                                 <input type="hidden" name="teacher_id" value="<?php echo $staff['id']; ?>">
                                                                 <button type="submit" class="btn btn-outline-danger" title="Delete Staff Member">
@@ -583,7 +583,7 @@ try {
                         <a href="dashboard.php?tab=teachers&amp;section=allocate&amp;action=edit&amp;id=<?php echo $allocation['id']; ?>" class="btn btn-info text-white" title="Edit Allocation">
                                                                     <i class="fas fa-edit"></i>
                                                                 </a>
-                                                                <form method="POST" class="d-inline" onsubmit="return confirm('Delete this allocation?');">
+                                                                <form method="POST" class="d-inline" data-confirm="Delete this allocation?">
                                                                     <input type="hidden" name="action" value="delete">
                                                                     <input type="hidden" name="allocation_id" value="<?php echo $allocation['id']; ?>">
                                                                     <button type="submit" class="btn btn-danger" title="Delete Allocation">

@@ -180,17 +180,135 @@ try {
 
 <?php include '../includes/header.php'; ?>
 
+<style>
+    .resit-print-meta,
+    .print-only {
+        display: none;
+    }
+
+    @media print {
+        @page {
+            size: A4 landscape;
+            margin: 12mm;
+        }
+
+        body {
+            background: #fff !important;
+            color: #111 !important;
+            font-size: 10pt;
+        }
+
+        body > nav,
+        body > footer,
+        .no-print {
+            display: none !important;
+        }
+
+        .container {
+            width: 100% !important;
+            max-width: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        .dashboard-header {
+            margin: 0 0 8mm !important;
+            padding: 0 0 4mm !important;
+            background: #fff !important;
+            border-bottom: 2px solid #26364a;
+            color: #111 !important;
+        }
+
+        .dashboard-header .dashboard-title,
+        .dashboard-header p {
+            color: #111 !important;
+        }
+
+        .dashboard-header .dashboard-title {
+            font-size: 22pt;
+        }
+
+        .resit-print-meta,
+        .print-only {
+            display: block !important;
+        }
+
+        .resit-print-meta {
+            margin-top: 2mm;
+            font-size: 9pt;
+        }
+
+        .card {
+            border: 0 !important;
+            box-shadow: none !important;
+        }
+
+        .card-body {
+            padding: 0 !important;
+        }
+
+        .alert,
+        .resit-edit-form,
+        button,
+        a.btn {
+            display: none !important;
+        }
+
+        .table-responsive {
+            overflow: visible !important;
+        }
+
+        .table {
+            width: 100% !important;
+            table-layout: fixed;
+            border-collapse: collapse !important;
+            font-size: 9pt;
+        }
+
+        .table th,
+        .table td {
+            padding: 6px !important;
+            border: 1px solid #444 !important;
+            background: #fff !important;
+            color: #111 !important;
+            overflow-wrap: anywhere;
+            vertical-align: top;
+        }
+
+        .table th:nth-child(1) { width: 16%; }
+        .table th:nth-child(2) { width: 17%; }
+        .table th:nth-child(3) { width: 24%; }
+        .table th:nth-child(4) { width: 16%; }
+        .table th:nth-child(5) { width: 8%; }
+        .table th:nth-child(6) { width: 19%; }
+
+        .table tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        .badge {
+            border: 1px solid #777 !important;
+            background: #fff !important;
+            color: #111 !important;
+        }
+    }
+</style>
+
 <div class="dashboard-header">
     <div class="container">
         <div class="row align-items-center">
             <div class="col-md-8">
+                <div class="print-only small fw-bold mb-1"><?php echo htmlspecialchars(getSchoolName()); ?></div>
                 <h1 class="dashboard-title"><i class="fas fa-clipboard-check me-2"></i> Resit Requests</h1>
                 <p class="mb-0">Review teacher requests and schedule approved individual resits</p>
             </div>
-            <div class="col-md-4 text-md-end">
+            <div class="col-md-4 text-md-end no-print">
+                <button type="button" class="btn btn-light btn-sm me-2" onclick="window.print()"><i class="fas fa-print me-1"></i> Print requests</button>
                 <a href="dashboard.php" class="btn btn-outline-light btn-sm"><i class="fas fa-arrow-left me-1"></i> Admin Dashboard</a>
             </div>
         </div>
+        <div class="resit-print-meta">Printed <?php echo htmlspecialchars(date('F j, Y g:i A')); ?> · <?php echo count($requests); ?> request<?php echo count($requests) === 1 ? '' : 's'; ?></div>
     </div>
 </div>
 
@@ -203,7 +321,7 @@ try {
         <div class="table-responsive">
             <table class="table table-bordered align-middle">
                 <thead class="table-light">
-                    <tr><th>Student</th><th>Exam / Subject</th><th>Teacher</th><th>Status</th><th>Schedule / Action</th></tr>
+                    <tr><th>Student</th><th>Exam / Subject</th><th>Reason</th><th>Teacher</th><th>Status</th><th><span class="no-print">Schedule / Action</span><span class="print-only">Schedule</span></th></tr>
                 </thead>
                 <tbody>
                 <?php if ($requests): ?>
@@ -211,19 +329,21 @@ try {
                         <tr>
                             <td><strong><?php echo htmlspecialchars($request['student_name']); ?></strong><div class="small text-muted"><?php echo htmlspecialchars($request['class_name']); ?></div></td>
                             <td><?php echo htmlspecialchars($request['exam_title']); ?><div class="small text-muted"><?php echo htmlspecialchars($request['subject_name']); ?></div></td>
+                            <td><?php echo nl2br(htmlspecialchars(trim((string)($request['reason'] ?? '')) ?: 'No reason provided')); ?></td>
                             <td><?php echo htmlspecialchars($request['teacher_name']); ?><div class="small text-muted"><?php echo htmlspecialchars($request['requested_at']); ?></div></td>
                             <td><span class="badge bg-<?php echo $request['status'] === 'pending' ? 'warning text-dark' : ($request['status'] === 'approved' ? 'success' : 'danger'); ?>"><?php echo ucfirst($request['status']); ?></span></td>
                             <td>
+                                <?php if ($request['status'] === 'pending'): ?><span class="print-only">Not scheduled</span><?php endif; ?>
                                 <?php if ($request['status'] !== 'pending'): ?>
                                     <div class="mb-2">
                                         <div><?php echo $request['resit_date'] ? htmlspecialchars(date('M j, Y', strtotime($request['resit_date']))) : 'No schedule'; ?></div>
                                         <?php if ($request['status'] === 'approved'): ?><div class="small">Penalty: <?php echo number_format((float)$request['penalty_percentage'], 2); ?>%</div><?php endif; ?>
                                         <div class="small text-muted"><?php echo $request['resit_start_time'] ? htmlspecialchars(date('g:i A', strtotime($request['resit_start_time'])) . ' - ' . date('g:i A', strtotime($request['resit_end_time'])) . ' · ' . $request['venue']) : ''; ?></div>
                                     </div>
-                                    <button type="button" class="btn btn-outline-primary btn-sm mb-2" onclick="document.getElementById('resit-edit-<?php echo (int)$request['id']; ?>').style.display=''; this.style.display='none';"><i class="fas fa-edit me-1"></i> Edit</button>
+                                    <button type="button" class="btn btn-outline-primary btn-sm mb-2 no-print" onclick="document.getElementById('resit-edit-<?php echo (int)$request['id']; ?>').style.display=''; this.style.display='none';"><i class="fas fa-edit me-1"></i> Edit</button>
                                 <?php endif; ?>
                                 <?php if ($request['status'] === 'pending' || $request['status'] === 'approved' || $request['status'] === 'rejected'): ?>
-                                    <form method="POST" id="resit-edit-<?php echo (int)$request['id']; ?>" class="row g-2" style="<?php echo $request['status'] === 'pending' ? '' : 'display:none;'; ?>">
+                                    <form method="POST" id="resit-edit-<?php echo (int)$request['id']; ?>" class="row g-2 resit-edit-form no-print" style="<?php echo $request['status'] === 'pending' ? '' : 'display:none;'; ?>">
                                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                         <input type="hidden" name="request_id" value="<?php echo (int)$request['id']; ?>">
                                         <div class="col-md-6"><input type="date" name="resit_date" class="form-control form-control-sm" value="<?php echo htmlspecialchars($request['resit_date'] ?? ''); ?>"></div>
@@ -240,7 +360,7 @@ try {
                         </tr>
                     <?php endforeach; ?>
                 <?php else: ?>
-                    <tr><td colspan="5" class="text-center text-muted py-5">No resit requests found.</td></tr>
+                    <tr><td colspan="6" class="text-center text-muted py-5">No resit requests found.</td></tr>
                 <?php endif; ?>
                 </tbody>
             </table>

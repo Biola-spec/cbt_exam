@@ -287,32 +287,8 @@ function saveUserToJson($email, $password_hash, $full_name, $role) {
 
 // Logout function
 function logout() {
-    // If user is a student, mark any active exam attempts as submitted
-    if (isset($_SESSION['role']) && $_SESSION['role'] === 'student' && isset($_SESSION['user_id'])) {
-        require_once __DIR__ . '/database.php';
-        $mysqli = getDBConnection();
-        if ($mysqli) {
-            try {
-                // Find any unsubmitted attempts for this student
-                $student_id = $_SESSION['user_id'];
-                
-                // We should also calculate the score before marking as submitted, 
-                // but for a simple "block resume" policy, marking submitted_at is enough.
-                // The score can be 0 or calculated based on existing answers.
-                // For now, let's just mark them as submitted to fulfill "can't take the exam except admin make them retake"
-                $stmt = $mysqli->prepare("UPDATE exam_attempts SET submitted_at = NOW() WHERE student_id = ? AND submitted_at IS NULL");
-                if ($stmt) {
-                    $stmt->bind_param("i", $student_id);
-                    $stmt->execute();
-                    $stmt->close();
-                }
-            } catch (Exception $e) {
-                // Log error silently
-                error_log("Error marking active exams on logout: " . $e->getMessage());
-            }
-        }
-    }
-
+    // Keep unfinished exam attempts resumable after logout or an interrupted session.
+    // The attempt's server-side started_at still controls the remaining time.
     // Unset all session variables
     $_SESSION = array();
     

@@ -85,6 +85,7 @@ try {
     <title>Check Duplicates - Admin</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/system-notifications.css?v=<?php echo filemtime(__DIR__ . '/../assets/css/system-notifications.css'); ?>">
 </head>
 <body>
     <div class="container-fluid">
@@ -166,7 +167,7 @@ try {
                                     
                                     <form method="POST" class="mb-3">
                                         <input type="hidden" name="action" value="remove_duplicates">
-                                        <button type="submit" class="btn btn-danger" onclick="return confirm('Are you sure you want to remove duplicate allocations? This will keep only the first allocation and remove the rest.')">
+                                        <button type="submit" class="btn btn-danger" data-confirm="Are you sure you want to remove duplicate allocations? This will keep only the first allocation and remove the rest.">
                                             <i class="fas fa-trash-alt me-1"></i>Remove Duplicates
                                         </button>
                                     </form>
@@ -244,5 +245,6 @@ try {
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="../assets/js/system-notifications.js?v=<?php echo filemtime(__DIR__ . '/../assets/js/system-notifications.js'); ?>"></script>
 </body>
 </html>

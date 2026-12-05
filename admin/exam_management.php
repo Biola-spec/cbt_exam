@@ -2,6 +2,7 @@
 require_once '../config/database.php';
 require_once '../config/session.php';
 require_once '../includes/term_results.php';
+require_once '../includes/exam_schedule.php';
 requireLogin();
 if (getUserRole() !== 'admin') { http_response_code(403); exit('Forbidden'); }
 
@@ -242,7 +243,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
                     $stmt->close();
                     $mysqli->commit();
                     $createTransaction = false;
-                    $message = 'Exam created. Add classes and subjects, then set a report-card component for each class.';
+                    $message = 'Exam created. Add its class subjects and set an access schedule for each subject.';
                 } else {
                     $message = 'Error: User not found in database';
                 }
@@ -313,29 +314,32 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
     
     if ($mysqli && !empty($exam_id) && !empty($class_id) && !empty($subject_ids)) {
         try {
+            $availability_start = parseExamScheduleFields($_POST['availability_start_date'] ?? '', $_POST['availability_start_time'] ?? '', true);
+            $availability_end = parseExamScheduleFields($_POST['availability_end_date'] ?? '', $_POST['availability_end_time'] ?? '', true);
+            if ($availability_end <= $availability_start) throw new InvalidArgumentException('The subject end date and time must be after its start date and time.');
             $mysqli = getDBConnection();
             if ($mysqli) {
                 $mysqli->begin_transaction();
                 $exists = $mysqli->prepare('SELECT 1 FROM subject_class_link WHERE class_id=? AND subject_id=?');
                 $check = $mysqli->prepare('SELECT 1 FROM exam_subjects WHERE exam_id=? AND class_id=? AND subject_id=?');
-                $insert = $mysqli->prepare('INSERT INTO exam_subjects (exam_id,class_id,subject_id,time_limit) VALUES (?,?,?,?)');
+                $insert = $mysqli->prepare('INSERT INTO exam_subjects (exam_id,class_id,subject_id,time_limit,availability_start,availability_end) VALUES (?,?,?,?,?,?)');
                 $added = 0; $skipped = 0;
                 foreach ($subject_ids as $subject_id) {
                     $exists->bind_param('ii', $class_id, $subject_id); $exists->execute();
                     if (!$exists->get_result()->fetch_row()) { $skipped++; continue; }
                     $check->bind_param('iii', $exam_id, $class_id, $subject_id); $check->execute();
                     if ($check->get_result()->fetch_row()) { $skipped++; continue; }
-                    $insert->bind_param('iiii', $exam_id, $class_id, $subject_id, $time_limit); $insert->execute(); $added++;
+                    $insert->bind_param('iiiiss', $exam_id, $class_id, $subject_id, $time_limit, $availability_start, $availability_end); $insert->execute(); $added++;
                 }
                 $exists->close(); $check->close(); $insert->close();
                 $mysqli->commit();
-                $message = $added . ' subject(s) added.' . ($skipped ? " $skipped already added or not linked to this class." : '') . ' Set the result component for this class in the class links below.';
+                $message = $added . ' subject(s) added with the selected access window.' . ($skipped ? " $skipped already added or not linked to this class." : '') . ' You can edit each subject schedule separately.';
             }
         } catch (Exception $e) {
             $message = 'Error adding subject to exam: ' . $e->getMessage();
         }
     } else {
-        $message = 'Please select class and subject';
+        $message = 'Please select a class, at least one subject, and a valid access window.';
     }
 }
 
@@ -385,25 +389,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['clear_class_result_compone
 
 // Handle updating time limit for existing exam subject
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['action'] == 'update_time_limit') {
-    $exam_subject_id = $_POST['exam_subject_id'];
+    $exam_subject_id = (int)($_POST['exam_subject_id'] ?? 0);
     // Use default time limit from school configuration if not provided
     $time_limit = isset($_POST['time_limit']) ? (int)$_POST['time_limit'] : 60;
     
-    if (!empty($exam_subject_id) && !empty($time_limit)) {
+    if ($exam_subject_id > 0 && $time_limit >= 1 && $time_limit <= 300) {
         try {
+            $scheduleFields = [
+                trim((string)($_POST['availability_start_date'] ?? '')),
+                trim((string)($_POST['availability_start_time'] ?? '')),
+                trim((string)($_POST['availability_end_date'] ?? '')),
+                trim((string)($_POST['availability_end_time'] ?? '')),
+            ];
+            $scheduleProvided = count(array_filter($scheduleFields, static function ($value) { return $value !== ''; })) > 0;
             $mysqli = getDBConnection();
             if ($mysqli) {
-                $stmt = $mysqli->prepare("UPDATE exam_subjects SET time_limit = ? WHERE id = ?");
-                $stmt->bind_param("ii", $time_limit, $exam_subject_id);
+                if ($scheduleProvided) {
+                    $availability_start = parseExamScheduleFields($scheduleFields[0], $scheduleFields[1], true);
+                    $availability_end = parseExamScheduleFields($scheduleFields[2], $scheduleFields[3], true);
+                    if ($availability_end <= $availability_start) throw new InvalidArgumentException('The subject end date and time must be after the start date and time.');
+                    $stmt = $mysqli->prepare("UPDATE exam_subjects SET time_limit = ?, availability_start = ?, availability_end = ? WHERE id = ?");
+                    $stmt->bind_param("issi", $time_limit, $availability_start, $availability_end, $exam_subject_id);
+                } else {
+                    $stmt = $mysqli->prepare("UPDATE exam_subjects SET time_limit = ? WHERE id = ?");
+                    $stmt->bind_param("ii", $time_limit, $exam_subject_id);
+                }
                 $stmt->execute();
                 $stmt->close();
-                $message = 'Time limit updated successfully to ' . $time_limit . ' minutes';
+                $message = $scheduleProvided ? 'Subject time limit and access schedule updated successfully.' : 'Subject time limit updated successfully.';
             }
         } catch (Exception $e) {
-            $message = 'Error updating time limit: ' . $e->getMessage();
+            $message = 'Error updating subject settings: ' . $e->getMessage();
         }
     } else {
-        $message = 'Invalid time limit value';
+        $message = 'Enter a valid time limit between 1 and 300 minutes.';
     }
 }
 
@@ -579,10 +598,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
         <p class="mb-2">To make exams available to teachers:</p>
         <ol class="mb-0">
             <li>Create the exam</li>
-            <li>Add its classes and subjects, then link a report-card component for each class</li>
-            <li>Publish the exam subjects so teachers can see them</li>
+            <li>Add class subjects and set their access windows individually</li>
+            <li>Link a report-card component for each class, then publish the subjects</li>
         </ol>
-        <p class="mb-0 mt-2"><strong>Note:</strong> Teachers will only see exams that have been published and are linked to their class/subject allocations.</p>
+        <p class="mb-0 mt-2"><strong>Note:</strong> Each class and subject has its own student access window. Existing subjects without a schedule keep their current availability until an admin sets one.</p>
     </div>
 </div>
 
@@ -693,7 +712,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
                                                 <?php echo $exam['is_published'] ? 'Unpublish' : 'Publish'; ?>
                                             </button>
                                         </form>
-                                        <form method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this exam and all its subjects?')">
+                                        <form method="POST" class="d-inline" data-confirm="Are you sure you want to delete this exam and all its subjects?">
                                             <input type="hidden" name="action" value="delete">
                                             <input type="hidden" name="exam_id" value="<?php echo $exam['id']; ?>">
                                             <button type="submit" class="btn btn-danger btn-sm">
@@ -805,6 +824,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
                                                     </div>
                                                 </div>
                                             </div>
+                                            <div class="mb-3">
+                                                <label class="form-label">Student access window for the selected subjects (WAT)</label>
+                                                <div class="row g-2">
+                                                    <div class="col-md-6"><div class="input-group"><span class="input-group-text">Starts</span><input type="date" class="form-control" name="availability_start_date" required aria-label="Subject access start date"><input type="time" class="form-control" name="availability_start_time" required aria-label="Subject access start time"></div></div>
+                                                    <div class="col-md-6"><div class="input-group"><span class="input-group-text">Ends</span><input type="date" class="form-control" name="availability_end_date" required aria-label="Subject access end date"><input type="time" class="form-control" name="availability_end_time" required aria-label="Subject access end time"></div></div>
+                                                </div>
+                                                <div class="form-text">This window is applied to every selected subject. You can edit each subject’s schedule separately after adding it.</div>
+                                            </div>
                                             <button type="submit" class="btn btn-primary">
                                                 <i class="fas fa-plus me-1"></i> Add Subject
                                             </button>
@@ -817,7 +844,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
                                 // Get subjects for this exam
                                 $exam_subjects = [];
                                 if ($mysqli) {
-                                    $stmt = $mysqli->prepare("SELECT es.id, es.class_id, es.subject_id, es.time_limit, es.show_calculator, es.is_published, es.published_at, es.created_at,
+                                    $stmt = $mysqli->prepare("SELECT es.id, es.class_id, es.subject_id, es.time_limit, es.availability_start, es.availability_end, es.show_calculator, es.is_published, es.published_at, es.created_at,
                                                               c.name as class_name, s.name as subject_name
                                                               FROM exam_subjects es
                                                               JOIN classes c ON es.class_id = c.id
@@ -849,7 +876,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
                                             <input type="hidden" name="publish" value="1">
                                             <button type="submit" class="btn btn-sm btn-success" <?php echo $draftSubjectCount === 0 ? 'disabled' : ''; ?>><i class="fas fa-eye me-1"></i><?php echo $draftSubjectCount === 0 ? 'All published' : 'Publish ' . $draftSubjectCount . ' remaining'; ?></button>
                                         </form>
-                                        <form method="POST" class="d-inline" onsubmit="return confirm('Unpublish every subject in this exam?')">
+                                        <form method="POST" class="d-inline" data-confirm="Unpublish every subject in this exam?">
                                             <input type="hidden" name="action" value="publish_all_subjects">
                                             <input type="hidden" name="exam_id" value="<?php echo (int)$exam['id']; ?>">
                                             <input type="hidden" name="publish" value="0">
@@ -865,6 +892,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
                                                         <p class="card-text small mb-2"><?php echo htmlspecialchars($exam_subject['subject_name']); ?></p>
                                                         <p class="card-text small mb-2">
                                                             <span class="badge bg-info small"><?php echo $exam_subject['time_limit']; ?> minutes</span>
+                                                        </p>
+                                                        <p class="card-text small mb-2">
+                                                            <i class="fas fa-calendar-alt me-1"></i>
+                                                            <?php if (!empty($exam_subject['availability_start']) && !empty($exam_subject['availability_end'])): ?>
+                                                                <?php echo htmlspecialchars(formatExamSchedule($exam_subject['availability_start']) . ' – ' . formatExamSchedule($exam_subject['availability_end']) . ' WAT'); ?>
+                                                            <?php else: ?>
+                                                                No access window set; existing availability is unchanged.
+                                                            <?php endif; ?>
                                                         </p>
                                                         <div class="mb-2">
                                                             <?php if ($exam_subject['is_published']): ?>
@@ -885,11 +920,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
                                                                     <?php echo $exam_subject['is_published'] ? 'Unpublish' : 'Publish'; ?>
                                                                 </button>
                                                             </form>
-                                                            <!-- Edit Time Limit Button -->
+                                                            <!-- Edit Time Limit and Subject Schedule Button -->
                                                             <button type="button" class="btn btn-info" data-bs-toggle="modal" data-bs-target="#editTimeLimitModal<?php echo $exam_subject['id']; ?>">
-                                                                <i class="fas fa-clock me-1"></i> Edit Time
+                                                                <i class="fas fa-clock me-1"></i> Time &amp; Schedule
                                                             </button>
-                                                            <form method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to remove this subject from the exam?')">
+                                                            <form method="POST" class="d-inline" data-confirm="Are you sure you want to remove this subject from the exam?">
                                                                 <input type="hidden" name="action" value="delete_subject">
                                                                 <input type="hidden" name="exam_subject_id" value="<?php echo $exam_subject['id']; ?>">
                                                                 <button type="submit" class="btn btn-danger">
@@ -929,13 +964,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
     </div>
 </div>
 
-<!-- Edit Time Limit Modals -->
+<!-- Edit Subject Time Limit and Schedule Modals -->
 <?php foreach ($exams as $exam): ?>
     <?php
     // Get subjects for this exam
     $exam_subjects = [];
     if ($mysqli) {
-        $stmt = $mysqli->prepare("SELECT es.id, es.class_id, es.subject_id, es.time_limit, es.is_published, es.published_at, es.created_at,
+        $stmt = $mysqli->prepare("SELECT es.id, es.class_id, es.subject_id, es.time_limit, es.availability_start, es.availability_end, es.is_published, es.published_at, es.created_at,
                                   c.name as class_name, s.name as subject_name
                                   FROM exam_subjects es
                                   JOIN classes c ON es.class_id = c.id
@@ -959,7 +994,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
                         <input type="hidden" name="action" value="update_time_limit">
                         <input type="hidden" name="exam_subject_id" value="<?php echo $exam_subject['id']; ?>">
                         <div class="modal-header">
-                            <h5 class="modal-title" id="editTimeLimitModalLabel<?php echo $exam_subject['id']; ?>">Edit Time Limit</h5>
+                            <h5 class="modal-title" id="editTimeLimitModalLabel<?php echo $exam_subject['id']; ?>">Edit Subject Time &amp; Schedule</h5>
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
                         <div class="modal-body">
@@ -971,10 +1006,21 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
                                        value="<?php echo $exam_subject['time_limit']; ?>" min="1" max="300" required>
                                 <div class="form-text">Enter time limit in minutes (1-300)</div>
                             </div>
+                            <hr>
+                            <p class="mb-2"><strong>Student access window (WAT)</strong></p>
+                            <div class="mb-3">
+                                <label class="form-label">Starts</label>
+                                <div class="row g-2"><div class="col-sm-7"><input type="date" class="form-control" name="availability_start_date" value="<?php echo htmlspecialchars($exam_subject['availability_start'] ? substr($exam_subject['availability_start'], 0, 10) : ''); ?>"></div><div class="col-sm-5"><input type="time" class="form-control" name="availability_start_time" value="<?php echo htmlspecialchars($exam_subject['availability_start'] ? substr($exam_subject['availability_start'], 11, 5) : ''); ?>"></div></div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Ends</label>
+                                <div class="row g-2"><div class="col-sm-7"><input type="date" class="form-control" name="availability_end_date" value="<?php echo htmlspecialchars($exam_subject['availability_end'] ? substr($exam_subject['availability_end'], 0, 10) : ''); ?>"></div><div class="col-sm-5"><input type="time" class="form-control" name="availability_end_time" value="<?php echo htmlspecialchars($exam_subject['availability_end'] ? substr($exam_subject['availability_end'], 11, 5) : ''); ?>"></div></div>
+                                <div class="form-text">Leave all four fields blank to keep the current schedule unchanged; otherwise enter both start and end dates and times.</div>
+                            </div>
                         </div>
                         <div class="modal-footer">
                             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                            <button type="submit" class="btn btn-primary">Update Time Limit</button>
+                            <button type="submit" class="btn btn-primary">Save Time &amp; Schedule</button>
                         </div>
                     </form>
                 </div>

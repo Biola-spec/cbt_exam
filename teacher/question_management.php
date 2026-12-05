@@ -1321,6 +1321,53 @@ function convertOMMLtoMathML($node) {
         return $mathml . '</mtr>';
     }
 
+    // Keep numeric fractions used as scalar coefficients inline (for example,
+    // -1/2 B). Word stores these as m:f too, but a stacked mfrac makes the
+    // coefficient read like a vertical numerator/denominator in the exam.
+    if ($nodeName === 'm:f') {
+        $numeratorNode = null;
+        $denominatorNode = null;
+        $fractionType = '';
+        foreach ($node->childNodes as $child) {
+            if ($child->nodeName === 'm:num') $numeratorNode = $child;
+            if ($child->nodeName === 'm:den') $denominatorNode = $child;
+            if ($child->nodeName === 'm:fPr') {
+                foreach ($child->childNodes as $property) {
+                    if ($property->nodeName === 'm:type') {
+                        $fractionType = $property->getAttribute('m:val');
+                        if ($fractionType === '') {
+                            $fractionType = $property->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/math', 'val');
+                        }
+                        if ($fractionType === '') $fractionType = $property->getAttribute('val');
+                    }
+                }
+            }
+        }
+
+        $inlineCoefficient = false;
+        if ($fractionType === 'skw') {
+            $inlineCoefficient = true;
+        } elseif ($node->parentNode && $node->parentNode->nodeName === 'm:oMath') {
+            $sibling = $node->nextSibling;
+            while ($sibling && $sibling->nodeType !== XML_ELEMENT_NODE) $sibling = $sibling->nextSibling;
+            if ($sibling && $sibling->nodeName === 'm:r' && preg_match('/^[A-Za-z]$/u', trim($sibling->nodeValue))) {
+                $inlineCoefficient = true;
+            }
+        }
+
+        $numerator = $numeratorNode ? convertOMMLtoMathML($numeratorNode) : '<mrow></mrow>';
+        $denominator = $denominatorNode ? convertOMMLtoMathML($denominatorNode) : '<mrow></mrow>';
+        if ($inlineCoefficient) {
+            $numeratorText = trim($numeratorNode ? $numeratorNode->nodeValue : '');
+            $denominatorText = trim($denominatorNode ? $denominatorNode->nodeValue : '');
+            if (preg_match('/^\d+(?:\.\d+)?$/u', $numeratorText) && preg_match('/^\d+(?:\.\d+)?$/u', $denominatorText)) {
+                return '<mtext>' . htmlspecialchars($numeratorText . '/' . $denominatorText, ENT_QUOTES, 'UTF-8') . '</mtext><mspace width="0.2em"/>';
+            }
+            return '<mrow>' . $numerator . '<mo>/</mo>' . $denominator . '<mspace width="0.2em"/></mrow>';
+        }
+        return '<mfrac>' . $numerator . $denominator . '</mfrac>';
+    }
+
     // Handle delimiters (m:d) - opening and closing chars
     if ($nodeName === 'm:d') {
         $open = '(';
@@ -2058,7 +2105,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 <?php if (count($questions) > 0): ?>
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h5>Question Bank (<?php echo count($questions); ?>)</h5>
-                        <form method="POST" onsubmit="return confirm('Warning: This will delete ALL questions in this subject. Continue?')">
+                        <form method="POST" data-confirm="Warning: This will delete ALL questions in this subject. Continue?">
                             <input type="hidden" name="action" value="delete_all">
                             <button type="submit" class="btn btn-sm btn-danger">Clear All Questions</button>
                         </form>
@@ -2088,7 +2135,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                                             data-scheme="<?php echo !empty($question['marking_scheme']) ? base64_encode($question['marking_scheme']) : ''; ?>">
                                         <i class="fas fa-edit"></i> Edit
                                     </button>
-                                    <form method="POST" class="d-inline" onsubmit="return confirm('Delete this question?')">
+                                    <form method="POST" class="d-inline" data-confirm="Delete this question?">
                                         <input type="hidden" name="action" value="delete">
                                         <input type="hidden" name="question_id" value="<?php echo $question['id']; ?>">
                                         <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i> Delete</button>
@@ -2288,7 +2335,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                                                     data-end="<?php echo $passage['end_question_number']; ?>">
                                                 Edit
                                             </button>
-                                            <form method="POST" class="d-inline" onsubmit="return confirm('Delete this passage?')">
+                                            <form method="POST" class="d-inline" data-confirm="Delete this passage?">
                                                 <input type="hidden" name="action" value="delete_passage">
                                                 <input type="hidden" name="passage_id" value="<?php echo $passage['id']; ?>">
                                                 <button type="submit" class="btn btn-sm btn-danger">Delete</button>
@@ -2706,7 +2753,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             data-start="${p.start_question_number}" data-end="${p.end_question_number}">
                         <i class="fas fa-edit"></i> Edit
                     </button>
-                    <form method="POST" class="d-inline" onsubmit="return confirm('Remove this passage?')">
+                    <form method="POST" class="d-inline" data-confirm="Remove this passage?">
                         <input type="hidden" name="action" value="delete_passage">
                         <input type="hidden" name="passage_id" value="${p.id}">
                         <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>

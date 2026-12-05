@@ -854,8 +854,8 @@ try {
                             <input type="hidden" name="action" value="set_students_active">
                             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                             <input type="hidden" name="class_filter" value="<?php echo (int)$class_filter; ?>">
-                            <button type="submit" name="target_status" value="0" class="btn btn-outline-danger btn-sm" onclick="return confirm('Deactivate all selected students?');"><i class="fas fa-user-slash me-1"></i>Deactivate selected</button>
-                            <button type="submit" name="target_status" value="1" class="btn btn-success btn-sm" onclick="return confirm('Activate all selected students?');"><i class="fas fa-user-check me-1"></i>Activate selected</button>
+                            <button type="submit" name="target_status" value="0" class="btn btn-outline-danger btn-sm" data-confirm="Deactivate all selected students?"><i class="fas fa-user-slash me-1"></i>Deactivate selected</button>
+                            <button type="submit" name="target_status" value="1" class="btn btn-success btn-sm" data-confirm="Activate all selected students?"><i class="fas fa-user-check me-1"></i>Activate selected</button>
                         </form>
                         <span class="small text-muted" id="studentSelectionCount">0 students selected</span>
                     </div>
@@ -911,7 +911,7 @@ try {
                                                 <?php endif; ?>>
                                                 <i class="fas fa-edit"></i><span class="directory-action-label"> Edit</span>
                                             </button>
-                                            <form method="POST" class="d-inline" onsubmit="return confirm('Delete student?');">
+                                            <form method="POST" class="d-inline" data-confirm="Delete student?">
                                                 <input type="hidden" name="action" value="delete_student">
                                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                                 <input type="hidden" name="student_id" value="<?php echo (int)$s['id']; ?>">
@@ -1312,7 +1312,7 @@ try {
                         <td><?php echo htmlspecialchars(date('d M Y, h:i A', strtotime($override['republished_at']))); ?></td>
                         <td><?php echo $paperStarted ? ($override['attempt_status'] === 'completed' ? '<span class="badge bg-success">Submitted</span>' : '<span class="badge bg-primary">Started</span>') : '<span class="badge bg-secondary">Not started</span>'; ?></td>
                         <td><?php if (!$paperStarted): ?>
-                            <form method="POST" class="d-inline" onsubmit="return confirm('Recall this override? The student will no longer be able to start this paper.');">
+                            <form method="POST" class="d-inline" data-confirm="Recall this override? The student will no longer be able to start this paper.">
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                 <input type="hidden" name="student_tab" value="override">
                                 <input type="hidden" name="action" value="recall_single_override">
