@@ -26,8 +26,11 @@ try {
     $query = "SELECT DISTINCT e.id, e.title, e.description, e.is_published, e.published_at, e.created_by, e.created_at
               FROM exams e
               JOIN exam_subjects es ON e.id = es.exam_id
-              JOIN teacher_allocations ta ON es.class_id = ta.class_id AND es.subject_id = ta.subject_id
-              WHERE ta.teacher_id = ? AND NOT EXISTS (SELECT 1 FROM entrance_exams ee WHERE ee.exam_subject_id=es.id)";
+              LEFT JOIN teacher_allocations ta ON es.class_id = ta.class_id AND es.subject_id = ta.subject_id AND ta.teacher_id = ?
+              LEFT JOIN resit_requests rr ON rr.id = es.resit_request_id
+              WHERE (ta.teacher_id IS NOT NULL OR rr.requested_by = ?)
+                AND (es.resit_request_id IS NULL OR (rr.status='approved' AND rr.requested_by=?))
+                AND NOT EXISTS (SELECT 1 FROM entrance_exams ee WHERE ee.exam_subject_id=es.id)";
     
     if ($exam_id > 0) {
         $query .= " AND e.id = ?";
@@ -37,9 +40,9 @@ try {
     
     $stmt = $mysqli->prepare($query);
     if ($exam_id > 0) {
-        $stmt->bind_param("ii", $current_user_id, $exam_id);
+        $stmt->bind_param("iiii", $current_user_id, $current_user_id, $current_user_id, $exam_id);
     } else {
-        $stmt->bind_param("i", $current_user_id);
+        $stmt->bind_param("iii", $current_user_id, $current_user_id, $current_user_id);
     }
     $stmt->execute();
     $result = $stmt->get_result();
@@ -54,10 +57,12 @@ try {
                               FROM exam_subjects es
                               JOIN classes c ON es.class_id = c.id
                               JOIN subjects s ON es.subject_id = s.id
-                              JOIN teacher_allocations ta ON es.class_id = ta.class_id AND es.subject_id = ta.subject_id
-                              WHERE es.exam_id = ? AND ta.teacher_id = ?
+                              LEFT JOIN teacher_allocations ta ON es.class_id = ta.class_id AND es.subject_id = ta.subject_id AND ta.teacher_id = ?
+                              LEFT JOIN resit_requests rr ON rr.id = es.resit_request_id
+                              WHERE es.exam_id = ? AND (ta.teacher_id IS NOT NULL OR rr.requested_by = ?)
+                                AND (es.resit_request_id IS NULL OR (rr.status='approved' AND rr.requested_by=?))
                               ORDER BY c.name, s.name");
-        $stmt->bind_param("ii", $exam['id'], $current_user_id); // Use the variable instead of function call
+        $stmt->bind_param("iiii", $current_user_id, $exam['id'], $current_user_id, $current_user_id);
         $stmt->execute();
         $result = $stmt->get_result();
         $exam['subjects'] = [];

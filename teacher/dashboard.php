@@ -233,11 +233,14 @@ try {
                         $stmt = $conn->prepare("SELECT DISTINCT e.id, e.title, e.academic_session, e.result_term, e.result_session_id, session.name AS result_session_name, e.is_published, e.created_at 
                                               FROM exams e
                                               JOIN exam_subjects es ON e.id = es.exam_id
-                                              JOIN teacher_allocations ta ON es.class_id = ta.class_id AND es.subject_id = ta.subject_id
+                                              LEFT JOIN teacher_allocations ta ON es.class_id = ta.class_id AND es.subject_id = ta.subject_id AND ta.teacher_id = ?
+                                              LEFT JOIN resit_requests rr ON rr.id = es.resit_request_id
                                               LEFT JOIN academic_sessions session ON session.id = e.result_session_id
-                                              WHERE ta.teacher_id = ? AND NOT EXISTS (SELECT 1 FROM entrance_exams ee WHERE ee.exam_subject_id=es.id)
+                                              WHERE (ta.teacher_id IS NOT NULL OR rr.requested_by = ?)
+                                                AND (es.resit_request_id IS NULL OR (rr.status='approved' AND rr.requested_by=?))
+                                                AND NOT EXISTS (SELECT 1 FROM entrance_exams ee WHERE ee.exam_subject_id=es.id)
                                               ORDER BY e.created_at DESC");
-                        $stmt->bind_param("i", $current_user_id); // Use the variable instead of function call
+                        $stmt->bind_param("iii", $current_user_id, $current_user_id, $current_user_id);
                         $stmt->execute();
                         $result = $stmt->get_result();
                         while ($row = $result->fetch_assoc()) {

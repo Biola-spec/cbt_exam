@@ -97,6 +97,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmt->close();
                 }
 
+                // Approval makes the resit manageable by its teacher immediately.
+                // Student access remains request-scoped and requires questions to exist.
+                $stmt = $mysqli->prepare("UPDATE exams SET is_published=1, published_at=COALESCE(published_at,NOW()) WHERE id=?");
+                $stmt->bind_param('i', $resit_exam_id);
+                $stmt->execute();
+                $stmt->close();
+                $stmt = $mysqli->prepare("UPDATE exam_subjects SET is_published=1, published_at=COALESCE(published_at,NOW()) WHERE id=?");
+                $stmt->bind_param('i', $resit_exam_subject_id);
+                $stmt->execute();
+                $stmt->close();
+
                 $stmt = $mysqli->prepare("UPDATE resit_requests
                                           SET status = 'approved', admin_note = ?, resit_date = ?,
                                               resit_start_time = ?, resit_end_time = ?, venue = ?,
@@ -108,7 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute();
                 $stmt->close();
                 $mysqli->commit();
-                $message = 'Resit approval saved. The teacher can create or update the individual question set.';
+                $message = 'Resit approved and added to the requesting teacher’s dashboard. The approved student can access it after questions are added.';
                 $message_type = 'success';
             } elseif ($decision === 'reject') {
                 $stmt = $mysqli->prepare("UPDATE resit_requests SET status = 'rejected', admin_note = ?, approved_by = ?, reviewed_at = NOW() WHERE id = ?");
@@ -187,7 +198,7 @@ try {
     <div class="card-body">
         <?php if ($message): ?><div class="alert alert-<?php echo $message_type; ?>"><?php echo htmlspecialchars($message); ?></div><?php endif; ?>
         <div class="alert alert-info">
-            Approved resits are private and visible only to the approved student after the teacher adds questions. The administrator can still publish the resit from Exam Management when required.
+            Approved resits are automatically added to the requesting teacher’s exam dashboard. They remain available only to the approved student after the teacher adds questions.
         </div>
         <div class="table-responsive">
             <table class="table table-bordered align-middle">
