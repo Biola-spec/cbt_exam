@@ -63,6 +63,9 @@ try {
     $table_check = $mysqli->query("SHOW TABLES LIKE 'resit_requests'");
     $column_check = $mysqli->query("SHOW COLUMNS FROM exam_subjects LIKE 'resit_request_id'");
     $resit_schema_available = $table_check && $table_check->num_rows > 0 && $column_check && $column_check->num_rows > 0;
+    $resit_venue_select = $resit_schema_available
+        ? "(SELECT rr.venue FROM resit_requests rr WHERE rr.resit_exam_subject_id=es.id AND rr.student_id=" . (int)$current_user_id . " AND rr.status='approved' ORDER BY rr.requested_at DESC LIMIT 1) AS resit_venue"
+        : 'NULL AS resit_venue';
     $student_subject_filter = $public_exam_access ? ($resit_schema_available ? "
                AND (
                    (es.resit_request_id IS NULL AND NOT EXISTS (SELECT 1 FROM resit_requests group_check WHERE group_check.resit_exam_subject_id=es.id OR group_check.legacy_resit_exam_subject_id=es.id) AND s.subject_code = ?)
@@ -99,6 +102,7 @@ try {
     $query = "SELECT 
                 es.id as exam_subject_id, es.time_limit, 
                 e.title, e.description, e.published_at, es.availability_start, es.availability_end,
+                {$resit_venue_select},
                 c.name as class_name, s.name as subject_name,
                 (SELECT id FROM exam_attempts 
                  WHERE student_id = ? AND exam_subject_id = es.id AND submitted_at IS NOT NULL 
@@ -207,6 +211,9 @@ try {
                         </p>
                         <?php if (!empty($exam['availability_start']) && !empty($exam['availability_end'])): ?>
                             <p class="card-text mb-1"><small class="text-muted"><i class="fas fa-calendar-alt me-1"></i><?php echo htmlspecialchars(formatExamSchedule($exam['availability_start']) . ' – ' . formatExamSchedule($exam['availability_end']) . ' WAT'); ?></small></p>
+                        <?php endif; ?>
+                        <?php if (!empty($exam['resit_venue'])): ?>
+                            <p class="card-text mb-1"><small class="text-muted"><i class="fas fa-map-marker-alt me-1"></i>Resit venue: <?php echo htmlspecialchars($exam['resit_venue']); ?></small></p>
                         <?php endif; ?>
                         
                         <div class="mt-3">

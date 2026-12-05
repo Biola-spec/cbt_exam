@@ -32,6 +32,7 @@ try {
 ?>
 
 <?php foreach ($resit_notices as $notice): ?>
+    <?php if ($notice['status'] === 'approved' && (int)$notice['resit_question_count'] > 0 && isset($active_tab) && $active_tab === 'available') continue; ?>
     <?php $notice_class = $notice['status'] === 'approved' ? 'success' : ($notice['status'] === 'rejected' ? 'danger' : 'warning'); ?>
     <div class="alert alert-<?php echo $notice_class; ?> border-<?php echo $notice_class; ?> border-2 shadow-sm mb-4">
         <div class="d-flex align-items-start gap-3">
