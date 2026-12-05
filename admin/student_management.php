@@ -93,7 +93,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'set_s
         }
     }
     $classFilter = (int)($_POST['class_filter'] ?? 0);
-    header('Location: student_management.php?tab=students&student_tab=directory&class_filter=' . $classFilter);
+    $redirectUrl = 'dashboard.php?tab=students&student_tab=directory&class_filter=' . $classFilter;
+    echo '<script>window.location.replace(' . json_encode($redirectUrl, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) . ');</script>';
     exit();
 }
 
