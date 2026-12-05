@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                       JOIN subjects s ON s.id = es.subject_id
                                       JOIN classes c ON c.id = es.class_id
                                       JOIN users u ON u.id = rr.student_id
-                                      WHERE rr.id = ? AND rr.status = 'pending'
+                                      WHERE rr.id = ?
                                       FOR UPDATE");
             $stmt->bind_param('i', $request_id);
             $stmt->execute();
@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->close();
 
             if (!$request) {
-                throw new Exception('This request has already been reviewed or does not exist.');
+                throw new Exception('This request does not exist.');
             }
 
             if ($decision === 'approve') {
@@ -74,20 +74,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new Exception('The original exam subject could not be found.');
                 }
 
-                $resit_title = 'Resit - ' . $request['subject_name'] . ' - ' . $request['student_name'];
-                $resit_description = 'Individual resit for ' . $request['exam_title'] . ' / ' . $request['subject_name'];
                 $admin_id = (int)getUserId();
-                $stmt = $mysqli->prepare("INSERT INTO exams (title, description, is_published, created_by) VALUES (?, ?, 0, ?)");
-                $stmt->bind_param('ssi', $resit_title, $resit_description, $admin_id);
-                $stmt->execute();
-                $resit_exam_id = $mysqli->insert_id;
-                $stmt->close();
+                $resit_exam_id = (int)($request['resit_exam_id'] ?? 0);
+                $resit_exam_subject_id = (int)($request['resit_exam_subject_id'] ?? 0);
 
-                $stmt = $mysqli->prepare("INSERT INTO exam_subjects (exam_id, subject_id, class_id, resit_request_id, time_limit, is_published) VALUES (?, ?, ?, ?, ?, 0)");
-                $stmt->bind_param('iiiii', $resit_exam_id, $source['subject_id'], $source['class_id'], $request_id, $source['time_limit']);
-                $stmt->execute();
-                $resit_exam_subject_id = $mysqli->insert_id;
-                $stmt->close();
+                // Reuse the individual exam when an existing approval is edited or reinstated.
+                if ($resit_exam_id > 0 && $resit_exam_subject_id > 0) {
+                    // Keep the existing teacher question set and its publication state.
+                } else {
+                    $resit_title = 'Resit - ' . $request['subject_name'] . ' - ' . $request['student_name'];
+                    $resit_description = 'Individual resit for ' . $request['exam_title'] . ' / ' . $request['subject_name'];
+                    $stmt = $mysqli->prepare("INSERT INTO exams (title, description, is_published, created_by) VALUES (?, ?, 0, ?)");
+                    $stmt->bind_param('ssi', $resit_title, $resit_description, $admin_id);
+                    $stmt->execute();
+                    $resit_exam_id = $mysqli->insert_id;
+                    $stmt->close();
+
+                    $stmt = $mysqli->prepare("INSERT INTO exam_subjects (exam_id, subject_id, class_id, resit_request_id, time_limit, is_published) VALUES (?, ?, ?, ?, ?, 0)");
+                    $stmt->bind_param('iiiii', $resit_exam_id, $source['subject_id'], $source['class_id'], $request_id, $source['time_limit']);
+                    $stmt->execute();
+                    $resit_exam_subject_id = $mysqli->insert_id;
+                    $stmt->close();
+                }
 
                 $stmt = $mysqli->prepare("UPDATE resit_requests
                                           SET status = 'approved', admin_note = ?, resit_date = ?,
@@ -100,7 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute();
                 $stmt->close();
                 $mysqli->commit();
-                $message = 'Resit approved. The teacher can now create the individual question set.';
+                $message = 'Resit approval saved. The teacher can create or update the individual question set.';
                 $message_type = 'success';
             } elseif ($decision === 'reject') {
                 $stmt = $mysqli->prepare("UPDATE resit_requests SET status = 'rejected', admin_note = ?, approved_by = ?, reviewed_at = NOW() WHERE id = ?");
@@ -109,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute();
                 $stmt->close();
                 $mysqli->commit();
-                $message = 'Resit request rejected.';
+                $message = 'Resit rejection saved.';
                 $message_type = 'success';
             } else {
                 throw new Exception('Invalid decision.');
@@ -195,22 +203,26 @@ try {
                             <td><?php echo htmlspecialchars($request['teacher_name']); ?><div class="small text-muted"><?php echo htmlspecialchars($request['requested_at']); ?></div></td>
                             <td><span class="badge bg-<?php echo $request['status'] === 'pending' ? 'warning text-dark' : ($request['status'] === 'approved' ? 'success' : 'danger'); ?>"><?php echo ucfirst($request['status']); ?></span></td>
                             <td>
-                                <?php if ($request['status'] === 'pending'): ?>
-                                    <form method="POST" class="row g-2">
+                                <?php if ($request['status'] !== 'pending'): ?>
+                                    <div class="mb-2">
+                                        <div><?php echo $request['resit_date'] ? htmlspecialchars(date('M j, Y', strtotime($request['resit_date']))) : 'No schedule'; ?></div>
+                                        <?php if ($request['status'] === 'approved'): ?><div class="small">Penalty: <?php echo number_format((float)$request['penalty_percentage'], 2); ?>%</div><?php endif; ?>
+                                        <div class="small text-muted"><?php echo $request['resit_start_time'] ? htmlspecialchars(date('g:i A', strtotime($request['resit_start_time'])) . ' - ' . date('g:i A', strtotime($request['resit_end_time'])) . ' · ' . $request['venue']) : ''; ?></div>
+                                    </div>
+                                    <button type="button" class="btn btn-outline-primary btn-sm mb-2" onclick="document.getElementById('resit-edit-<?php echo (int)$request['id']; ?>').style.display=''; this.style.display='none';"><i class="fas fa-edit me-1"></i> Edit</button>
+                                <?php endif; ?>
+                                <?php if ($request['status'] === 'pending' || $request['status'] === 'approved' || $request['status'] === 'rejected'): ?>
+                                    <form method="POST" id="resit-edit-<?php echo (int)$request['id']; ?>" class="row g-2" style="<?php echo $request['status'] === 'pending' ? '' : 'display:none;'; ?>">
                                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                         <input type="hidden" name="request_id" value="<?php echo (int)$request['id']; ?>">
-                                        <div class="col-md-6"><input type="date" name="resit_date" class="form-control form-control-sm"></div>
-                                        <div class="col-md-3"><input type="time" name="resit_start_time" class="form-control form-control-sm"></div>
-                                        <div class="col-md-3"><input type="time" name="resit_end_time" class="form-control form-control-sm"></div>
-                                        <div class="col-md-7"><input type="text" name="venue" class="form-control form-control-sm" placeholder="Venue"></div>
-                                        <div class="col-md-5"><input type="text" name="admin_note" class="form-control form-control-sm" placeholder="Note (optional)"></div>
-                                        <div class="col-md-5"><label class="form-label small mb-1">Penalty (%)</label><input type="number" name="penalty_percentage" class="form-control form-control-sm" min="0" max="100" step="0.01" value="0" required></div>
-                                        <div class="col-12 d-flex gap-2"><button name="decision" value="approve" class="btn btn-success btn-sm"><i class="fas fa-check me-1"></i> Approve & Schedule</button><button name="decision" value="reject" class="btn btn-outline-danger btn-sm"><i class="fas fa-times me-1"></i> Reject</button></div>
+                                        <div class="col-md-6"><input type="date" name="resit_date" class="form-control form-control-sm" value="<?php echo htmlspecialchars($request['resit_date'] ?? ''); ?>"></div>
+                                        <div class="col-md-3"><input type="time" name="resit_start_time" class="form-control form-control-sm" value="<?php echo htmlspecialchars($request['resit_start_time'] ?? ''); ?>"></div>
+                                        <div class="col-md-3"><input type="time" name="resit_end_time" class="form-control form-control-sm" value="<?php echo htmlspecialchars($request['resit_end_time'] ?? ''); ?>"></div>
+                                        <div class="col-md-7"><input type="text" name="venue" class="form-control form-control-sm" placeholder="Venue" value="<?php echo htmlspecialchars($request['venue'] ?? ''); ?>"></div>
+                                        <div class="col-md-5"><input type="text" name="admin_note" class="form-control form-control-sm" placeholder="Note (optional)" value="<?php echo htmlspecialchars($request['admin_note'] ?? ''); ?>"></div>
+                                        <div class="col-md-5"><label class="form-label small mb-1">Penalty (%)</label><input type="number" name="penalty_percentage" class="form-control form-control-sm" min="0" max="100" step="0.01" value="<?php echo htmlspecialchars((string)($request['penalty_percentage'] ?? '0')); ?>" required></div>
+                                        <div class="col-12 d-flex gap-2"><button name="decision" value="approve" class="btn btn-success btn-sm"><i class="fas fa-check me-1"></i> <?php echo $request['status'] === 'approved' ? 'Save Approval' : 'Approve & Schedule'; ?></button><button name="decision" value="reject" class="btn btn-outline-danger btn-sm"><i class="fas fa-times me-1"></i> <?php echo $request['status'] === 'rejected' ? 'Save Rejection' : 'Reject'; ?></button></div>
                                     </form>
-                                <?php else: ?>
-                                    <div><?php echo $request['resit_date'] ? htmlspecialchars(date('M j, Y', strtotime($request['resit_date']))) : '-'; ?></div>
-                                    <?php if ($request['status'] === 'approved'): ?><div class="small">Penalty: <?php echo number_format((float)$request['penalty_percentage'], 2); ?>%</div><?php endif; ?>
-                                    <div class="small text-muted"><?php echo $request['resit_start_time'] ? htmlspecialchars(date('g:i A', strtotime($request['resit_start_time'])) . ' - ' . date('g:i A', strtotime($request['resit_end_time'])) . ' · ' . $request['venue']) : ''; ?></div>
                                     <?php if ($request['status'] === 'approved' && (int)$request['resit_question_count'] === 0): ?><div class="small text-warning mt-1">Awaiting teacher question setup</div><?php elseif ($request['status'] === 'approved' && !$request['resit_subject_published']): ?><div class="small text-success mt-1">Questions ready - available to the approved student</div><?php endif; ?>
                                 <?php endif; ?>
                             </td>
