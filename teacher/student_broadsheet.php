@@ -11,6 +11,11 @@ if (!in_array(getUserRole(), ['teacher', 'admin'])) {
 $mysqli = getDBConnection();
 $current_user_id = (int)getUserId();
 $user_role = getUserRole();
+$resit_table_check = $mysqli->query("SHOW TABLES LIKE 'resit_requests'");
+$resit_workflow_available = $resit_table_check && $resit_table_check->num_rows > 0;
+$rejected_resit_filter = $resit_workflow_available
+    ? " AND NOT EXISTS (SELECT 1 FROM resit_requests rr WHERE rr.resit_exam_subject_id=es.id AND rr.status='rejected')"
+    : '';
 $message = '';
 $classes = [];
 $exams = [];
@@ -129,6 +134,7 @@ try {
         $stmt = $mysqli->prepare("SELECT DISTINCT e.id, e.title
                                   FROM exams e
                                   JOIN exam_subjects es ON es.exam_id = e.id
+                                  WHERE 1=1 $rejected_resit_filter
                                   ORDER BY e.title");
         $stmt->execute();
     } else {
@@ -136,7 +142,7 @@ try {
                                   FROM exams e
                                   JOIN exam_subjects es ON es.exam_id = e.id
                                   JOIN teacher_allocations ta ON ta.class_id = es.class_id AND ta.subject_id = es.subject_id
-                                  WHERE ta.teacher_id = ?
+                                  WHERE ta.teacher_id = ? $rejected_resit_filter
                                   ORDER BY e.title");
         $stmt->bind_param('i', $current_user_id);
         $stmt->execute();
@@ -152,6 +158,7 @@ try {
                                          s.id AS subject_id, s.name AS subject_name
                                   FROM exam_subjects es
                                   JOIN subjects s ON s.id = es.subject_id
+                                  WHERE 1=1 $rejected_resit_filter
                                   ORDER BY es.class_id, es.exam_id, s.name");
         $stmt->execute();
     } else {
@@ -160,7 +167,7 @@ try {
                                   FROM exam_subjects es
                                   JOIN subjects s ON s.id = es.subject_id
                                   JOIN teacher_allocations ta ON ta.class_id = es.class_id AND ta.subject_id = es.subject_id
-                                  WHERE ta.teacher_id = ?
+                                  WHERE ta.teacher_id = ? $rejected_resit_filter
                                   ORDER BY es.class_id, es.exam_id, s.name");
         $stmt->bind_param('i', $current_user_id);
         $stmt->execute();
@@ -176,7 +183,7 @@ try {
             $stmt = $mysqli->prepare("SELECT es.id AS exam_subject_id, s.id AS subject_id, s.name AS subject_name
                                       FROM exam_subjects es
                                       JOIN subjects s ON s.id = es.subject_id
-                                      WHERE es.class_id = ? AND es.exam_id = ?
+                                      WHERE es.class_id = ? AND es.exam_id = ? $rejected_resit_filter
                                       ORDER BY s.name");
             $stmt->bind_param('ii', $selected_class_id, $selected_exam_id);
         } else {
@@ -184,7 +191,7 @@ try {
                                       FROM exam_subjects es
                                       JOIN subjects s ON s.id = es.subject_id
                                       JOIN teacher_allocations ta ON ta.class_id = es.class_id AND ta.subject_id = es.subject_id
-                                      WHERE es.class_id = ? AND es.exam_id = ? AND ta.teacher_id = ?
+                                      WHERE es.class_id = ? AND es.exam_id = ? AND ta.teacher_id = ? $rejected_resit_filter
                                       ORDER BY s.name");
             $stmt->bind_param('iii', $selected_class_id, $selected_exam_id, $current_user_id);
         }
