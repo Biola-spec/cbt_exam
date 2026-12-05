@@ -279,7 +279,7 @@ try {
         $stmt->close();
     }
 
-    // Load staff with optional name/email and first-letter filtering.
+    // Load staff filtering in the browser so matches update as the admin types.
     $search = isset($_GET['search']) ? trim($_GET['search']) : '';
     $letter = isset($_GET['letter']) ? strtoupper(trim($_GET['letter'])) : '';
     $section = isset($_GET['section']) ? $_GET['section'] : 'staff';
@@ -290,41 +290,7 @@ try {
         $letter = '';
     }
     
-    $teachers_query = "SELECT id, email, full_name, role FROM users WHERE role IN ('teacher', 'admin', 'admin_teacher')";
-    $teachers_params = [];
-    $teachers_types = "";
-    
-    if (!empty($search)) {
-        $teachers_query .= " AND (full_name LIKE ? OR email LIKE ?)";
-        $search_val = "%$search%";
-        $teachers_params[] = $search_val;
-        $teachers_params[] = $search_val;
-        $teachers_types .= "ss";
-    }
-    
-    if (!empty($letter)) {
-        $teachers_query .= " AND full_name LIKE ?";
-        $letter_val = "$letter%";
-        $teachers_params[] = $letter_val;
-        $teachers_types .= "s";
-    }
-    
-    $teachers_query .= " ORDER BY full_name";
-    
-    $stmt = $mysqli->prepare($teachers_query);
-    if ($stmt) {
-        if (!empty($teachers_types)) {
-            $stmt->bind_param($teachers_types, ...$teachers_params);
-        }
-        $stmt->execute();
-        $result = $stmt->get_result();
-        while ($row = $result->fetch_assoc()) {
-            $staff_members[] = $row;
-        }
-        $stmt->close();
-    } else {
-        throw new Exception("Failed to prepare statement for loading teachers: " . $mysqli->error);
-    }
+    $staff_members = $teachers;
     
     // Load classes
     $stmt = $mysqli->prepare("SELECT id, name, description, created_at FROM classes ORDER BY name");
@@ -418,6 +384,7 @@ try {
                 <form method="GET" action="dashboard.php" class="card card-body bg-light mb-3 no-print" id="staff-search">
                     <input type="hidden" name="tab" value="teachers">
                     <input type="hidden" name="section" value="staff">
+                    <?php if ($letter !== ''): ?><input type="hidden" name="letter" value="<?php echo htmlspecialchars($letter, ENT_QUOTES, 'UTF-8'); ?>"><?php endif; ?>
                     <label for="staff-search-input" class="form-label fw-bold mb-2">Find a teacher or staff member</label>
                     <div class="input-group">
                         <input type="search" class="form-control" id="staff-search-input" name="search" value="<?php echo htmlspecialchars($search, ENT_QUOTES, 'UTF-8'); ?>" placeholder="Search by name or email">
@@ -456,7 +423,7 @@ try {
                                     <tbody>
                                         <?php if (count($staff_members) > 0): ?>
                                             <?php foreach ($staff_members as $staff): ?>
-                                                <tr>
+                                                <tr class="staff-search-row" data-staff-letter="<?php echo htmlspecialchars(strtoupper(substr($staff['full_name'], 0, 1)), ENT_QUOTES, 'UTF-8'); ?>">
                                                     <td><strong><?php echo htmlspecialchars($staff['full_name']); ?></strong></td>
                                                     <td><?php echo htmlspecialchars($staff['email']); ?></td>
                                                     <td>
@@ -485,11 +452,37 @@ try {
                                                 <td colspan="4" class="text-center py-3">No staff members found.</td>
                                             </tr>
                                         <?php endif; ?>
+                                        <?php if (count($staff_members) > 0): ?><tr id="staff-no-search-results" hidden><td colspan="4" class="text-center py-3">No matching staff members.</td></tr><?php endif; ?>
                                     </tbody>
                                 </table>
                             </div>
                         </div>
                     </div>
+                <?php if (count($staff_members) > 0): ?>
+                <script>
+                (function () {
+                    const input = document.getElementById('staff-search-input');
+                    const rows = Array.from(document.querySelectorAll('.staff-search-row'));
+                    const noResults = document.getElementById('staff-no-search-results');
+                    const initialLetter = <?php echo json_encode($letter); ?>;
+                    function filterStaff() {
+                        const query = input.value.trim().toLocaleLowerCase();
+                        let visible = 0;
+                        rows.forEach(function (row) {
+                            const name = row.cells[0].textContent.toLocaleLowerCase();
+                            const email = row.cells[1].textContent.toLocaleLowerCase();
+                            const matchesText = !query || name.includes(query) || email.includes(query);
+                            const matchesLetter = !initialLetter || row.dataset.staffLetter === initialLetter;
+                            row.hidden = !(matchesText && matchesLetter);
+                            if (!row.hidden) visible++;
+                        });
+                        noResults.hidden = visible > 0;
+                    }
+                    input.addEventListener('input', filterStaff);
+                    filterStaff();
+                })();
+                </script>
+                <?php endif; ?>
 
                 </section>
                 <section aria-label="New teacher allocation" <?php echo $section !== 'allocate' ? 'hidden' : ''; ?>>
