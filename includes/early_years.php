@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/early_years_release.php';
 function earlyYearsAssetUrl(string $path): string { $path=trim(str_replace('\\\\','/',$path));if(preg_match('#^https?://#i',$path))return $path;$path=preg_replace('#^(?:\\.\\./)+#','',$path);return '../'.ltrim($path,'/'); }
 function earlyYearsAreas(): array {
     return [
@@ -14,6 +15,7 @@ function earlyYearsAreas(): array {
     ];
 }
 function earlyYearsReport(mysqli $db, int $studentId, int $sessionId, int $term, string $type): ?array {
+    earlyYearsEnsureReleaseSchema($db);
     $s=$db->prepare('SELECT s.*,c.name class_name,c.teacher_signature_path,r.report_data,r.updated_at,r.release_status,r.released_by,r.released_at,ac.name session_name,ets.next_term_begins,sc.school_name,sc.school_address,sc.school_phone,sc.logo_path,sc.school_stamp_path,COALESCE(hu.full_name,eys.head_name) head_name,eys.head_signature_path FROM early_years_students s JOIN early_years_classes c ON c.id=s.class_id LEFT JOIN early_years_school_settings eys ON eys.id=1 LEFT JOIN users hu ON hu.id=eys.head_user_id LEFT JOIN early_years_reports r ON r.student_id=s.id AND r.session_id=? AND r.term=? AND r.report_type=? LEFT JOIN academic_sessions ac ON ac.id=? LEFT JOIN early_years_term_settings ets ON ets.session_id=? AND ets.term=? LEFT JOIN school_config sc ON sc.id=(SELECT MAX(id) FROM school_config) WHERE s.id=?');
     $s->bind_param('iisiiii',$sessionId,$term,$type,$sessionId,$sessionId,$term,$studentId);$s->execute();$row=$s->get_result()->fetch_assoc();$s->close();
     if(!$row)return null;$row['term']=$term;$row['data']=json_decode($row['report_data']??'{}',true)?:[];$row['visibility']=earlyYearsVisibilitySettings($db,(int)$row['class_id']);return $row;
