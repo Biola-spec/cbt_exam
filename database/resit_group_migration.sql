@@ -1,4 +1,4 @@
--- Run after resit_workflow.sql and exam_schedule.sql.
+-- Run after resit_workflow.sql. This script adds missing subject schedule columns.
 -- Consolidates previously approved individual resit papers into one shared
 -- exam subject per original class/subject while retaining old attempt IDs.
 
@@ -14,6 +14,32 @@ SET @legacy_resit_subject_sql = IF(@has_legacy_resit_exam_subject_id = 0,
 PREPARE legacy_resit_subject_stmt FROM @legacy_resit_subject_sql;
 EXECUTE legacy_resit_subject_stmt;
 DEALLOCATE PREPARE legacy_resit_subject_stmt;
+
+SET @has_subject_availability_start = (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'exam_subjects'
+      AND COLUMN_NAME = 'availability_start'
+);
+SET @subject_availability_start_sql = IF(@has_subject_availability_start = 0,
+    'ALTER TABLE exam_subjects ADD COLUMN availability_start DATETIME NULL AFTER time_limit',
+    'SELECT 1');
+PREPARE subject_availability_start_stmt FROM @subject_availability_start_sql;
+EXECUTE subject_availability_start_stmt;
+DEALLOCATE PREPARE subject_availability_start_stmt;
+
+SET @has_subject_availability_end = (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'exam_subjects'
+      AND COLUMN_NAME = 'availability_end'
+);
+SET @subject_availability_end_sql = IF(@has_subject_availability_end = 0,
+    'ALTER TABLE exam_subjects ADD COLUMN availability_end DATETIME NULL AFTER availability_start',
+    'SELECT 1');
+PREPARE subject_availability_end_stmt FROM @subject_availability_end_sql;
+EXECUTE subject_availability_end_stmt;
+DEALLOCATE PREPARE subject_availability_end_stmt;
 
 DROP TEMPORARY TABLE IF EXISTS tmp_resit_group_migration;
 CREATE TEMPORARY TABLE tmp_resit_group_migration (
@@ -53,14 +79,14 @@ JOIN tmp_resit_group_migration gm ON gm.group_exam_subject_id=group_es.id
 JOIN resit_requests schedule_rr ON schedule_rr.id=gm.canonical_request_id
 JOIN exam_subjects source_es ON source_es.id=gm.source_exam_subject_id
 SET group_es.time_limit=COALESCE(NULLIF(group_es.time_limit,0), NULLIF(source_es.time_limit,0), 30),
-    group_es.availability_start=CASE
-        WHEN schedule_rr.resit_date IS NOT NULL AND schedule_rr.resit_start_time IS NOT NULL
-        THEN CONCAT(schedule_rr.resit_date, ' ', schedule_rr.resit_start_time)
-        ELSE group_es.availability_start END,
-    group_es.availability_end=CASE
-        WHEN schedule_rr.resit_date IS NOT NULL AND schedule_rr.resit_end_time IS NOT NULL
-        THEN CONCAT(schedule_rr.resit_date, ' ', schedule_rr.resit_end_time)
-        ELSE group_es.availability_end END,
+    group_es.availability_start=COALESCE(
+        CONCAT(schedule_rr.resit_date, ' ', schedule_rr.resit_start_time),
+        group_es.availability_start
+    ),
+    group_es.availability_end=COALESCE(
+        CONCAT(schedule_rr.resit_date, ' ', schedule_rr.resit_end_time),
+        group_es.availability_end
+    ),
     group_es.is_published=1,
     group_es.published_at=COALESCE(group_es.published_at, NOW());
 
