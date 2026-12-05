@@ -7,6 +7,18 @@ requireLogin();
 if (getUserRole() !== 'admin') { http_response_code(403); exit('Forbidden'); }
 
 $mysqli = getDBConnection();
+$resitExamManagementFilter = '';
+if ($mysqli) {
+    $resitColumnCheck = $mysqli->query("SHOW COLUMNS FROM exam_subjects LIKE 'resit_request_id'");
+    if ($resitColumnCheck && $resitColumnCheck->num_rows > 0) {
+        // Resit groups and their old individual subjects remain in the database
+        // for teacher work and historical attempts, but are not managed here.
+        $resitExamManagementFilter = " AND NOT EXISTS (
+            SELECT 1 FROM exam_subjects resit_es
+            WHERE resit_es.exam_id=e.id AND resit_es.resit_request_id IS NOT NULL
+        )";
+    }
+}
 $resultSessions = [];
 if ($mysqli) {
     $sessionResult = $mysqli->query('SELECT id, name, is_current FROM academic_sessions ORDER BY is_current DESC, name DESC');
@@ -202,7 +214,7 @@ try {
     $mysqli = getDBConnection();
     if ($mysqli) {
             // Refresh exams list
-            $stmt = $mysqli->prepare("SELECT e.id, e.title, e.academic_session, e.result_session_id, e.result_term, e.result_component_type, e.result_component_number, e.description, e.is_published, e.published_at, e.created_by, e.created_at FROM exams e WHERE NOT EXISTS (SELECT 1 FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE es.exam_id=e.id) ORDER BY e.created_at DESC");
+            $stmt = $mysqli->prepare("SELECT e.id, e.title, e.academic_session, e.result_session_id, e.result_term, e.result_component_type, e.result_component_number, e.description, e.is_published, e.published_at, e.created_by, e.created_at FROM exams e WHERE NOT EXISTS (SELECT 1 FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE es.exam_id=e.id) {$resitExamManagementFilter} ORDER BY e.created_at DESC");
         $stmt->execute();
         $result = $stmt->get_result();
         while ($row = $result->fetch_assoc()) {
@@ -264,7 +276,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
                 }
                 
                 // Refresh exams list
-                $stmt = $mysqli->prepare("SELECT e.id, e.title, e.academic_session, e.result_session_id, e.result_term, e.result_component_type, e.result_component_number, e.description, e.is_published, e.published_at, e.created_by, e.created_at FROM exams e WHERE NOT EXISTS (SELECT 1 FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE es.exam_id=e.id) ORDER BY e.created_at DESC");
+                $stmt = $mysqli->prepare("SELECT e.id, e.title, e.academic_session, e.result_session_id, e.result_term, e.result_component_type, e.result_component_number, e.description, e.is_published, e.published_at, e.created_by, e.created_at FROM exams e WHERE NOT EXISTS (SELECT 1 FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE es.exam_id=e.id) {$resitExamManagementFilter} ORDER BY e.created_at DESC");
                 $stmt->execute();
                 $result = $stmt->get_result();
                 $exams = [];
@@ -302,7 +314,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
                 $message = 'Exam updated successfully';
                 
                 // Refresh exams list
-                $stmt = $mysqli->prepare("SELECT e.id, e.title, e.academic_session, e.result_session_id, e.result_term, e.result_component_type, e.result_component_number, e.description, e.is_published, e.published_at, e.created_by, e.created_at FROM exams e WHERE NOT EXISTS (SELECT 1 FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE es.exam_id=e.id) ORDER BY e.created_at DESC");
+                $stmt = $mysqli->prepare("SELECT e.id, e.title, e.academic_session, e.result_session_id, e.result_term, e.result_component_type, e.result_component_number, e.description, e.is_published, e.published_at, e.created_by, e.created_at FROM exams e WHERE NOT EXISTS (SELECT 1 FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE es.exam_id=e.id) {$resitExamManagementFilter} ORDER BY e.created_at DESC");
                 $stmt->execute();
                 $result = $stmt->get_result();
                 $exams = [];
@@ -466,7 +478,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
             }
             
             // Refresh exams list
-            $stmt = $mysqli->prepare("SELECT e.id, e.title, e.academic_session, e.result_session_id, e.result_term, e.result_component_type, e.result_component_number, e.description, e.is_published, e.published_at, e.created_by, e.created_at FROM exams e WHERE NOT EXISTS (SELECT 1 FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE es.exam_id=e.id) ORDER BY e.created_at DESC");
+            $stmt = $mysqli->prepare("SELECT e.id, e.title, e.academic_session, e.result_session_id, e.result_term, e.result_component_type, e.result_component_number, e.description, e.is_published, e.published_at, e.created_by, e.created_at FROM exams e WHERE NOT EXISTS (SELECT 1 FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE es.exam_id=e.id) {$resitExamManagementFilter} ORDER BY e.created_at DESC");
             $stmt->execute();
             $result = $stmt->get_result();
             $exams = [];
@@ -564,7 +576,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
             $message = 'Exam deleted successfully';
             
             // Refresh exams list
-            $stmt = $mysqli->prepare("SELECT e.id, e.title, e.academic_session, e.result_session_id, e.result_term, e.result_component_type, e.result_component_number, e.description, e.is_published, e.published_at, e.created_by, e.created_at FROM exams e WHERE NOT EXISTS (SELECT 1 FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE es.exam_id=e.id) ORDER BY e.created_at DESC");
+            $stmt = $mysqli->prepare("SELECT e.id, e.title, e.academic_session, e.result_session_id, e.result_term, e.result_component_type, e.result_component_number, e.description, e.is_published, e.published_at, e.created_by, e.created_at FROM exams e WHERE NOT EXISTS (SELECT 1 FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE es.exam_id=e.id) {$resitExamManagementFilter} ORDER BY e.created_at DESC");
             $stmt->execute();
             $result = $stmt->get_result();
             $exams = [];
