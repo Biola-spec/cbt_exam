@@ -103,6 +103,8 @@ if ($familySchemaReady) {
         if ($row['student_name'] !== null) $familyRegister[$familyId]['students'][] = ['id' => (int)$row['student_id'], 'type' => $row['student_type'] ?? '', 'name' => $row['student_name'], 'class' => $row['class_name']];
     }
 }
+$totalFamilies = count($familyRegister);
+$totalLinkedStudents = array_sum(array_map(static fn($family) => count($family['students']), $familyRegister));
 $schoolName = getSchoolName();
 $schoolLogo = getSchoolLogo();
 $schoolLogoSrc = '';
@@ -121,7 +123,7 @@ $activeTab = in_array($tabRequest, ['edit_family_code','delete_family_code','reg
 include '../includes/header.php';
 ?>
 <main class="container py-4">
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h1 class="h3 mb-1">Family access across all sections</h1><p class="text-muted mb-0">Create a code once, then link any school student or Early Years pupil to it.</p></div><a class="btn btn-outline-secondary" href="dashboard.php">Back to admin</a></div>
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h1 class="h3 mb-1">Family access across all sections <span class="badge bg-primary fs-6 align-middle"><?=$totalFamilies?> families</span> <span class="badge bg-success fs-6 align-middle"><?=$totalLinkedStudents?> students</span></h1><p class="text-muted mb-0">Create a code once, then link any school student or Early Years pupil to it.</p></div><a class="btn btn-outline-secondary" href="dashboard.php">Back to admin</a></div>
 <?php if ($message): ?><div class="alert alert-info"><?=htmlspecialchars($message)?></div><?php endif; ?>
 <style>
 .family-picker{position:relative}.family-picker-menu{position:absolute;z-index:1050;top:100%;left:0;right:0;max-height:260px;overflow:auto;margin-top:2px;padding:.3rem;border:1px solid #ced4da;border-radius:.375rem;background:#fff;box-shadow:0 .5rem 1rem rgba(0,0,0,.15)}.family-picker-option{display:block;width:100%;padding:.5rem .7rem;border:0;border-radius:.25rem;background:#fff;color:#212529;text-align:left}.family-picker-option:hover,.family-picker-option:focus{background:#e9f2ff;outline:0}.family-picker-option[hidden],.family-picker-menu[hidden],.family-picker-empty[hidden]{display:none}.family-picker-empty{padding:.5rem .7rem;color:#6c757d;font-size:.9rem}
