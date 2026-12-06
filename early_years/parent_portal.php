@@ -5,6 +5,7 @@ require_once '../includes/term_results.php';
 require_once '../includes/early_years.php';require_once '../includes/early_years_release.php';
 require_once '../includes/family_access.php';
 require_once '../includes/results_sheet.php';
+require_once '../includes/term_result_sheet.php';
 if (empty($_SESSION['early_years_family_id'])) { header('Location: ../login.php?tab=parent'); exit; }
 $db = getDBConnection(); $familyId = (int)$_SESSION['early_years_family_id'];
 if (!$db || !familyAccessEnsureSchema($db)) { http_response_code(503); exit('Family results are temporarily unavailable. Please contact the school administrator.'); }
@@ -34,6 +35,12 @@ if(!$sessionId)foreach($sessions as $session)if((int)$session['is_current']){$se
 if(!$sessionId&&$sessions)$sessionId=(int)$sessions[0]['id'];
 $term=max(1,min(3,(int)($_GET['term']??1)));$type=($_GET['report_type']??'half_term')==='end_term'?'end_term':'half_term';
 $earlyReport=$earlyStudent&&$sessionId?earlyYearsReport($db,$earlyStudentId,$sessionId,$term,$type):null;
+$endTermNotices=[];
+foreach($schoolChildren as $child){
+    try{$releasedPeriods=termResultPeriods($db,(int)$child['student_id']);$latestPeriod=$releasedPeriods[0]??null;if($latestPeriod){$endTermNotices[]=['key'=>'school:'.(int)$child['student_id'].':'.(int)$latestPeriod['id'],'name'=>$child['full_name'],'period'=>termLabel((int)$latestPeriod['term']).' · '.$latestPeriod['session_name'],'url'=>'../student/term_results.php?student_id='.(int)$child['student_id']];}}catch(Throwable $e){}
+}
+if($earlyChildren){$releasedEarly=$db->prepare("SELECT r.session_id,r.term,ac.name session_name FROM early_years_reports r LEFT JOIN academic_sessions ac ON ac.id=r.session_id WHERE r.student_id=? AND r.report_type='end_term' AND r.release_status='approved' ORDER BY r.released_at DESC,r.id DESC LIMIT 1");foreach($earlyChildren as $child){$earlyChildId=(int)$child['student_id'];$releasedEarly->bind_param('i',$earlyChildId);$releasedEarly->execute();$releasedRow=$releasedEarly->get_result()->fetch_assoc();if($releasedRow){$endTermNotices[]=['key'=>'early_years:'.$earlyChildId.':'.(int)$releasedRow['session_id'].':'.(int)$releasedRow['term'],'name'=>$child['full_name'],'period'=>termLabel((int)$releasedRow['term']).' · '.($releasedRow['session_name']??''),'url'=>'report.php?student_id='.$earlyChildId.'&session_id='.(int)$releasedRow['session_id'].'&term='.(int)$releasedRow['term'].'&report_type=end_term'];}}$releasedEarly->close();}
+$endTermNoticeKey=implode('|',array_column($endTermNotices,'key'));
 $body_class='parent-portal';
 $hasSectionParameter = array_key_exists('section', $_GET);
 include '../includes/header.php';
@@ -43,7 +50,18 @@ include '../includes/header.php';
 .parent-section-tabs .nav-link{display:flex;align-items:center;justify-content:center;gap:.6rem;padding:.8rem 1rem;border:0;border-radius:12px;color:#52647d;font-weight:700}.parent-section-tabs .nav-link i{color:#3470ca}
 .parent-section-tabs .nav-link.active{color:#fff;background:linear-gradient(120deg,#2463c5,#4b86e8);box-shadow:0 7px 18px rgba(36,99,197,.2)}.parent-section-tabs .nav-link.active i{color:#fff}
 .parent-section-panel{padding-top:.3rem}.parent-section-card{border:1px solid #e5ebf4;border-radius:16px;box-shadow:0 7px 22px rgba(33,52,80,.05)}
+.parent-term-results-card{position:relative;overflow:hidden;border:1px solid #9cc4ff;border-radius:18px;background:linear-gradient(120deg,#f0f7ff,#fff 58%,#e9f2ff);box-shadow:0 12px 30px rgba(39,103,191,.13)}
+.parent-term-results-card:before{position:absolute;top:-42px;right:-28px;width:150px;height:150px;border-radius:50%;background:rgba(63,132,226,.1);content:""}
+.parent-term-results-card .card-body{position:relative;display:flex;align-items:center;gap:1rem;padding:1.2rem 1.35rem}
+.parent-term-results-icon{display:grid;flex:0 0 52px;width:52px;height:52px;place-items:center;border-radius:15px;background:#dcecff;color:#2464bd;font-size:1.35rem}
+.parent-term-results-copy{flex:1;min-width:0}.parent-term-results-kicker{display:flex;align-items:center;gap:.45rem;color:#2361ad;font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.parent-term-results-title{margin:.16rem 0 .2rem;color:#18385f;font-size:1.15rem;font-weight:800}.parent-term-results-copy p{margin:0;color:#62738a;font-size:.9rem}
+.parent-term-results-button{position:relative;white-space:nowrap;padding:.65rem .95rem;border:0;background:#2568c4;color:#fff;font-weight:700;box-shadow:0 5px 13px rgba(37,104,196,.2)}.parent-term-results-button:hover{background:#1b549f;color:#fff}
+.parent-results-toast{width:min(420px,calc(100vw - 2rem));border:1px solid #b7d4ff;border-radius:15px;box-shadow:0 16px 40px rgba(24,56,95,.2)}
+.parent-results-toast .toast-header{padding:.8rem 1rem;background:#edf5ff;color:#18385f;border-radius:15px 15px 0 0}
+.parent-results-toast .toast-body{padding:1rem}.parent-results-toast .notice-row{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.65rem 0;border-bottom:1px solid #e6edf6}.parent-results-toast .notice-row:last-child{border-bottom:0;padding-bottom:0}.parent-results-toast .notice-period{display:block;color:#6b7b90;font-size:.8rem}
 @media(max-width:575px){.parent-section-tabs .nav-link{flex-direction:column;gap:.25rem;padding:.65rem .3rem;font-size:.82rem}}
+@media(max-width:575px){.parent-term-results-card .card-body{align-items:flex-start;flex-wrap:wrap;padding:1rem}.parent-term-results-icon{width:44px;height:44px;flex-basis:44px}.parent-term-results-copy{flex-basis:calc(100% - 60px)}.parent-term-results-button{width:100%;justify-content:center}}
 </style>
 <main class="container py-4">
 <div class="d-flex justify-content-between align-items-center mb-4"><div><div class="small text-uppercase text-primary fw-bold">Family access</div><h1 class="h3">Family results dashboard</h1><p class="text-muted mb-0">Welcome, <?=htmlspecialchars($_SESSION['early_years_family_label']??'Family')?>.</p></div><a class="btn btn-outline-secondary" href="parent_logout.php">Sign out</a></div>
@@ -64,10 +82,17 @@ include '../includes/header.php';
 <form class="card card-body parent-section-card mb-4"><input type="hidden" name="section" value="school"><label class="form-label" for="school_student_id">Student</label><div class="d-flex gap-2"><select class="form-select" id="school_student_id" name="student_id"><?php foreach($schoolChildren as $child):?><option value="<?=$child['student_id']?>" <?=$schoolStudentId===(int)$child['student_id']?'selected':''?>><?=htmlspecialchars($child['full_name'].' · '.($child['class_name']?:'Class not assigned'))?></option><?php endforeach;?></select><button class="btn btn-primary">View results</button></div></form>
 <?php if($error):?><div class="alert alert-warning"><?=htmlspecialchars($error)?></div><?php endif;?>
 <section class="card card-body parent-section-card mb-4"><h2 class="h5">My Examination Results</h2><p class="text-muted">Published results for examinations this student has submitted.</p><?php if(!$examResults):?><div class="alert alert-info mb-0">No published examination results are available yet.</div><?php else:?><div class="table-responsive"><table class="table table-striped align-middle"><thead><tr><th>Examination</th><th>Academic Session</th><th>Subjects submitted</th><th>Submitted</th><th>Status</th><th></th></tr></thead><tbody><?php foreach($examResults as $exam):?><tr><td><?=htmlspecialchars($exam['title'])?></td><td><?=htmlspecialchars($exam['academic_session']?:'Not recorded')?></td><td><?=(int)$exam['subjects_submitted']?></td><td><?=htmlspecialchars(date('M j, Y',strtotime($exam['last_submitted_at'])))?></td><td><?php if((int)$exam['pending_subjects']>0):?><span class="badge bg-warning text-dark">Marking pending</span><?php else:?><span class="badge bg-success">Available</span><?php endif;?></td><td><a class="btn btn-sm btn-outline-primary" href="../student/result_sheet.php?exam_id=<?=(int)$exam['id']?>&amp;student_id=<?=$schoolStudentId?>">View Results</a></td></tr><?php endforeach;?></tbody></table></div><?php endif;?></section>
-<section class="card card-body parent-section-card"><h2 class="h5">Academic Term Results</h2><p class="text-muted">Open the student’s released term report sheets.</p><a class="btn btn-outline-primary align-self-start" href="../student/term_results.php?student_id=<?=$schoolStudentId?>"><i class="fas fa-award me-1"></i>View term results</a></section>
+<section class="card parent-term-results-card mb-4"><div class="card-body"><span class="parent-term-results-icon" aria-hidden="true"><i class="fas fa-award"></i></span><div class="parent-term-results-copy"><div class="parent-term-results-kicker"><i class="fas fa-sparkles"></i> End-of-term report</div><h2 class="parent-term-results-title">Your ward’s term results</h2><p>View released end-of-term results and report sheets for this student.</p></div><a class="btn parent-term-results-button" href="../student/term_results.php?student_id=<?=$schoolStudentId?>"><i class="fas fa-arrow-right me-2"></i>Check results</a></div></section>
 <?php endif;?></section>
 </div>
 </main>
+<?php if($endTermNotices): ?>
+<div class="toast-container position-fixed bottom-0 end-0 p-3 no-print" id="parent-end-term-notice" aria-live="polite" aria-atomic="true" data-notice-key="<?=htmlspecialchars($endTermNoticeKey,ENT_QUOTES)?>">
+<div class="toast parent-results-toast" role="status" aria-atomic="true"><div class="toast-header"><i class="fas fa-bell text-primary me-2"></i><strong class="me-auto">End-of-term results are ready</strong><small>Family results</small><button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Dismiss"></button></div><div class="toast-body"><p class="mb-2">Check your ward’s end-of-term report here:</p><?php foreach($endTermNotices as $notice): ?><div class="notice-row"><div><strong><?=htmlspecialchars($notice['name'])?></strong><span class="notice-period"><?=htmlspecialchars($notice['period'])?></span></div><a class="btn btn-sm btn-primary" href="<?=htmlspecialchars($notice['url'],ENT_QUOTES)?>">View report</a></div><?php endforeach; ?></div></div></div>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{const root=document.getElementById('parent-end-term-notice');if(!root)return;const key=root.dataset.noticeKey;if(sessionStorage.getItem('parentEndTermNotice')===key)return;sessionStorage.setItem('parentEndTermNotice',key);bootstrap.Toast.getOrCreateInstance(root.querySelector('.toast'),{autohide:false}).show();});
+</script>
+<?php endif; ?>
 <script>
 document.querySelectorAll('#school-sections-panel form,#early-years-panel form').forEach(form=>form.addEventListener('submit',()=>{sessionStorage.setItem('familyResultsTab',form.closest('#school-sections-panel')?'school-sections-tab':'early-years-tab');}));
 document.querySelectorAll('#school-sections-tab,#early-years-tab').forEach(tab=>tab.addEventListener('shown.bs.tab',()=>sessionStorage.setItem('familyResultsTab',tab.id)));
