@@ -21,23 +21,37 @@ if ($familySchemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = $result['created'] ? 'Family code created: ' . $result['code'] : 'This family already had a code. The existing code was reused: ' . $result['code'];
         } elseif ($action === 'link') {
             $familyId = (int)($_POST['family_id'] ?? 0);
-            $classIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['class_ids'] ?? [])))));
-            $studentIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['student_ids'] ?? [])))));
-            if (!$familyId || !$classIds || !$studentIds) throw new RuntimeException('Choose a family, at least one class, and at least one student.');
+            $parseRefs = static function ($refs): array {
+                $parsed = ['student' => [], 'early_years' => []];
+                foreach ((array)$refs as $ref) if (preg_match('/^(student|early_years):(\d+)$/', (string)$ref, $match) && (int)$match[2] > 0) $parsed[$match[1]][] = (int)$match[2];
+                foreach ($parsed as $type => $ids) $parsed[$type] = array_values(array_unique($ids));
+                return $parsed;
+            };
+            $classRefs = $parseRefs($_POST['class_refs'] ?? []);
+            $studentRefs = $parseRefs($_POST['student_refs'] ?? []);
+            if (!$familyId || (!$classRefs['student'] && !$classRefs['early_years']) || (!$studentRefs['student'] && !$studentRefs['early_years'])) throw new RuntimeException('Choose a family, at least one class, and at least one student.');
             $checkFamily = $db->prepare('SELECT 1 FROM early_years_family_codes WHERE id=?');
             $checkFamily->bind_param('i', $familyId); $checkFamily->execute(); $familyExists = (bool)$checkFamily->get_result()->fetch_row(); $checkFamily->close();
             if (!$familyExists) throw new RuntimeException('Choose a valid family code.');
-            $safeIds = implode(',', $studentIds);
-            $safeClasses = implode(',', $classIds);
-            $validCount = (int)($db->query("SELECT COUNT(DISTINCT id) total FROM users WHERE role='student' AND class_id IN ($safeClasses) AND id IN ($safeIds)")->fetch_assoc()['total'] ?? 0);
-            if ($validCount !== count($studentIds)) throw new RuntimeException('One or more selected students are invalid. Refresh and select them again.');
+            foreach (['student' => ['classes' => 'classes', 'students' => 'users', 'role' => " AND role='student'"], 'early_years' => ['classes' => 'early_years_classes', 'students' => 'early_years_students', 'role' => '']] as $type => $tables) {
+                if (!$studentRefs[$type]) continue;
+                if (!$classRefs[$type]) throw new RuntimeException('Choose a class for each selected section.');
+                $safeIds = implode(',', $studentRefs[$type]); $safeClasses = implode(',', $classRefs[$type]);
+                $validCount = (int)($db->query("SELECT COUNT(DISTINCT id) total FROM {$tables['students']} WHERE class_id IN ($safeClasses) AND id IN ($safeIds){$tables['role']}")->fetch_assoc()['total'] ?? 0);
+                if ($validCount !== count($studentRefs[$type])) throw new RuntimeException('One or more selected students are invalid. Refresh and select them again.');
+            }
             $db->begin_transaction();
             try {
-                $insert = $db->prepare("INSERT IGNORE INTO family_student_links(family_id,student_type,student_id) VALUES(?,'student',?)");
-                foreach ($studentIds as $studentId) { $insert->bind_param('ii', $familyId, $studentId); $insert->execute(); }
-                $insert->close(); $db->commit();
+                $insert = $db->prepare('INSERT IGNORE INTO family_student_links(family_id,student_type,student_id) VALUES(?,?,?)');
+                $legacy = $db->prepare('INSERT IGNORE INTO early_years_family_students(family_id,student_id) VALUES(?,?)');
+                foreach (['student', 'early_years'] as $type) foreach ($studentRefs[$type] as $studentId) {
+                    $insert->bind_param('isi', $familyId, $type, $studentId); $insert->execute();
+                    if ($type === 'early_years') { $legacy->bind_param('ii', $familyId, $studentId); $legacy->execute(); }
+                }
+                $insert->close(); $legacy->close(); $db->commit();
             } catch (Throwable $e) { $db->rollback(); throw $e; }
-            $message = count($studentIds) . ' student' . (count($studentIds) === 1 ? ' linked' : 's linked') . ' to the family code.';
+            $linkedCount = count($studentRefs['student']) + count($studentRefs['early_years']);
+            $message = $linkedCount . ' student' . ($linkedCount === 1 ? ' linked' : 's linked') . ' to the family code.';
         } elseif ($action === 'edit_family_code') {
             $familyId = (int)($_POST['family_id'] ?? 0);
             $label = trim($_POST['family_label'] ?? '');
@@ -56,16 +70,21 @@ if ($familySchemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$deleted) throw new RuntimeException('Family code not found.');
             $message = 'Family code and its linked student access were deleted.';
         } elseif ($action === 'unlink') {
-            $familyId = (int)($_POST['family_id'] ?? 0); $studentId = (int)($_POST['student_id'] ?? 0);
-            $stmt = $db->prepare("DELETE FROM family_student_links WHERE family_id=? AND student_type='student' AND student_id=?");
-            $stmt->bind_param('ii', $familyId, $studentId); $stmt->execute(); $stmt->close(); $message = 'Student unlinked.';
+            $familyId = (int)($_POST['family_id'] ?? 0); $studentId = (int)($_POST['student_id'] ?? 0); $studentType = ($_POST['student_type'] ?? 'student') === 'early_years' ? 'early_years' : 'student';
+            $stmt = $db->prepare('DELETE FROM family_student_links WHERE family_id=? AND student_type=? AND student_id=?');
+            $stmt->bind_param('isi', $familyId, $studentType, $studentId); $stmt->execute(); $stmt->close();
+            if ($studentType === 'early_years') { $stmt=$db->prepare('DELETE FROM early_years_family_students WHERE family_id=? AND student_id=?'); $stmt->bind_param('ii',$familyId,$studentId); $stmt->execute(); $stmt->close(); }
+            $message = 'Student unlinked.';
         }
     } catch (Throwable $e) { $message = $e instanceof mysqli_sql_exception ? ($e->getCode() === 1062 ? 'That family code is already in use.' : 'Could not save. Check that the all sections family access migration has been applied.') : $e->getMessage(); }
 }
 $families = $familySchemaReady ? $db->query('SELECT id,access_code,family_label FROM early_years_family_codes ORDER BY id DESC')->fetch_all(MYSQLI_ASSOC) : [];
 $classes = $familySchemaReady ? $db->query("SELECT DISTINCT c.id,c.name FROM classes c JOIN users u ON u.class_id=c.id AND u.role='student' ORDER BY c.name")->fetch_all(MYSQLI_ASSOC) : [];
 $students = $familySchemaReady ? $db->query("SELECT u.id,u.full_name,u.admission_number,u.class_id,c.name class_name FROM users u LEFT JOIN classes c ON c.id=u.class_id WHERE u.role='student' ORDER BY c.name,u.full_name")->fetch_all(MYSQLI_ASSOC) : [];
-$links = $familySchemaReady ? $db->query("SELECT fsl.family_id,fsl.student_id,fc.access_code,fc.family_label,u.full_name,u.admission_number,c.name class_name FROM family_student_links fsl JOIN early_years_family_codes fc ON fc.id=fsl.family_id JOIN users u ON u.id=fsl.student_id AND u.role='student' LEFT JOIN classes c ON c.id=u.class_id WHERE fsl.student_type='student' ORDER BY fc.id DESC,c.name,u.full_name")->fetch_all(MYSQLI_ASSOC) : [];
+$earlyYearsClasses = $familySchemaReady ? $db->query('SELECT DISTINCT c.id,c.name FROM early_years_classes c JOIN early_years_students s ON s.class_id=c.id ORDER BY c.name')->fetch_all(MYSQLI_ASSOC) : [];
+$earlyYearsStudents = $familySchemaReady ? $db->query('SELECT s.id,s.full_name,s.admission_number,s.class_id,c.name class_name FROM early_years_students s LEFT JOIN early_years_classes c ON c.id=s.class_id ORDER BY c.name,s.full_name')->fetch_all(MYSQLI_ASSOC) : [];
+$links = $familySchemaReady ? $db->query("SELECT fsl.family_id,fsl.student_id,fsl.student_type,fc.access_code,fc.family_label,u.full_name,u.admission_number,c.name class_name FROM family_student_links fsl JOIN early_years_family_codes fc ON fc.id=fsl.family_id JOIN users u ON u.id=fsl.student_id AND u.role='student' LEFT JOIN classes c ON c.id=u.class_id WHERE fsl.student_type='student'
+    UNION ALL SELECT fsl.family_id,fsl.student_id,fsl.student_type,fc.access_code,fc.family_label,s.full_name,s.admission_number,c.name FROM family_student_links fsl JOIN early_years_family_codes fc ON fc.id=fsl.family_id JOIN early_years_students s ON s.id=fsl.student_id LEFT JOIN early_years_classes c ON c.id=s.class_id WHERE fsl.student_type='early_years' ORDER BY family_id DESC,class_name,full_name")->fetch_all(MYSQLI_ASSOC) : [];
 $familyRegister = [];
 foreach ($families as $family) $familyRegister[(int)$family['id']] = $family + ['students' => []];
 if ($familySchemaReady) {
@@ -137,15 +156,16 @@ include '../includes/header.php';
  </section>
  <section class="tab-pane fade <?=$activeTab==='link'?'show active':''?> family-panel" id="link-students-panel" role="tabpanel" aria-labelledby="link-students-tab" tabindex="0">
   <div class="card card-body family-panel-card"><div class="family-panel-title"><i class="fas fa-user-group"></i><div><h2>Link students</h2><p>Check the classes, then tick each student to link. The selection count updates as you go.</p></div></div>
-  <form method="post" id="familyLinkForm"><input type="hidden" name="csrf_token" value="<?=htmlspecialchars(termResultsCsrfToken())?>"><input type="hidden" name="action" value="link"><div class="row g-3">
+  <form method="post" id="familyLinkForm"><input type="hidden" name="csrf_token" value="<?=htmlspecialchars(termResultsCsrfToken())?>"><input type="hidden" name="action" value="link"><div id="selected_class_refs"></div><div id="selected_student_refs"></div><div class="row g-3">
    <div class="col-12"><label class="form-label" for="family_id">Family code</label><select class="form-select" id="family_id" name="family_id" required><option value="">Choose family</option><?php foreach($families as $family): ?><option value="<?=$family['id']?>"><?=htmlspecialchars(($family['family_label'] ?: 'Family').' · '.$family['access_code'])?></option><?php endforeach; ?></select></div>
-   <div class="col-lg-5"><label class="form-label">1. Check classes</label><div class="family-check-list" id="class_ids"><?php foreach($classes as $class): ?><label class="family-check-row"><input class="form-check-input family-class-checkbox" type="checkbox" name="class_ids[]" value="<?=$class['id']?>"><span><?=htmlspecialchars($class['name'])?></span></label><?php endforeach; ?><?php if(!$classes): ?><div class="text-muted small">No classes with registered students were found.</div><?php endif; ?></div><div class="family-help mt-1">Choose as many classes as needed.</div></div>
+   <div class="col-md-4"><label class="form-label" for="student_type">Section</label><select class="form-select" id="student_type" name="student_type"><option value="student">Primary &amp; Secondary section</option><option value="early_years">Early Years</option></select></div>
+   <div class="col-lg-5"><label class="form-label">1. Check classes</label><div class="family-check-list" id="class_ids"><?php foreach($classes as $class): ?><label class="family-check-row family-class-row" data-type="student"><input class="form-check-input family-class-checkbox" type="checkbox" value="<?=$class['id']?>"><span><?=htmlspecialchars($class['name'])?></span></label><?php endforeach; ?><?php foreach($earlyYearsClasses as $class): ?><label class="family-check-row family-class-row" data-type="early_years" hidden><input class="form-check-input family-class-checkbox" type="checkbox" value="<?=$class['id']?>"><span><?=htmlspecialchars($class['name'])?></span></label><?php endforeach; ?><div class="text-muted small" id="no-classes" hidden>No classes with registered students were found.</div></div><div class="family-help mt-1">Choose as many classes as needed.</div></div>
    <div class="col-lg-7"><div class="d-flex justify-content-between align-items-center mb-2"><label class="form-label mb-0">2. Check students</label><span class="family-student-count" id="family_student_count">0 selected</span></div><div class="family-check-list" id="student_checkbox_list"><div class="text-muted small">Choose a class to show its students.</div></div><div class="family-help mt-1">Students from every checked class appear here. You can select individuals or all students in a class.</div></div>
    <div class="col-12 d-flex justify-content-end"><button class="btn btn-success px-4"><i class="fas fa-link me-1"></i>Link selected students</button></div>
   </div></form></div>
  </section>
  <section class="tab-pane fade <?=$activeTab==='linked'?'show active':''?> family-panel" id="linked-students-panel" role="tabpanel" aria-labelledby="linked-students-tab" tabindex="0">
-  <div class="card card-body family-panel-card"><div class="family-panel-title"><i class="fas fa-list-check"></i><div><h2>Linked students</h2><p>Review family access and remove a student link when needed.</p></div></div><div class="table-responsive"><table class="table table-hover align-middle"><thead class="table-light"><tr><th>Family</th><th>Student</th><th>Class</th><th></th></tr></thead><tbody><?php foreach($links as $link): ?><tr><td><?=htmlspecialchars($link['family_label'] ?: 'Family')?></td><td><?=htmlspecialchars($link['full_name'])?></td><td><?=htmlspecialchars($link['class_name'] ?: 'No class assigned')?></td><td><form method="post"><input type="hidden" name="csrf_token" value="<?=htmlspecialchars(termResultsCsrfToken())?>"><input type="hidden" name="action" value="unlink"><input type="hidden" name="family_id" value="<?=$link['family_id']?>"><input type="hidden" name="student_id" value="<?=$link['student_id']?>"><button class="btn btn-sm btn-outline-danger"><i class="fas fa-link-slash me-1"></i>Unlink</button></form></td></tr><?php endforeach; ?><?php if (!$links): ?><tr><td colspan="4" class="text-muted text-center py-4">No regular students linked yet.</td></tr><?php endif; ?></tbody></table></div></div>
+  <div class="card card-body family-panel-card"><div class="family-panel-title"><i class="fas fa-list-check"></i><div><h2>Linked students</h2><p>Review family access and remove a student link when needed.</p></div></div><div class="table-responsive"><table class="table table-hover align-middle"><thead class="table-light"><tr><th>Family</th><th>Section</th><th>Student</th><th>Class</th><th></th></tr></thead><tbody><?php foreach($links as $link): ?><tr><td><?=htmlspecialchars($link['family_label'] ?: 'Family')?></td><td><?=$link['student_type']==='early_years'?'Early Years':'Primary & Secondary section'?></td><td><?=htmlspecialchars($link['full_name'])?></td><td><?=htmlspecialchars($link['class_name'] ?: 'No class assigned')?></td><td><form method="post"><input type="hidden" name="csrf_token" value="<?=htmlspecialchars(termResultsCsrfToken())?>"><input type="hidden" name="action" value="unlink"><input type="hidden" name="student_type" value="<?=htmlspecialchars($link['student_type'])?>"><input type="hidden" name="family_id" value="<?=$link['family_id']?>"><input type="hidden" name="student_id" value="<?=$link['student_id']?>"><button class="btn btn-sm btn-outline-danger"><i class="fas fa-link-slash me-1"></i>Unlink</button></form></td></tr><?php endforeach; ?><?php if (!$links): ?><tr><td colspan="5" class="text-muted text-center py-4">No students linked yet.</td></tr><?php endif; ?></tbody></table></div></div>
  </section>
  <section class="tab-pane fade <?=$activeTab==='register'?'show active':''?> family-panel" id="family-register-panel" role="tabpanel" aria-labelledby="family-register-tab" tabindex="0">
   <div class="family-register-toolbar d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><h2 class="h5 mb-1">Family codes</h2><p class="text-muted mb-0">Each code appears once. Select a code to view and print everyone linked to that family.</p></div><button type="button" class="btn btn-primary" onclick="window.print()"><i class="fas fa-print me-1"></i>Print family codes</button></div>
@@ -166,17 +186,22 @@ include '../includes/header.php';
 </div>
 <script>
 (function(){
- const allStudents=<?=json_encode($students,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>;
+ const allStudents=[...<?=json_encode(array_map(static fn($s)=>$s+['student_type'=>'student'],$students),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>,...<?=json_encode(array_map(static fn($s)=>$s+['student_type'=>'early_years'],$earlyYearsStudents),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>];
  const classInputs=Array.from(document.querySelectorAll('.family-class-checkbox'));
+ const typeSelect=document.getElementById('student_type');
  const studentList=document.getElementById('student_checkbox_list'), countLabel=document.getElementById('family_student_count');
+ const selectedClasses=new Set(), selectedStudents=new Set();
+ const classRefs=document.getElementById('selected_class_refs'), studentRefs=document.getElementById('selected_student_refs');
  if(!classInputs.length||!studentList)return;
- function updateCount(){const count=studentList.querySelectorAll('.family-student-checkbox:checked').length;countLabel.textContent=count+' selected';}
+ function syncHiddenInputs(container,name,values){container.replaceChildren();values.forEach(value=>{const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;container.append(input);});}
+ function updateCount(){countLabel.textContent=selectedStudents.size+' selected';syncHiddenInputs(studentRefs,'student_refs[]',selectedStudents);syncHiddenInputs(classRefs,'class_refs[]',selectedClasses);}
  function refreshStudents(){
-  const selectedClasses=classInputs.filter(input=>input.checked).map(input=>input.value);
-  const previouslyChecked=new Set(Array.from(studentList.querySelectorAll('.family-student-checkbox:checked')).map(input=>input.value));
+  const type=typeSelect.value;
+  classInputs.forEach(input=>{const row=input.closest('.family-class-row'),ref=type+':'+input.value;row.hidden=row.dataset.type!==type;input.checked=!row.hidden&&selectedClasses.has(ref);});
+  const checkedClasses=classInputs.filter(input=>!input.closest('.family-class-row').hidden&&input.checked).map(input=>input.value);
   studentList.replaceChildren();
-  if(!selectedClasses.length){studentList.innerHTML='<div class="text-muted small">Choose a class to show its students.</div>';updateCount();return;}
-  const matches=allStudents.filter(student=>selectedClasses.includes(String(student.class_id)));
+  if(!checkedClasses.length){studentList.innerHTML='<div class="text-muted small">Choose a class to show its students.</div>';updateCount();return;}
+  const matches=allStudents.filter(student=>student.student_type===type&&checkedClasses.includes(String(student.class_id)));
   const groups=new Map();matches.forEach(student=>{const key=String(student.class_id);if(!groups.has(key))groups.set(key,{name:student.class_name||'Class',students:[]});groups.get(key).students.push(student);});
   if(!matches.length){studentList.innerHTML='<div class="text-muted small">No students found in the selected classes.</div>';updateCount();return;}
   groups.forEach((group,classId)=>{
@@ -187,17 +212,19 @@ include '../includes/header.php';
    const allBox=document.createElement('input');allBox.type='checkbox';allBox.className='form-check-input family-select-all';allBox.dataset.classId=classId;allLabel.append(allBox);
    header.append(title,allLabel);box.append(header);
    group.students.forEach(student=>{
-    const label=document.createElement('label');label.className='family-check-row';
-    const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.name='student_ids[]';checkbox.value=student.id;checkbox.className='form-check-input family-student-checkbox';checkbox.checked=previouslyChecked.has(String(student.id));checkbox.addEventListener('change',()=>{updateCount();updateSelectAll(classId,box);});
+    const ref=type+':'+student.id,label=document.createElement('label');label.className='family-check-row';
+    const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.value=ref;checkbox.className='form-check-input family-student-checkbox';checkbox.checked=selectedStudents.has(ref);
+    checkbox.addEventListener('change',()=>{if(checkbox.checked)selectedStudents.add(ref);else selectedStudents.delete(ref);updateCount();updateSelectAll(box);});
     const detail=[student.full_name,student.admission_number].filter(Boolean).join(' · ');const text=document.createElement('span');text.textContent=detail;label.append(checkbox,text);box.append(label);
    });
-   allBox.addEventListener('change',()=>{box.querySelectorAll('.family-student-checkbox').forEach(input=>input.checked=allBox.checked);updateCount();});
-   studentList.append(box);updateSelectAll(classId,box);
+   allBox.addEventListener('change',()=>{box.querySelectorAll('.family-student-checkbox').forEach(input=>{input.checked=allBox.checked;if(allBox.checked)selectedStudents.add(input.value);else selectedStudents.delete(input.value);});updateCount();});
+   studentList.append(box);updateSelectAll(box);
   });updateCount();
  }
- function updateSelectAll(classId,box){const all=box.querySelector('.family-select-all'),items=Array.from(box.querySelectorAll('.family-student-checkbox'));all.checked=items.length>0&&items.every(input=>input.checked);all.indeterminate=items.some(input=>input.checked)&&!all.checked;}
- classInputs.forEach(input=>input.addEventListener('change',refreshStudents));
- document.getElementById('familyLinkForm').addEventListener('submit',event=>{if(!classInputs.some(input=>input.checked)){event.preventDefault();alert('Check at least one class.');return;}if(!studentList.querySelector('.family-student-checkbox:checked')){event.preventDefault();alert('Check at least one student to link.');}});
+ function updateSelectAll(box){const all=box.querySelector('.family-select-all'),items=Array.from(box.querySelectorAll('.family-student-checkbox'));all.checked=items.length>0&&items.every(input=>input.checked);all.indeterminate=items.some(input=>input.checked)&&!all.checked;}
+ classInputs.forEach(input=>input.addEventListener('change',()=>{const ref=input.closest('.family-class-row').dataset.type+':'+input.value;if(input.checked)selectedClasses.add(ref);else selectedClasses.delete(ref);refreshStudents();}));
+ typeSelect.addEventListener('change',refreshStudents);
+ document.getElementById('familyLinkForm').addEventListener('submit',event=>{if(!selectedStudents.size){event.preventDefault();alert('Select at least one student to link.');return;}for(const ref of selectedStudents){const type=ref.slice(0,ref.indexOf(':'));if(!Array.from(selectedClasses).some(classRef=>classRef.startsWith(type+':'))){event.preventDefault();alert('Choose a class for each section with selected students.');return;}}});
  refreshStudents();
 })();
 (function(){
@@ -218,7 +245,7 @@ include '../includes/header.php';
    const head=document.createElement('thead'),headerRow=document.createElement('tr');
    ['#','Student','Section','Class'].forEach(label=>{const th=document.createElement('th');th.textContent=label;headerRow.append(th);});head.append(headerRow);table.append(head);
    const body=document.createElement('tbody');
-   family.students.forEach((student,index)=>{const row=document.createElement('tr');[String(index+1),student.name,student.type==='early_years'?'Early Years':'School',student.class||'Not assigned'].forEach(value=>{const td=document.createElement('td');td.textContent=value;row.append(td);});body.append(row);});
+   family.students.forEach((student,index)=>{const row=document.createElement('tr');[String(index+1),student.name,student.type==='early_years'?'Early Years':'Primary & Secondary section',student.class||'Not assigned'].forEach(value=>{const td=document.createElement('td');td.textContent=value;row.append(td);});body.append(row);});
    table.append(body);roster.append(table);
   }
   modal.classList.add('is-open');modal.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';modal.querySelector('.family-modal-close').focus();

@@ -733,3 +733,24 @@ h6 { font-size: .9rem; font-weight: 650; }
     .admin-dashboard-page .dashboard-header { margin: .5rem .75rem .8rem; padding: .8rem; }
     .admin-dashboard-page .dashboard-header .dashboard-title { font-size: 1.35rem; }
 }
+
+/* Keep the admin title strip compact while keeping its details easy to scan. */
+.admin-dashboard-page .dashboard-header {
+    min-height: 0;
+    margin: .35rem 1.5rem .8rem;
+    padding: .55rem 1rem;
+}
+.admin-dashboard-page .dashboard-header .dashboard-title { margin: 0; font-size: 1.35rem; line-height: 1.2; }
+.admin-dashboard-page .dashboard-header p,
+.admin-dashboard-page .dashboard-profile-welcome { display: inline-flex; align-items: center; margin: .15rem .65rem 0 0; font-size: .78rem; line-height: 1.25; }
+.admin-dashboard-page .dashboard-profile-welcome { gap: .4rem; }
+.admin-dashboard-page .dashboard-profile-photo { width: 25px; height: 25px; }
+.admin-dashboard-page .dashboard-header .breadcrumb { font-size: .8rem; }
+@media (max-width: 767.98px) {
+    .admin-dashboard-page .dashboard-header { min-height: 0; margin: .35rem .5rem .7rem; padding: .65rem .75rem; border-radius: 9px; }
+    .admin-dashboard-page .dashboard-header .dashboard-title { font-size: 1.2rem; }
+    .admin-dashboard-page .dashboard-header p,
+    .admin-dashboard-page .dashboard-profile-welcome { margin-top: .25rem; font-size: .75rem; }
+    .admin-dashboard-page .dashboard-header .text-md-end { margin-top: .25rem; }
+    .admin-dashboard-page .dashboard-header .breadcrumb { font-size: .76rem; }
+}

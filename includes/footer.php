@@ -1,4 +1,4 @@
-    </div> <!-- End container -->
+    <?php if (empty($show_admin_sidebar)): ?></div> <!-- End container --><?php endif; ?>
 
     <footer>
         <div class="container text-center">
@@ -6,6 +6,7 @@
             <p class="mb-0 text-muted"><small>Developed By Ahmad Abiola</small></p>
         </div>
     </footer>
+    <?php if (!empty($show_admin_sidebar)): ?></div></div><?php endif; ?>
 
     <?php $defer_public_exam_scripts = function_exists('isPublicExamSession') && isPublicExamSession(); ?>
     <script <?php echo $defer_public_exam_scripts ? 'defer' : ''; ?> src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>

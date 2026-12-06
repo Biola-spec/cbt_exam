@@ -45,6 +45,20 @@
         @media (max-width: 991.98px) { .user-profile-photo { width: 28px; height: 28px; } }
         @media (max-width: 767.98px) { .school-name-full { display: none; } .school-name-mobile { display: inline; } .navbar-brand { max-width: calc(100% - 4.5rem); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } }
     </style>
+    <?php if (isLoggedIn() && getUserRole() === 'admin' && basename((string)($_SERVER['PHP_SELF'] ?? '')) !== 'dashboard.php'): ?>
+    <style>
+        .admin-shared-layout{display:flex;align-items:flex-start;gap:1.25rem;min-height:calc(100vh - 60px);padding:1.25rem;background:#f8f9fa}
+        .admin-shared-sidebar{position:sticky;top:1rem;flex:0 0 258px;width:258px}
+        .admin-shared-content{flex:1;min-width:0}
+        .admin-navigation-card{overflow:hidden;border:1px solid #dfe5ec;border-radius:.75rem;box-shadow:0 2px 9px rgba(27,48,74,.06)}
+        .admin-navigation-card .card-header{background:#fff;border-bottom:1px solid #dfe5ec;padding:.8rem 1rem}
+        .admin-navigation-card .list-group-item{padding:.62rem .85rem;color:#40566f;font-size:.9rem}
+        .admin-navigation-card .list-group-item i{width:1rem;color:#7890a8}
+        .admin-navigation-card .list-group-item.active{background:#343bb0;border-color:#343bb0;color:#fff;font-weight:700}
+        .admin-navigation-card .list-group-item.active i{color:#fff}
+        @media(max-width:767.98px){.admin-shared-layout{display:block;padding:.75rem}.admin-shared-sidebar{position:static;width:auto;margin-bottom:1rem}.admin-shared-content>.container{max-width:100%}}
+    </style>
+    <?php endif; ?>
 </head>
 <body class="<?php echo isset($body_class) ? htmlspecialchars($body_class) : ''; ?>">
     <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
@@ -172,4 +186,15 @@
             </div>
         </div>
     </nav>
+    <?php
+    $show_admin_sidebar = isLoggedIn() && getUserRole() === 'admin'
+        && strpos(str_replace('\\', '/', (string)($_SERVER['PHP_SELF'] ?? '')), '/admin/') !== false
+        && basename((string)($_SERVER['PHP_SELF'] ?? '')) !== 'dashboard.php';
+    if ($show_admin_sidebar):
+    ?>
+    <div class="admin-shared-layout">
+        <aside class="admin-shared-sidebar"><?php include __DIR__ . '/admin_navigation.php'; ?></aside>
+        <div class="admin-shared-content">
+    <?php else: ?>
     <div class="container mt-4">
+    <?php endif; ?>
