@@ -50,13 +50,17 @@
         .admin-shared-layout{display:flex;align-items:flex-start;gap:1.25rem;min-height:calc(100vh - 60px);padding:1.25rem;background:#f8f9fa}
         .admin-shared-sidebar{position:sticky;top:1rem;flex:0 0 258px;width:258px}
         .admin-shared-content{flex:1;min-width:0}
-        .admin-navigation-card{overflow:hidden;border:1px solid #dfe5ec;border-radius:.75rem;box-shadow:0 2px 9px rgba(27,48,74,.06)}
-        .admin-navigation-card .card-header{background:#fff;border-bottom:1px solid #dfe5ec;padding:.8rem 1rem}
-        .admin-navigation-card .list-group-item{padding:.62rem .85rem;color:#40566f;font-size:.9rem}
-        .admin-navigation-card .list-group-item i{width:1rem;color:#7890a8}
-        .admin-navigation-card .list-group-item.active{background:#343bb0;border-color:#343bb0;color:#fff;font-weight:700}
-        .admin-navigation-card .list-group-item.active i{color:#fff}
+        .admin-navigation-card{overflow:hidden;border:1px solid #e0eaf1;border-radius:11px;box-shadow:0 3px 12px rgba(16,42,67,.04)}
+        .admin-navigation-card .card-header{background:#fff;border-bottom:1px solid #e0eaf1;padding:.8rem 1rem}
+        .admin-navigation-card .list-group{padding:.4rem}
+        .admin-navigation-card .list-group-item{margin:2px 0;padding:.58rem .62rem;border:0;border-radius:7px!important;color:#405a70;font-size:.84rem;font-weight:580;line-height:1.4;transition:color .16s ease,background .16s ease,transform .16s ease}
+        .admin-navigation-card .list-group-item i{width:1.2rem;color:#6b8ca4;text-align:center}
+        .admin-navigation-card .list-group-item:hover{color:var(--brand-navy);background:var(--brand-sky-soft)}
+        .admin-navigation-card .list-group-item.active{background:var(--brand-navy);border-color:var(--brand-navy);color:#fff;font-weight:720;box-shadow:0 4px 10px rgba(11,37,69,.12)}
+        .admin-navigation-card .list-group-item.active i{color:var(--brand-sky-bright)}
+        .admin-navigation-card .list-group-item .badge{font-size:.72rem}
         @media(max-width:767.98px){.admin-shared-layout{display:block;padding:.75rem}.admin-shared-sidebar{position:static;width:auto;margin-bottom:1rem}.admin-shared-content>.container{max-width:100%}}
+        @media(max-width:420px){.admin-navigation-card .list-group-item{padding:.6rem .48rem;font-size:.81rem}}
     </style>
     <?php endif; ?>
 </head>
