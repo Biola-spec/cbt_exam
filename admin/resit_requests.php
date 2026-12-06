@@ -290,8 +290,21 @@ foreach ($requests as $request) {
 
         body > nav,
         body > footer,
-        .no-print {
+        .no-print,
+        .admin-shared-sidebar {
             display: none !important;
+        }
+
+        .admin-shared-layout {
+            display: block !important;
+            min-height: 0 !important;
+            padding: 0 !important;
+            background: #fff !important;
+        }
+
+        .admin-shared-content {
+            width: 100% !important;
+            margin: 0 !important;
         }
 
         .container {
