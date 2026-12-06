@@ -88,7 +88,7 @@ $logoUrl = $logoPath !== '' ? '../' . ltrim(preg_replace('#^\.\./#', '', $logoPa
                     <td class="numeric"><?php echo $i + 1; ?></td>
                     <td><?php echo htmlspecialchars($subject['subject_name']); ?></td>
                     <?php if ($subject['score_released']): ?>
-                        <td class="numeric"><?php echo number_format((float)$subject['score'], 2); ?><br><small><?php echo number_format((float)$subject['percentage'], 2); ?>%</small></td>
+                        <td class="numeric"><?php echo number_format((float)$subject['score'], 2); ?></td>
                         <td class="numeric"><?php echo htmlspecialchars($subject['grade']['grade_letter'] ?? '-'); ?></td>
                         <td><?php echo htmlspecialchars($subject['grade']['remark'] ?? 'Grade not configured'); ?></td>
                         <td class="status"><?php echo htmlspecialchars($subject['status']); ?></td>
