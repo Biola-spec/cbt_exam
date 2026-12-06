@@ -16,9 +16,14 @@ if ($familySchemaReady && $_SERVER['REQUEST_METHOD'] === 'POST') {
     else try {
         $action = $_POST['action'] ?? '';
         if ($action === 'create') {
-            $label = trim($_POST['family_label'] ?? '');
-            $result = familyAccessCreateOrReuseCode($db, $label, (int)getUserId());
-            $message = $result['created'] ? 'Family code created: ' . $result['code'] : 'This family already had a code. The existing code was reused: ' . $result['code'];
+            $labels = array_values(array_filter(array_map(static fn($label) => trim((string)$label), (array)($_POST['family_label'] ?? [])), static fn($label) => $label !== ''));
+            if (!$labels) throw new RuntimeException('Enter at least one family name.');
+            $results = [];
+            foreach ($labels as $label) {
+                $result = familyAccessCreateOrReuseCode($db, $label, (int)getUserId());
+                $results[] = $label . ': ' . $result['code'] . ($result['created'] ? ' (created)' : ' (existing code reused)');
+            }
+            $message = count($results) . ' family code' . (count($results) === 1 ? '' : 's') . " processed:\n" . implode("\n", $results);
         } elseif ($action === 'link') {
             $familyId = (int)($_POST['family_id'] ?? 0);
             $parseRefs = static function ($refs): array {
@@ -152,7 +157,7 @@ include '../includes/header.php';
 </ul>
 <div class="tab-content">
  <section class="tab-pane fade <?=$activeTab==='create'?'show active':''?> family-panel" id="create-family-panel" role="tabpanel" aria-labelledby="create-family-tab" tabindex="0">
-  <div class="card card-body family-panel-card"><div class="family-panel-title"><i class="fas fa-key"></i><div><h2>Create family code</h2><p>Generate a family code using the family name as its prefix.</p></div></div><form method="post" class="row g-3 align-items-end"><input type="hidden" name="csrf_token" value="<?=htmlspecialchars(termResultsCsrfToken())?>"><input type="hidden" name="action" value="create"><div class="col-md-7"><label class="form-label" for="family_label">Family label (required)</label><input id="family_label" name="family_label" class="form-control" placeholder="e.g. Muhammad Family" required></div><div class="col-md-3"><button class="btn btn-primary px-4"><i class="fas fa-wand-magic-sparkles me-1"></i>Generate code</button></div></form></div>
+ <div class="card card-body family-panel-card"><div class="family-panel-title"><i class="fas fa-key"></i><div><h2>Create family codes</h2><p>Add all family names, then generate their codes together.</p></div></div><form method="post" id="createFamilyCodesForm"><input type="hidden" name="csrf_token" value="<?=htmlspecialchars(termResultsCsrfToken())?>"><input type="hidden" name="action" value="create"><div id="family-label-list" class="d-grid gap-2"><div class="input-group family-label-row"><input name="family_label[]" class="form-control" placeholder="e.g. Muhammad Family" aria-label="Family name" required><button type="button" class="btn btn-outline-danger remove-family-label" aria-label="Remove family name" disabled><i class="fas fa-trash"></i></button></div></div><div class="d-flex flex-wrap gap-2 mt-3"><button type="button" class="btn btn-outline-primary" id="add-family-label"><i class="fas fa-plus me-1"></i>Add another</button><button class="btn btn-primary px-4"><i class="fas fa-wand-magic-sparkles me-1"></i>Generate all codes</button></div></form></div>
  </section>
  <section class="tab-pane fade <?=$activeTab==='link'?'show active':''?> family-panel" id="link-students-panel" role="tabpanel" aria-labelledby="link-students-tab" tabindex="0">
   <div class="card card-body family-panel-card"><div class="family-panel-title"><i class="fas fa-user-group"></i><div><h2>Link students</h2><p>Check the classes, then tick each student to link. The selection count updates as you go.</p></div></div>
@@ -185,6 +190,15 @@ include '../includes/header.php';
  </section>
 </div>
 <script>
+(function(){
+ const list=document.getElementById('family-label-list');
+ const add=document.getElementById('add-family-label');
+ if(!list||!add)return;
+ function refresh(){const rows=Array.from(list.querySelectorAll('.family-label-row'));rows.forEach(row=>row.querySelector('.remove-family-label').disabled=rows.length===1);}
+ add.addEventListener('click',()=>{const row=list.querySelector('.family-label-row').cloneNode(true);row.querySelector('input').value='';list.append(row);row.querySelector('input').focus();refresh();});
+ list.addEventListener('click',event=>{const button=event.target.closest('.remove-family-label');if(button&&list.querySelectorAll('.family-label-row').length>1){button.closest('.family-label-row').remove();refresh();}});
+ refresh();
+})();
 (function(){
  const allStudents=[...<?=json_encode(array_map(static fn($s)=>$s+['student_type'=>'student'],$students),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>,...<?=json_encode(array_map(static fn($s)=>$s+['student_type'=>'early_years'],$earlyYearsStudents),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?>];
  const classInputs=Array.from(document.querySelectorAll('.family-class-checkbox'));
