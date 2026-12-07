@@ -296,17 +296,35 @@ include '../includes/header.php';
 @media(max-width:767px){.term-score-entry h1{font-size:1.3rem}.term-score-entry .entry-heading{padding:1rem}}
 @media(max-width:767px){.term-score-entry .score-filter-panel{padding:1rem}.term-score-entry .filter-steps{font-size:.72rem;flex-wrap:wrap}}
 @media print{
-    @page{size:A4 landscape;margin:7mm}
+    @page{size:A4 landscape;margin:8mm}
+    html,body{width:100%!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important;background:#fff!important}
+    body>.wrapper,body>header,body>nav,body>footer,body>.main-footer{display:none!important}
+    main.term-score-entry{display:block!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important}
+    main.term-score-entry>*:not(#term-score-print-area){display:none!important}
     body *{visibility:hidden!important}
     #term-score-print-area,#term-score-print-area *{visibility:visible!important}
-    #term-score-print-area{position:absolute!important;left:0!important;top:0!important;width:100%!important;margin:0!important;border:0!important;box-shadow:none!important;overflow:visible!important}
+    #term-score-print-area{position:static!important;display:block!important;width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important;transform:none!important;background:#fff!important;break-before:auto!important;break-after:auto!important;page-break-before:auto!important;page-break-after:auto!important}
+    #term-score-print-area .card-header{display:block!important;padding:0 0 5mm!important;border:0!important;background:#fff!important;color:#111!important}
+    #term-score-print-area .card-header h5{font-size:14pt!important;margin:0 0 2mm!important}
+    #term-score-print-area .card-header .text-muted{font-size:9pt!important;color:#333!important}
     #term-score-print-area .no-print{display:none!important}
-    #term-score-print-area .table-responsive{overflow:visible!important;width:100%!important}
-    #term-score-print-area .table{width:100%!important;table-layout:auto;font-size:7pt}
-    #term-score-print-area th,#term-score-print-area td{padding:2px!important;white-space:normal!important}
-    #term-score-print-area input[type=number]{min-width:0!important;width:100%!important;min-height:0!important;height:auto!important;padding:1px!important;border:0!important;background:transparent!important;box-shadow:none!important;font-size:7pt!important;color:#111!important;appearance:textfield}
+    #term-score-print-area .mobile-component-picker{display:none!important}
+    #term-score-print-area .score-sheet-wrap{display:block!important;width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;border:0!important;border-radius:0!important;background:#fff!important}
+    #term-score-print-area .score-sheet{width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;min-width:0!important;max-width:none!important;table-layout:fixed!important;font-size:7pt!important;border-collapse:collapse!important;break-before:auto!important;break-after:auto!important;page-break-before:auto!important;page-break-after:auto!important}
+    #term-score-print-area .score-sheet .component-column,#term-score-print-area .score-sheet .release-cell{display:table-cell!important}
+    #term-score-print-area .score-sheet .student-column{width:25%!important}
+    #term-score-print-area .score-sheet .total-heading,#term-score-print-area .score-sheet .score-total{width:8%!important}
+    #term-score-print-area .score-sheet .release-cell{width:13%!important}
+    #term-score-print-area .score-sheet th,#term-score-print-area .score-sheet td{padding:2px!important;white-space:normal!important;overflow-wrap:anywhere!important;vertical-align:middle!important}
+    #term-score-print-area .score-sheet thead{display:table-header-group!important}
+    #term-score-print-area .score-sheet tfoot{display:table-footer-group!important}
+    #term-score-print-area .student-avatar,#term-score-print-area .student-id{display:none!important}
+    #term-score-print-area .student-identity{display:block!important}
+    #term-score-print-area .student-name{font-size:7pt!important;color:#111!important}
+    #term-score-print-area .score-max{font-size:6pt!important;color:#333!important}
+    #term-score-print-area input[type=number]{display:block!important;min-width:0!important;width:100%!important;max-width:100%!important;min-height:0!important;height:auto!important;padding:1px!important;border:0!important;background:transparent!important;box-shadow:none!important;font-size:7pt!important;color:#111!important;appearance:textfield}
     #term-score-print-area input[type=number]::-webkit-inner-spin-button,#term-score-print-area input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
-    #term-score-print-area tr{break-inside:avoid}
+    #term-score-print-area .score-sheet tbody,#term-score-print-area .score-sheet tr{break-inside:auto!important;page-break-inside:auto!important;break-after:auto!important;page-break-after:auto!important}
 }
 </style>
 <main class="container-fluid py-4 term-score-entry">
