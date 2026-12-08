@@ -66,6 +66,7 @@ $students = [];
 $components = [];
 $scoreMap = [];
 $releaseMap = [];
+$periodId = 0;
 $periodStatus = 'Not started';
 $caCount = 3; $examCount = 1;
 if ($classId && $sessionId) {
@@ -90,18 +91,18 @@ if ($classId && $sessionId) {
     while ($row = $rows->fetch_assoc()) $students[(int)$row['id']] = $row;
     $stmt->close();
 
-    $stmt = $mysqli->prepare('SELECT status FROM result_periods WHERE class_id=? AND session_id=? AND term=?');
+    $stmt = $mysqli->prepare('SELECT id,status FROM result_periods WHERE class_id=? AND session_id=? AND term=?');
     $stmt->bind_param('iii', $classId, $sessionId, $term); $stmt->execute(); $period = $stmt->get_result()->fetch_assoc(); $stmt->close();
-    if ($period) $periodStatus = ucfirst($period['status']);
+    if ($period) { $periodId = (int)$period['id']; $periodStatus = ucfirst($period['status']); }
 
-    if ($subjects) {
+    if ($subjects && $periodId) {
         $sql = "SELECT ts.student_id,ts.subject_id,ts.release_status,tsi.component_type,tsi.component_number,tsi.score
-            FROM term_scores ts JOIN result_periods rp ON rp.id=ts.period_id
+            FROM term_scores ts
             LEFT JOIN term_score_items tsi ON tsi.term_score_id=ts.id
             JOIN users u ON u.id=ts.student_id AND u.is_active=1
-            WHERE rp.class_id=? AND rp.session_id=? AND rp.term=?";
+            WHERE ts.period_id=? ORDER BY ts.student_id,ts.subject_id,tsi.component_type,tsi.component_number";
         $stmt = $mysqli->prepare($sql);
-        $stmt->bind_param('iii', $classId, $sessionId, $term); $stmt->execute(); $rows = $stmt->get_result();
+        $stmt->bind_param('i', $periodId); $stmt->execute(); $rows = $stmt->get_result();
         while ($row = $rows->fetch_assoc()) {
             $sid=(int)$row['student_id']; $subid=(int)$row['subject_id'];
             $releaseMap[$sid][$subid] = $row['release_status'];
