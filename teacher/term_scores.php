@@ -185,6 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $message=$nextStatus==='submitted'?'Scores submitted for admin approval. Blank score cells will remain marked incomplete for review.':'Draft saved.';
         } catch(Throwable $e) {
             if ($transactionActive) $mysqli->rollback();
+            if ($e instanceof mysqli_sql_exception) logMessage('Term score save failed: ' . $e->getMessage(), 'ERROR');
             $message=$e instanceof mysqli_sql_exception?'Scores could not be saved. Confirm the term-results database tables have been installed.':$e->getMessage();
         }
     }
