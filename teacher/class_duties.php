@@ -20,7 +20,7 @@ $message = '';
 $classes = [];
 $sessions = termResultsSessionRows($mysqli);
 $categories = [];
-$categoryResult = $mysqli->query("SELECT id, domain, label FROM class_report_categories WHERE is_active=1 ORDER BY FIELD(domain,'affective','psychomotor','locomotor'), sort_order, label");
+$categoryResult = $mysqli->query("SELECT id, domain, label FROM class_report_categories WHERE is_active=1 ORDER BY FIELD(domain,'cognitive','affective','psychomotor'), sort_order, label");
 while ($row = $categoryResult->fetch_assoc()) $categories[] = $row;
 if (!$selectedSession) foreach ($sessions as $session) if ((int)$session['is_current'] === 1) $selectedSession = (int)$session['id'];
 $schoolDaysOpen = 0;
@@ -314,7 +314,7 @@ include '../includes/header.php';
         <?php elseif (!$students): ?><div class="alert alert-light border">No students are enrolled in this class.</div>
         <?php else: ?>
             <?php if ($mode === 'ratings'): ?>
-                <?php $ratingDomains = ['affective' => 'Affective', 'psychomotor' => 'Psychomotor', 'locomotor' => 'Locomotor']; ?>
+                <?php $ratingDomains = ['cognitive' => 'Cognitive', 'affective' => 'Affective', 'psychomotor' => 'Psychomotor']; ?>
                 <div class="card mb-3 rating-student-list"><div class="card-header d-flex justify-content-between flex-wrap gap-2"><strong><?php echo htmlspecialchars($classes[array_search($selectedClass, $authorizedClassIds, true)]['name'] ?? 'Class'); ?> · Select a student to enter ratings</strong><span class="small text-muted"><?php echo htmlspecialchars(termLabel($selectedTerm)); ?> · <?php echo $schoolDaysOpen; ?> days opened</span></div>
                     <div class="list-group list-group-flush"><?php foreach ($students as $index => $student): $studentId = (int)$student['id']; $ratedCount = 0; foreach ($categories as $category) if (isset($savedRatings[$studentId][(int)$category['id']])) $ratedCount++; ?>
                         <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-3" data-bs-toggle="modal" data-bs-target="#ratings-student-<?php echo $studentId; ?>"><span><span class="text-muted me-2"><?php echo $index + 1; ?>.</span><strong><?php echo htmlspecialchars($student['full_name']); ?></strong><small class="d-block text-muted ms-4"><?php echo htmlspecialchars($student['admission_number'] ?: 'No admission number'); ?></small></span><span class="badge <?php echo $ratedCount === count($categories) ? 'text-bg-success' : 'text-bg-light'; ?>"><?php echo $ratedCount; ?>/<?php echo count($categories); ?> rated <i class="fas fa-chevron-right ms-2"></i></span></button>

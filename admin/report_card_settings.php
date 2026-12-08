@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($action === 'add_category') {
                 $domain = (string)($_POST['domain'] ?? '');
                 $label = trim((string)($_POST['label'] ?? ''));
-                if (!in_array($domain, ['affective', 'psychomotor', 'locomotor'], true) || $label === '' || mb_strlen($label) > 80) throw new RuntimeException('Choose a skill group and enter a category name up to 80 characters.');
+                if (!in_array($domain, ['cognitive', 'affective', 'psychomotor'], true) || $label === '' || mb_strlen($label) > 80) throw new RuntimeException('Choose a skill group and enter a category name up to 80 characters.');
                 $sortOrder = max(0, (int)($_POST['sort_order'] ?? 0));
                 $adminId = (int)getUserId();
                 $stmt = $mysqli->prepare('INSERT INTO class_report_categories (domain, label, sort_order, created_by) VALUES (?, ?, ?, ?)');
@@ -121,7 +121,7 @@ include '../includes/header.php';
     <?php endif; ?>
     <section class="mb-4"><h2 class="h5">Report card skills</h2><p class="text-muted">Set the skill fields class teachers rate for every student. Ratings use a 1–5 scale; deactivating a field keeps past report cards intact.</p>
         <form method="post" class="card card-body mb-3"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(termResultsCsrfToken()); ?>"><input type="hidden" name="action" value="add_category"><div class="row g-3 align-items-end">
-            <div class="col-md-4"><label class="form-label" for="domain">Skill group</label><select class="form-select" id="domain" name="domain"><option value="affective">Affective skills</option><option value="psychomotor">Psychomotor skills</option><option value="locomotor">Locomotor skills</option></select></div>
+            <div class="col-md-4"><label class="form-label" for="domain">Skill group</label><select class="form-select" id="domain" name="domain"><option value="cognitive">Cognitive skills</option><option value="affective">Affective skills</option><option value="psychomotor">Psychomotor skills</option></select></div>
             <div class="col-md-5"><label class="form-label" for="label">Custom skill name</label><input class="form-control" id="label" name="label" maxlength="80" placeholder="e.g. Handwriting" required></div>
             <div class="col-md-1"><label class="form-label" for="sort_order">Order</label><input class="form-control" type="number" min="0" id="sort_order" name="sort_order" value="0"></div>
             <div class="col-md-2"><button class="btn btn-primary w-100" type="submit"><i class="fas fa-plus me-1"></i> Add skill</button></div>
