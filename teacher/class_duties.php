@@ -273,13 +273,14 @@ include '../includes/header.php';
 .rating-student-list .list-group-item { font-size: .9rem; }
 .rating-entry-modal .modal-dialog { height: calc(100vh - 1rem); height: calc(100dvh - 1rem); max-height: calc(100vh - 1rem); max-height: calc(100dvh - 1rem); margin: .5rem auto; }
 .rating-entry-modal .modal-content { display: flex; max-height: 100%; overflow: hidden; }
+.rating-entry-modal form { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .rating-entry-modal .modal-header, .rating-entry-modal .modal-footer { flex: 0 0 auto; padding: .65rem .9rem; }
 .rating-entry-modal .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto !important; overscroll-behavior: contain; padding: .75rem .9rem; font-size: .84rem; }
 .rating-entry-modal .modal-title { font-size: 1rem; }
 .rating-entry-modal h3 { font-size: .86rem; }
 .rating-entry-modal .form-label, .rating-entry-modal .fw-semibold { font-size: .82rem; }
 .rating-entry-modal .form-control { min-height: 36px; padding: .35rem .55rem; font-size: .85rem; }
-.rating-entry-modal .skill-rating-row { padding: .5rem 0 !important; }
+.rating-entry-modal .skill-rating-row { display: flex; flex-direction: column; align-items: flex-start; padding: .5rem 0 !important; }
 .rating-entry-modal .skill-rating-row .btn { width: 36px !important; height: 36px !important; padding: .35rem !important; font-size: .82rem; }
 .rating-entry-modal .modal-footer .btn { padding: .38rem .65rem; font-size: .82rem; }
 </style>
