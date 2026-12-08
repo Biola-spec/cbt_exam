@@ -124,8 +124,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $authoritativeResitScores=completedResitScores($mysqli,$classId,$subjectId,$selectedSession,$term,$maxScores);
             $lockedLinkedScores=completedLinkedExamScores($mysqli,$classId,$subjectId,$selectedSession,$term);
             $submitted = ($_POST['save_action'] ?? '') === 'submit';
-            $submissionComment = trim((string)($_POST['submission_comment'] ?? ''));
-            if ($submitted && ($submissionComment === '' || mb_strlen($submissionComment) > 2000)) throw new RuntimeException('Enter a comment of up to 2,000 characters before submitting for approval.');
             $studentsStmt=$mysqli->prepare("SELECT id FROM users WHERE role='student' AND is_active=1 AND class_id=? ORDER BY full_name");
             $studentsStmt->bind_param('i',$classId); $studentsStmt->execute(); $studentRes=$studentsStmt->get_result(); $studentIds=[];
             while($student=$studentRes->fetch_assoc()) $studentIds[]=(int)$student['id'];
@@ -176,10 +174,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $scoreStmt->close(); $componentStmt->close(); $releaseStmt->close();
             $nextStatus = $submitted ? 'submitted' : 'draft';
-            $stmt=$mysqli->prepare('UPDATE result_periods SET status=?, submitted_at=?, submission_comment=? WHERE id=?');
+            $stmt=$mysqli->prepare('UPDATE result_periods SET status=?, submitted_at=? WHERE id=?');
             $submittedAt=$nextStatus==='submitted'?date('Y-m-d H:i:s'):null;
-            $commentToSave=$submitted?$submissionComment:null;
-            $stmt->bind_param('sssi',$nextStatus,$submittedAt,$commentToSave,$periodId); $stmt->execute(); $stmt->close();
+            $stmt->bind_param('ssi',$nextStatus,$submittedAt,$periodId); $stmt->execute(); $stmt->close();
             $mysqli->commit();
             $transactionActive=false;
             $message=$nextStatus==='submitted'?'Scores submitted for admin approval. Blank score cells will remain marked incomplete for review.':'Draft saved.';
@@ -412,7 +409,7 @@ include '../includes/header.php';
         </tr>
         <?php endforeach;?>
         </tbody></table></div>
-        <div class="card-footer no-print"><label class="form-label fw-semibold" for="submission-comment">Comment for approval <span class="text-danger">*</span></label><textarea class="form-control mb-2" id="submission-comment" name="submission_comment" rows="2" maxlength="2000" placeholder="Add a comment for the administrator before submitting these scores for approval." required></textarea><?php if($hasReleasedScores):?><div class="small text-muted">Score fields are editable. Saving changes clears the existing release and returns the scores to draft or submits them for approval.</div><?php endif;?><div class="d-flex gap-2 justify-content-end mt-2"><button class="btn btn-outline-primary" name="save_action" value="draft" formnovalidate><i class="fas fa-save me-1"></i> Save scores</button><?php if($isClassTeacher||getUserRole()==='admin'):?><button class="btn btn-success" name="save_action" value="submit"><i class="fas fa-paper-plane me-1"></i> Submit for approval</button><?php endif;?></div></div></form>
+        <div class="card-footer no-print"><?php if($hasReleasedScores):?><div class="small text-muted mb-2">Score fields are editable. Saving changes clears the existing release and returns the scores to draft or submits them for approval.</div><?php endif;?><div class="d-flex gap-2 justify-content-end"><button class="btn btn-outline-primary" name="save_action" value="draft"><i class="fas fa-save me-1"></i> Save scores</button><?php if($isClassTeacher||getUserRole()==='admin'):?><button class="btn btn-success" name="save_action" value="submit"><i class="fas fa-paper-plane me-1"></i> Submit for approval</button><?php endif;?></div></div></form>
     <script>
     (function(){
         const componentSelect=document.getElementById('mobile-score-component');

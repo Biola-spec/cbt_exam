@@ -261,7 +261,7 @@ if ($selectedSession) {
     $stmt->bind_param('i', $selectedSession); $stmt->execute();
     $res = $stmt->get_result(); while ($row = $res->fetch_assoc()) $componentSettings[(int)$row['class_id']][$row['component_type']][(int)$row['component_number']] = $row;
     $stmt->close();
-    $stmt = $mysqli->prepare("SELECT rp.id, rp.class_id, rp.term, rp.status, rp.submission_comment, rp.updated_at, c.name AS class_name, s.name AS session_name,
+    $stmt = $mysqli->prepare("SELECT rp.id, rp.class_id, rp.term, rp.status, rp.updated_at, c.name AS class_name, s.name AS session_name,
         (SELECT COUNT(*) FROM term_scores ts WHERE ts.period_id=rp.id) AS score_count,
         (SELECT COUNT(*) FROM term_scores ts WHERE ts.period_id=rp.id AND ts.release_status='approved') AS released_count,
         (SELECT COUNT(*) FROM term_scores ts WHERE ts.period_id=rp.id AND ts.release_status='submitted') AS pending_count
@@ -372,8 +372,8 @@ include '../includes/header.php';
     </div>
     <div class="tab-pane fade <?php echo $activeTab==='term-sheets-pane'?'show active':''; ?>" id="term-sheets-pane" role="tabpanel" aria-labelledby="term-sheets-tab" tabindex="0">
     <section class="card mt-3"><div class="card-header"><h5 class="mb-0">Term result sheets</h5></div><div class="card-body">
-        <?php if (!$periods): ?><p class="text-muted mb-0">No term sheets have been started for this session.</p><?php else: ?><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Class</th><th>Term</th><th>Scores entered</th><th>Released</th><th>Awaiting release</th><th>Teacher comment</th><th>Updated</th><th></th></tr></thead><tbody>
-        <?php foreach ($periods as $period): ?><tr><td><?php echo htmlspecialchars($period['class_name']); ?></td><td><?php echo htmlspecialchars(termLabel((int)$period['term'])); ?></td><td><?php echo (int)$period['score_count']; ?></td><td><span class="badge bg-success"><?php echo (int)$period['released_count']; ?></span></td><td><span class="badge bg-primary"><?php echo (int)$period['pending_count']; ?></span></td><td><?php echo trim((string)$period['submission_comment'])!==''?nl2br(htmlspecialchars($period['submission_comment'])):'<span class="text-muted">—</span>'; ?></td><td><?php echo htmlspecialchars(date('M j, Y H:i', strtotime($period['updated_at']))); ?></td><td><a class="btn btn-sm btn-outline-primary" href="term_results_view.php?period_id=<?php echo (int)$period['id']; ?>"><i class="fas fa-clipboard-check me-1"></i> Review individual results</a></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+        <?php if (!$periods): ?><p class="text-muted mb-0">No term sheets have been started for this session.</p><?php else: ?><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Class</th><th>Term</th><th>Scores entered</th><th>Released</th><th>Awaiting release</th><th>Updated</th><th></th></tr></thead><tbody>
+        <?php foreach ($periods as $period): ?><tr><td><?php echo htmlspecialchars($period['class_name']); ?></td><td><?php echo htmlspecialchars(termLabel((int)$period['term'])); ?></td><td><?php echo (int)$period['score_count']; ?></td><td><span class="badge bg-success"><?php echo (int)$period['released_count']; ?></span></td><td><span class="badge bg-primary"><?php echo (int)$period['pending_count']; ?></span></td><td><?php echo htmlspecialchars(date('M j, Y H:i', strtotime($period['updated_at']))); ?></td><td><a class="btn btn-sm btn-outline-primary" href="term_results_view.php?period_id=<?php echo (int)$period['id']; ?>"><i class="fas fa-clipboard-check me-1"></i> Review individual results</a></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
     </div></section>
     </div>
     </div>

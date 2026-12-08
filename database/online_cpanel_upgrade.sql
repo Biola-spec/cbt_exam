@@ -127,7 +127,6 @@ CREATE TABLE IF NOT EXISTS result_periods (
     term TINYINT UNSIGNED NOT NULL,
     status ENUM('draft','submitted','approved','recalled') NOT NULL DEFAULT 'draft',
     submitted_at DATETIME NULL,
-    submission_comment TEXT NULL,
     approved_by INT NULL,
     approved_at DATETIME NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -144,7 +143,6 @@ CREATE TABLE IF NOT EXISTS term_scores (
     subject_id INT NOT NULL,
     teacher_id INT NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    submission_comment TEXT NULL,
     UNIQUE KEY uq_term_score (period_id, student_id, subject_id),
     KEY idx_term_scores_student (student_id, period_id),
     CONSTRAINT fk_term_score_period FOREIGN KEY (period_id) REFERENCES result_periods(id) ON DELETE CASCADE,
@@ -164,16 +162,6 @@ PREPARE term_score_release_status_stmt FROM @term_score_release_status_sql;
 EXECUTE term_score_release_status_stmt;
 DEALLOCATE PREPARE term_score_release_status_stmt;
 
-SET @has_term_score_submission_comment = (
-    SELECT COUNT(*) FROM information_schema.COLUMNS
-    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'term_scores' AND COLUMN_NAME = 'submission_comment'
-);
-SET @term_score_submission_comment_sql = IF(@has_term_score_submission_comment = 0,
-    'ALTER TABLE term_scores ADD COLUMN submission_comment TEXT NULL AFTER release_status',
-    'SELECT 1');
-PREPARE term_score_submission_comment_stmt FROM @term_score_submission_comment_sql;
-EXECUTE term_score_submission_comment_stmt;
-DEALLOCATE PREPARE term_score_submission_comment_stmt;
 
 SET @has_term_score_released_by = (
     SELECT COUNT(*) FROM information_schema.COLUMNS
