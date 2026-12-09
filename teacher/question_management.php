@@ -54,6 +54,15 @@ try {
     $exam_id = isset($_GET['exam_id']) ? (int)$_GET['exam_id'] : 0;
     $class_id = isset($_GET['class_id']) ? (int)$_GET['class_id'] : 0;
     $subject_id = isset($_GET['subject_id']) ? (int)$_GET['subject_id'] : 0;
+    $entrance_editor = (($_GET['entrance'] ?? '') === '1');
+    if (!$entrance_editor) {
+        $contextStmt = $mysqli->prepare("SELECT
+            EXISTS(SELECT 1 FROM exam_subjects es WHERE es.exam_id=? AND es.class_id=? AND es.subject_id=? AND NOT EXISTS (SELECT 1 FROM entrance_exams ee WHERE ee.exam_subject_id=es.id)) AS is_regular,
+            EXISTS(SELECT 1 FROM exam_subjects es JOIN entrance_exams ee ON ee.exam_subject_id=es.id WHERE es.exam_id=? AND es.class_id=? AND es.subject_id=?) AS is_entrance");
+        $contextStmt->bind_param('iiiiii', $exam_id, $class_id, $subject_id, $exam_id, $class_id, $subject_id);
+        $contextStmt->execute(); $context = $contextStmt->get_result()->fetch_assoc(); $contextStmt->close();
+        $entrance_editor = !empty($context['is_entrance']) && empty($context['is_regular']);
+    }
     
     // Validate parameters
     if (!$exam_id || !$class_id || !$subject_id) {
@@ -69,7 +78,9 @@ try {
                           JOIN classes c ON es.class_id = c.id
                           JOIN subjects s ON es.subject_id = s.id
                           WHERE es.exam_id = ? AND es.class_id = ? AND es.subject_id = ?
-                            AND EXISTS (SELECT 1 FROM entrance_exams entrance_match WHERE entrance_match.exam_subject_id = es.id)
+                            AND ".($entrance_editor
+                                ? "EXISTS (SELECT 1 FROM entrance_exams entrance_match WHERE entrance_match.exam_subject_id = es.id)"
+                                : "NOT EXISTS (SELECT 1 FROM entrance_exams entrance_match WHERE entrance_match.exam_subject_id = es.id)")."
                           ORDER BY es.id DESC LIMIT 1");
     $stmt->bind_param("iii", $exam_id, $class_id, $subject_id);
     $stmt->execute();
