@@ -68,7 +68,9 @@ try {
                           JOIN exams e ON es.exam_id = e.id
                           JOIN classes c ON es.class_id = c.id
                           JOIN subjects s ON es.subject_id = s.id
-                          WHERE es.exam_id = ? AND es.class_id = ? AND es.subject_id = ?");
+                          WHERE es.exam_id = ? AND es.class_id = ? AND es.subject_id = ?
+                            AND EXISTS (SELECT 1 FROM entrance_exams entrance_match WHERE entrance_match.exam_subject_id = es.id)
+                          ORDER BY es.id DESC LIMIT 1");
     $stmt->bind_param("iii", $exam_id, $class_id, $subject_id);
     $stmt->execute();
     $result = $stmt->get_result();
