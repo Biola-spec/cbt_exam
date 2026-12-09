@@ -54,11 +54,22 @@ try {
     }
 
     // Get the actual number of questions and marks in this exam
-    $stmt = $mysqli->prepare("SELECT COUNT(*) as total,
-                          SUM(CASE WHEN COALESCE(question_type, 'objective') = 'objective' THEN 1 ELSE 0 END) as objective_total,
-                          COALESCE(SUM(CASE WHEN question_type = 'theory' THEN theory_marks ELSE 0 END), 0) as theory_total_marks
-                          FROM questions WHERE exam_subject_id = ?");
-    $stmt->bind_param("i", $attempt['exam_subject_id']);
+    $interviewCheck = $mysqli->prepare("SELECT 1 FROM entrance_exams WHERE exam_subject_id=? AND candidate_type='teacher' LIMIT 1");
+    $interviewCheck->bind_param('i', $attempt['exam_subject_id']); $interviewCheck->execute();
+    $isTeacherInterview = (bool)$interviewCheck->get_result()->fetch_row(); $interviewCheck->close();
+    $questionStatsSql = $isTeacherInterview
+        ? "SELECT COUNT(DISTINCT q.id) as total,
+                  SUM(CASE WHEN COALESCE(q.question_type, 'objective') = 'objective' THEN 1 ELSE 0 END) as objective_total,
+                  COALESCE(SUM(CASE WHEN q.question_type = 'theory' THEN q.theory_marks ELSE 0 END), 0) as theory_total_marks
+           FROM questions q JOIN exam_subjects qes ON qes.id=q.exam_subject_id JOIN entrance_exams qee ON qee.exam_subject_id=qes.id
+           WHERE qes.exam_id=? AND qee.candidate_type='teacher'"
+        : "SELECT COUNT(*) as total,
+                  SUM(CASE WHEN COALESCE(question_type, 'objective') = 'objective' THEN 1 ELSE 0 END) as objective_total,
+                  COALESCE(SUM(CASE WHEN question_type = 'theory' THEN theory_marks ELSE 0 END), 0) as theory_total_marks
+           FROM questions WHERE exam_subject_id = ?";
+    $stmt = $mysqli->prepare($questionStatsSql);
+    $questionStatsId = $isTeacherInterview ? (int)$attempt['exam_id'] : (int)$attempt['exam_subject_id'];
+    $stmt->bind_param("i", $questionStatsId);
     $stmt->execute();
     $result = $stmt->get_result();
     $question_stats = $result->fetch_assoc();

@@ -222,12 +222,12 @@ try {
     $interviewStmt->bind_param('i', $exam_subject_id); $interviewStmt->execute();
     $interview_exam_id = (int)($interviewStmt->get_result()->fetch_assoc()['id'] ?? 0); $interviewStmt->close();
 
-    // Interview questions are owned directly by the interview exam. Standard
-    // school exams continue to load questions through their exam subject.
+    // Load the complete interview as one exam, even if older question records
+    // were saved under a different subject section inside that exam.
     $question_count_stmt = $interview_exam_id
-        ? $mysqli->prepare("SELECT COUNT(*) AS question_count FROM questions WHERE entrance_exam_id = ?")
+        ? $mysqli->prepare("SELECT COUNT(DISTINCT q.id) AS question_count FROM questions q JOIN exam_subjects qes ON qes.id=q.exam_subject_id JOIN entrance_exams qee ON qee.exam_subject_id=qes.id WHERE qes.exam_id=? AND qee.candidate_type='teacher'")
         : $mysqli->prepare("SELECT COUNT(*) AS question_count FROM questions WHERE exam_subject_id = ?");
-    $question_scope_id = $interview_exam_id ?: $exam_subject_id;
+    $question_scope_id = $interview_exam_id ? (int)$exam_subject['exam_id'] : $exam_subject_id;
     $question_count_stmt->bind_param("i", $question_scope_id);
     $question_count_stmt->execute();
     $linked_question_count = (int)$question_count_stmt->get_result()->fetch_assoc()['question_count'];
@@ -299,7 +299,7 @@ try {
     
     if (!$attempt) {
         $stmt = $mysqli->prepare($interview_exam_id
-            ? "SELECT COUNT(*) as count FROM questions WHERE entrance_exam_id = ?"
+            ? "SELECT COUNT(DISTINCT q.id) as count FROM questions q JOIN exam_subjects qes ON qes.id=q.exam_subject_id JOIN entrance_exams qee ON qee.exam_subject_id=qes.id WHERE qes.exam_id=? AND qee.candidate_type='teacher'"
             : "SELECT COUNT(*) as count FROM questions WHERE exam_subject_id = ?");
         $stmt->bind_param("i", $question_scope_id);
         $stmt->execute();
@@ -323,7 +323,7 @@ try {
     $all_questions = [];
     // Order by order_position to ensure original_number matches the teacher's intended sequence
     $stmt = $mysqli->prepare($interview_exam_id
-        ? "SELECT id, exam_subject_id, question_text, question_type, option_a, option_b, option_c, option_d, option_e, option_f, correct_answer, theory_marks, marking_scheme, created_by, created_at, order_position FROM questions WHERE entrance_exam_id = ? ORDER BY order_position ASC, id ASC"
+        ? "SELECT DISTINCT q.id, q.exam_subject_id, q.question_text, q.question_type, q.option_a, q.option_b, q.option_c, q.option_d, q.option_e, q.option_f, q.correct_answer, q.theory_marks, q.marking_scheme, q.created_by, q.created_at, q.order_position FROM questions q JOIN exam_subjects qes ON qes.id=q.exam_subject_id JOIN entrance_exams qee ON qee.exam_subject_id=qes.id WHERE qes.exam_id=? AND qee.candidate_type='teacher' ORDER BY q.order_position ASC, q.id ASC"
         : "SELECT id, exam_subject_id, question_text, question_type, option_a, option_b, option_c, option_d, option_e, option_f, correct_answer, theory_marks, marking_scheme, created_by, created_at, order_position FROM questions WHERE exam_subject_id = ? ORDER BY order_position ASC, id ASC");
     $stmt->bind_param("i", $question_scope_id);
     $stmt->execute();
