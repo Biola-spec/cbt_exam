@@ -23,7 +23,8 @@ try {
     
     // Get exam attempt details with class information
     $stmt = $mysqli->prepare("SELECT ea.*, e.title as exam_title, e.is_published AS exam_published, es.is_published AS subject_published,
-                          c.name as class_name, s.name as subject_name, c.marks_per_question,
+                          c.name as class_name, s.name as subject_name,
+                          COALESCE((SELECT ee.marks_per_question FROM entrance_exams ee WHERE ee.exam_subject_id=es.id LIMIT 1),c.marks_per_question) AS marks_per_question,
                           rr.penalty_percentage, rr.id AS resit_request_id
                           FROM exam_attempts ea
                           JOIN exams e ON ea.exam_id = e.id

@@ -408,7 +408,7 @@ try {
         $update_incorrect_stmt->close();
         
         // Get marks per question for this class with caching
-        $marks_cache_key = "marks_{$exam_subject['class_id']}";
+        $marks_cache_key = "marks_{$exam_subject_id}";
         
         if (isset($exam_cache[$marks_cache_key]) && 
             isset($exam_cache_time[$marks_cache_key]) && 
@@ -419,8 +419,8 @@ try {
             
         } else {
             $marks_per_question = 1.00; // Default value
-            $stmt = $mysqli->prepare("SELECT marks_per_question FROM classes WHERE id = ?");
-            $stmt->bind_param("i", $exam_subject['class_id']);
+            $stmt = $mysqli->prepare("SELECT COALESCE((SELECT ee.marks_per_question FROM entrance_exams ee WHERE ee.exam_subject_id = ? LIMIT 1), c.marks_per_question) AS marks_per_question FROM classes c WHERE c.id = ?");
+            $stmt->bind_param("ii", $exam_subject_id, $exam_subject['class_id']);
             $stmt->execute();
             $result = $stmt->get_result();
             if ($row = $result->fetch_assoc()) {
@@ -594,7 +594,7 @@ try {
         $update_incorrect_stmt->close();
         
         // Get marks per question for this class with caching
-        $marks_cache_key = "marks_{$exam_subject['class_id']}";
+        $marks_cache_key = "marks_{$exam_subject_id}";
         
         if (isset($exam_cache[$marks_cache_key]) && 
             isset($exam_cache_time[$marks_cache_key]) && 
@@ -605,8 +605,8 @@ try {
             
         } else {
             $marks_per_question = 1.00; // Default value
-            $stmt = $mysqli->prepare("SELECT marks_per_question FROM classes WHERE id = ?");
-            $stmt->bind_param("i", $exam_subject['class_id']);
+            $stmt = $mysqli->prepare("SELECT COALESCE((SELECT ee.marks_per_question FROM entrance_exams ee WHERE ee.exam_subject_id = ? LIMIT 1), c.marks_per_question) AS marks_per_question FROM classes c WHERE c.id = ?");
+            $stmt->bind_param("ii", $exam_subject_id, $exam_subject['class_id']);
             $stmt->execute();
             $result = $stmt->get_result();
             if ($row = $result->fetch_assoc()) {
