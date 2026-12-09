@@ -218,6 +218,19 @@ try {
     // Get time limit
     $time_limit = $exam_subject['time_limit'];
 
+    // Never create a zero-question attempt. This commonly points to questions
+    // being saved against a different exam section than the published one.
+    $question_count_stmt = $mysqli->prepare("SELECT COUNT(*) AS question_count FROM questions WHERE exam_subject_id = ?");
+    $question_count_stmt->bind_param("i", $exam_subject_id);
+    $question_count_stmt->execute();
+    $linked_question_count = (int)$question_count_stmt->get_result()->fetch_assoc()['question_count'];
+    $question_count_stmt->close();
+    if ($linked_question_count === 0) {
+        http_response_code(409);
+        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Exam not ready</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head><body class="bg-light"><main class="container py-5"><div class="card mx-auto" style="max-width:620px"><div class="card-body p-4"><h1 class="h4">' . htmlspecialchars($exam_subject['exam_title']) . '</h1><div class="alert alert-warning mt-3">This published exam section has no questions linked to it yet. Please contact the exam administrator.</div><a class="btn btn-primary" href="' . ($public_exam_access ? 'public_exams.php' : 'dashboard.php?tab=available') . '">Back to available exams</a></div></div></main></body></html>';
+        exit();
+    }
+
     // --- GET ATTEMPT LOGIC ---
     // Earlier logout handling incorrectly set submitted_at without calculating a score.
     // Restore those interrupted attempts so students can resume them; elapsed time
