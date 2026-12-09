@@ -273,6 +273,18 @@ try {
     $stmt->execute();
     $attempt = $stmt->get_result()->fetch_assoc();
 
+    // Repair an active attempt created by the old zero-question path. Once its
+    // interview questions are linked, restart its clock and question total so
+    // the candidate can continue with the now-valid exam.
+    if ($attempt && (int)$attempt['total_questions'] === 0 && $linked_question_count > 0) {
+        $stmt = $mysqli->prepare("UPDATE exam_attempts SET total_questions=?,started_at=NOW(),submitted_at=NULL,score=NULL,score_released_at=NULL WHERE id=? AND submitted_at IS NULL");
+        $stmt->bind_param('ii', $linked_question_count, $attempt['id']);
+        $stmt->execute();
+        $stmt->close();
+        $attempt['total_questions'] = $linked_question_count;
+        $attempt['started_at'] = date('Y-m-d H:i:s');
+    }
+
     $schedule_state = examScheduleState($exam_subject['availability_start'] ?? null, $exam_subject['availability_end'] ?? null);
     if ($schedule_state === 'upcoming' || (!$attempt && $schedule_state !== 'open')) {
         http_response_code(403);
