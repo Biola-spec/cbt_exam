@@ -217,11 +217,18 @@ try {
 
     // Get time limit
     $time_limit = $exam_subject['time_limit'];
+    $interview_exam_id = 0;
+    $interviewStmt = $mysqli->prepare("SELECT id FROM entrance_exams WHERE exam_subject_id=? AND candidate_type='teacher' LIMIT 1");
+    $interviewStmt->bind_param('i', $exam_subject_id); $interviewStmt->execute();
+    $interview_exam_id = (int)($interviewStmt->get_result()->fetch_assoc()['id'] ?? 0); $interviewStmt->close();
 
-    // Never create a zero-question attempt. This commonly points to questions
-    // being saved against a different exam section than the published one.
-    $question_count_stmt = $mysqli->prepare("SELECT COUNT(*) AS question_count FROM questions WHERE exam_subject_id = ?");
-    $question_count_stmt->bind_param("i", $exam_subject_id);
+    // Interview questions are owned directly by the interview exam. Standard
+    // school exams continue to load questions through their exam subject.
+    $question_count_stmt = $interview_exam_id
+        ? $mysqli->prepare("SELECT COUNT(*) AS question_count FROM questions WHERE entrance_exam_id = ?")
+        : $mysqli->prepare("SELECT COUNT(*) AS question_count FROM questions WHERE exam_subject_id = ?");
+    $question_scope_id = $interview_exam_id ?: $exam_subject_id;
+    $question_count_stmt->bind_param("i", $question_scope_id);
     $question_count_stmt->execute();
     $linked_question_count = (int)$question_count_stmt->get_result()->fetch_assoc()['question_count'];
     $question_count_stmt->close();
@@ -279,8 +286,10 @@ try {
     }
     
     if (!$attempt) {
-        $stmt = $mysqli->prepare("SELECT COUNT(*) as count FROM questions WHERE exam_subject_id = ?");
-        $stmt->bind_param("i", $exam_subject_id);
+        $stmt = $mysqli->prepare($interview_exam_id
+            ? "SELECT COUNT(*) as count FROM questions WHERE entrance_exam_id = ?"
+            : "SELECT COUNT(*) as count FROM questions WHERE exam_subject_id = ?");
+        $stmt->bind_param("i", $question_scope_id);
         $stmt->execute();
         $question_count = $stmt->get_result()->fetch_assoc()['count'];
         
@@ -301,8 +310,10 @@ try {
     // --- GET QUESTIONS AND RANDOMIZE ---
     $all_questions = [];
     // Order by order_position to ensure original_number matches the teacher's intended sequence
-    $stmt = $mysqli->prepare("SELECT id, exam_subject_id, question_text, question_type, option_a, option_b, option_c, option_d, option_e, option_f, correct_answer, theory_marks, marking_scheme, created_by, created_at, order_position FROM questions WHERE exam_subject_id = ? ORDER BY order_position ASC, id ASC");
-    $stmt->bind_param("i", $exam_subject_id);
+    $stmt = $mysqli->prepare($interview_exam_id
+        ? "SELECT id, exam_subject_id, question_text, question_type, option_a, option_b, option_c, option_d, option_e, option_f, correct_answer, theory_marks, marking_scheme, created_by, created_at, order_position FROM questions WHERE entrance_exam_id = ? ORDER BY order_position ASC, id ASC"
+        : "SELECT id, exam_subject_id, question_text, question_type, option_a, option_b, option_c, option_d, option_e, option_f, correct_answer, theory_marks, marking_scheme, created_by, created_at, order_position FROM questions WHERE exam_subject_id = ? ORDER BY order_position ASC, id ASC");
+    $stmt->bind_param("i", $question_scope_id);
     $stmt->execute();
     $res = $stmt->get_result();
     $original_question_number = 1;

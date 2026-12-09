@@ -116,12 +116,14 @@ try {
     }
 
     // Entrance exam questions are editable only by their assigned teacher (or an admin).
-    $entranceCheck = $mysqli->prepare("SELECT teacher_id FROM entrance_exams WHERE exam_subject_id = ? LIMIT 1");
+    $interview_exam_id = 0;
+    $entranceCheck = $mysqli->prepare("SELECT id,teacher_id,candidate_type FROM entrance_exams WHERE exam_subject_id = ? LIMIT 1");
     if ($entranceCheck) {
         $entranceCheck->bind_param('i', $exam_subject['exam_subject_id']);
         $entranceCheck->execute();
         $entranceAssignment = $entranceCheck->get_result()->fetch_assoc();
         $entranceCheck->close();
+        if ($entranceAssignment && $entranceAssignment['candidate_type'] === 'teacher') $interview_exam_id = (int)$entranceAssignment['id'];
         if ($entranceAssignment && getUserRole() === 'teacher' && (int)$entranceAssignment['teacher_id'] !== (int)getUserId()) {
             http_response_code(403);
             exit('This entrance exam is assigned to another teacher.');
@@ -271,6 +273,11 @@ try {
                                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 $stmt->bind_param("iisssssssssdsi", $exam_subject['exam_subject_id'], $next_position, $question_type, $question_text, $option_a, $option_b, $option_c, $option_d, $option_e, $option_f, $correct_answer, $theory_marks, $marking_scheme, $user_id);
                 $stmt->execute();
+                if ($interview_exam_id) {
+                    $questionId = (int)$stmt->insert_id;
+                    $linkStmt = $mysqli->prepare('UPDATE questions SET entrance_exam_id=? WHERE id=?');
+                    $linkStmt->bind_param('ii', $interview_exam_id, $questionId); $linkStmt->execute(); $linkStmt->close();
+                }
                 $message = 'Question added successfully';
                 
                 // Refresh questions list
@@ -520,6 +527,11 @@ try {
                                         if ($stmt->execute()) {
                                             $imported_count++;
                                             $saved_display_numbers[] = $next_display_number + $imported_count - 1;
+                                            if ($interview_exam_id) {
+                                                $questionId = (int)$stmt->insert_id;
+                                                $linkStmt = $mysqli->prepare('UPDATE questions SET entrance_exam_id=? WHERE id=?');
+                                                $linkStmt->bind_param('ii', $interview_exam_id, $questionId); $linkStmt->execute(); $linkStmt->close();
+                                            }
                                         } else {
                                             error_log("Failed to execute statement for question " . ($index + 1) . ": " . $stmt->error);
                                             $failed_count++;
