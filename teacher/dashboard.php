@@ -39,7 +39,7 @@ try {
         $stmt->bind_param('i', $teacherId); $stmt->execute(); $rows = $stmt->get_result();
         while ($row = $rows->fetch_assoc()) {
             $id=(int)$row['class_id'];
-            if (!isset($teacherClasses[$id])) $teacherClasses[$id]=['name'=>$row['class_name'],'subjects'=>[],'class_teacher'=>false,'students'=>[]];
+            if (!isset($teacherClasses[$id])) $teacherClasses[$id]=['name'=>$row['class_name'],'subjects'=>[],'class_teacher'=>false,'report_signatory'=>false,'students'=>[]];
             $teacherClasses[$id]['subjects'][]=$row['subject_name'];
         }
         $stmt->close();
@@ -47,13 +47,22 @@ try {
         $stmt->bind_param('i', $teacherId); $stmt->execute(); $rows = $stmt->get_result();
         while ($row = $rows->fetch_assoc()) {
             $id=(int)$row['class_id'];
-            if (!isset($teacherClasses[$id])) $teacherClasses[$id]=['name'=>$row['class_name'],'subjects'=>[],'class_teacher'=>false,'students'=>[]];
+            if (!isset($teacherClasses[$id])) $teacherClasses[$id]=['name'=>$row['class_name'],'subjects'=>[],'class_teacher'=>false,'report_signatory'=>false,'students'=>[]];
             $teacherClasses[$id]['class_teacher']=true;
             $hasClassDuties = true;
         }
         $stmt->close();
-        $stmt = $teacherDb->prepare("SELECT DISTINCT u.id,u.full_name,u.class_id FROM users u WHERE u.role='student' AND u.is_active=1 AND (EXISTS(SELECT 1 FROM class_teacher_assignments cta WHERE cta.class_id=u.class_id AND cta.teacher_id=?) OR EXISTS(SELECT 1 FROM teacher_allocations ta WHERE ta.class_id=u.class_id AND ta.teacher_id=?)) ORDER BY u.full_name");
-        $stmt->bind_param('ii', $teacherId, $teacherId); $stmt->execute(); $rows = $stmt->get_result();
+        $stmt = $teacherDb->prepare('SELECT crs.class_id,c.name class_name FROM class_report_signatories crs JOIN classes c ON c.id=crs.class_id WHERE crs.staff_id=? ORDER BY c.name');
+        $stmt->bind_param('i', $teacherId); $stmt->execute(); $rows = $stmt->get_result();
+        while ($row = $rows->fetch_assoc()) {
+            $id=(int)$row['class_id'];
+            if (!isset($teacherClasses[$id])) $teacherClasses[$id]=['name'=>$row['class_name'],'subjects'=>[],'class_teacher'=>false,'report_signatory'=>false,'students'=>[]];
+            $teacherClasses[$id]['report_signatory']=true;
+            $hasClassDuties = true;
+        }
+        $stmt->close();
+        $stmt = $teacherDb->prepare("SELECT DISTINCT u.id,u.full_name,u.class_id FROM users u WHERE u.role='student' AND u.is_active=1 AND (EXISTS(SELECT 1 FROM class_teacher_assignments cta WHERE cta.class_id=u.class_id AND cta.teacher_id=?) OR EXISTS(SELECT 1 FROM teacher_allocations ta WHERE ta.class_id=u.class_id AND ta.teacher_id=?) OR EXISTS(SELECT 1 FROM class_report_signatories crs WHERE crs.class_id=u.class_id AND crs.staff_id=?)) ORDER BY u.full_name");
+        $stmt->bind_param('iii', $teacherId, $teacherId, $teacherId); $stmt->execute(); $rows = $stmt->get_result();
         while ($row = $rows->fetch_assoc()) {
             $classId=(int)$row['class_id']; if(isset($teacherClasses[$classId])) $teacherClasses[$classId]['students'][]=$row;
         }
@@ -131,6 +140,7 @@ try {
                                     <div class="teacher-class-icon"><i class="fas fa-users" aria-hidden="true"></i></div>
                                     <div class="flex-grow-1"><h3 class="h6 fw-bold mb-0"><?=htmlspecialchars($class['name'])?></h3><div class="small text-muted">Class assignment</div></div>
                                     <?php if ($class['class_teacher']): ?><span class="badge rounded-pill bg-success-subtle text-success">Class teacher</span><?php endif; ?>
+                                    <?php if ($class['report_signatory']): ?><span class="badge rounded-pill bg-primary-subtle text-primary">Report signatory</span><?php endif; ?>
                                 </div>
                                 <div class="small text-muted mb-2">Assigned subjects</div>
                                 <div class="mb-3"><?php if($class['subjects']): foreach(array_unique($class['subjects']) as $subject): ?><span class="teacher-subject-chip"><?=htmlspecialchars($subject)?></span><?php endforeach; else: ?><span class="small text-muted">Class teacher assignment</span><?php endif; ?></div>
