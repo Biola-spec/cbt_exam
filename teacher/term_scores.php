@@ -261,6 +261,8 @@ include '../includes/header.php';
 .term-score-entry .table thead th{position:sticky;top:0;background:#f1f5f6;z-index:1;white-space:nowrap}
 .term-score-entry .table tbody th{background:#fff;position:sticky;left:0;z-index:1}
 .term-score-entry input[type=number]{min-height:32px}
+.term-score-entry input[type=number]::-webkit-inner-spin-button,.term-score-entry input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.term-score-entry input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .term-score-entry .score-sheet-wrap{border:1px solid #d8dee8;border-radius:12px;background:#fff;overflow:auto;max-height:70vh}
 .term-score-entry .score-sheet{min-width:760px;border-color:#d8dee8}
 .term-score-entry .score-sheet thead th{height:48px;padding:.65rem .55rem;background:#f4f5f8;color:#35445d;text-align:center;font-size:.78rem;font-weight:600;border-color:#d8dee8}
