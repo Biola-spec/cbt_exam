@@ -66,9 +66,10 @@ include '../includes/header.php';
 .term-report-page .report-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-left:1px solid var(--report-line);border-top:1px solid var(--report-line);margin-bottom:.8rem}
 .term-report-page .report-meta div{padding:.45rem .55rem;border-right:1px solid var(--report-line);border-bottom:1px solid var(--report-line);min-height:48px}
 .term-report-page .report-meta strong{display:block;font-size:.69rem;line-height:1.2;text-transform:uppercase;color:var(--report-muted);margin-bottom:.2rem}
-.term-report-page .report-table{position:relative;z-index:2;width:100%;max-width:100%;border-collapse:collapse;margin:0;table-layout:fixed;background:#fff}
+.term-report-page .report-table{position:relative;z-index:2;width:100%;max-width:100%;border-collapse:collapse;margin:0;table-layout:fixed;background:transparent}
+.term-report-page .report-table th,.term-report-page .report-table td{background:transparent}
 .term-report-page .report-table th,.term-report-page .report-table td{box-sizing:border-box;border:1px solid #707c82;padding:.4rem .45rem;vertical-align:middle;line-height:1.2}
-.term-report-page .report-table thead th{background:#eef2f3;font-size:.76rem;text-align:center;white-space:normal}
+.term-report-page .report-table thead th{background:transparent;font-size:.76rem;text-align:center;white-space:normal}
 .term-report-page .report-table th.component-header{padding:.3rem .15rem;line-height:1.05}
 .term-report-page .report-table th.component-header span,.term-report-page .report-table th.component-header small{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:normal}
 .term-report-page .report-table th.component-header small{font-size:.68em;font-weight:400}
