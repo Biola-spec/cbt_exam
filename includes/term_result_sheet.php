@@ -201,8 +201,9 @@ function termResultSheetLoad(mysqli $mysqli, int $studentId, int $periodId, bool
         $subject['percentage'] = $subject['maximum'] > 0 ? ($subject['total'] / $subject['maximum']) * 100 : 0;
         $subject['grade'] = '';
         $subject['grade_remark'] = '';
+        $gradeLookupScore = (float)round($subject['percentage'], 0, PHP_ROUND_HALF_UP);
         foreach ($gradeScale as $grade) {
-            if ($subject['percentage'] >= (float)$grade['minimum_score'] && $subject['percentage'] <= (float)$grade['maximum_score']) {
+            if ($gradeLookupScore >= (float)$grade['minimum_score'] && $gradeLookupScore <= (float)$grade['maximum_score']) {
                 $subject['grade'] = $grade['grade_letter'];
                 $subject['grade_remark'] = $grade['remark'];
                 break;
@@ -217,8 +218,9 @@ function termResultSheetLoad(mysqli $mysqli, int $studentId, int $periodId, bool
     $overallAverage = $scoredSubjectCount ? $percentageTotal / $scoredSubjectCount : null;
     $overallGrade = '';
     if ($overallAverage !== null) {
+        $overallGradeLookupScore = (float)round($overallAverage, 0, PHP_ROUND_HALF_UP);
         foreach ($gradeScale as $grade) {
-            if ($overallAverage >= (float)$grade['minimum_score'] && $overallAverage <= (float)$grade['maximum_score']) {
+            if ($overallGradeLookupScore >= (float)$grade['minimum_score'] && $overallGradeLookupScore <= (float)$grade['maximum_score']) {
                 $overallGrade = $grade['grade_letter'];
                 break;
             }
