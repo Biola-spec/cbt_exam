@@ -66,6 +66,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
             }
         }
     }
+    $_SESSION['grade_settings_flash'] = [$gradeMessage, $gradeMessageType];
+    header('Location: dashboard.php?tab=grades', true, 303);
+    exit();
+}
+if (isset($_SESSION['grade_settings_flash'])) {
+    [$gradeMessage, $gradeMessageType] = $_SESSION['grade_settings_flash'];
+    unset($_SESSION['grade_settings_flash']);
 }
 try {
     if ($mysqli) {
