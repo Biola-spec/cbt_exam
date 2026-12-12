@@ -59,6 +59,7 @@ include '../includes/header.php';
 .term-report-page .report-brand{display:grid;grid-template-columns:96px 1fr 100px;align-items:center;gap:1rem;border:1px solid var(--report-line);border-bottom:0;padding:.65rem .8rem;text-align:center}
 .term-report-page .report-brand img{max-width:88px;max-height:72px;object-fit:contain}
 .term-report-page .student-photo{width:78px;height:86px;object-fit:cover;border:1px solid var(--report-line)}
+.term-report-page .report-brand .student-photo{display:block;box-sizing:border-box;width:78px;height:86px;max-width:none;max-height:none;object-fit:cover;object-position:center}
 .term-report-page .school-name{font-size:2.2rem;font-weight:800;line-height:1.05;margin:0;overflow-wrap:anywhere}
 .term-report-page .report-title{font-size:.9rem;font-weight:700;letter-spacing:.04em;margin:.35rem 0 0}
 .term-report-page .school-contact{font-size:.72rem;line-height:1.2;color:var(--report-muted);margin-top:.2rem}
@@ -108,6 +109,7 @@ include '../includes/header.php';
  .term-report-page .report-brand{grid-template-columns:62px 1fr 62px;gap:.45rem;padding:.45rem}
  .term-report-page .report-brand img{max-width:58px;max-height:58px}
  .term-report-page .student-photo{width:54px;height:60px}
+ .term-report-page .report-brand .student-photo{width:54px;height:60px;max-width:none;max-height:none}
  .term-report-page .school-name{font-size:1.5rem;line-height:1.05}
  .term-report-page .report-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
  .term-report-page .report-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -153,6 +155,7 @@ include '../includes/header.php';
  .term-report-page .report-brand{grid-template-columns:18mm minmax(0,1fr) 18mm;gap:2mm;font-size:7pt}
  .term-report-page .report-brand img{max-width:16mm;max-height:16mm}
  .term-report-page .student-photo{width:15mm;height:17mm}
+ .term-report-page .report-brand .student-photo{width:15mm;height:17mm;max-width:none;max-height:none}
  .term-report-page .school-name{font-size:var(--school-name-print-size,18pt);font-weight:800;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:clip}
  .term-report-page .report-title{font-size:7pt;margin-top:1mm}
  .term-report-page .school-contact{font-size:6pt;margin-top:.5mm}
