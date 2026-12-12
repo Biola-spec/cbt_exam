@@ -32,79 +32,6 @@ foreach ($allocations as $allocation) if ((int)$allocation['class_id']===$classI
 $isClassTeacher=false;
 if($classId){$classTeacherStmt=$mysqli->prepare('SELECT 1 FROM class_teacher_assignments WHERE class_id=? AND teacher_id=? LIMIT 1');$classTeacherStmt->bind_param('ii',$classId,$teacherId);$classTeacherStmt->execute();$isClassTeacher=(bool)$classTeacherStmt->get_result()->fetch_row();$classTeacherStmt->close();}
 
-function completedResitScores(mysqli $mysqli, int $classId, int $subjectId, int $sessionId, int $term, array $maxScores): array {
-    $scores=[];
-    $stmt=$mysqli->prepare("SELECT ea.student_id, ea.score, ea.total_questions, rr.penalty_percentage,
-            resit_link.result_component_type, resit_link.result_component_number,
-            c.marks_per_question,
-            (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id=es.id AND COALESCE(q.question_type,'objective')='objective') AS objective_questions,
-            (SELECT COALESCE(SUM(q.theory_marks),0) FROM questions q WHERE q.exam_subject_id=es.id AND q.question_type='theory') AS theory_total_marks
-        FROM exam_subjects es
-        JOIN exam_attempts ea ON ea.exam_subject_id=es.id AND ea.submitted_at IS NOT NULL AND ea.score IS NOT NULL
-        JOIN resit_requests rr ON rr.student_id=ea.student_id AND rr.status='approved'
-            AND (rr.resit_exam_subject_id=es.id OR rr.legacy_resit_exam_subject_id=es.id)
-        JOIN exam_class_result_links resit_link ON resit_link.exam_id=rr.exam_id AND resit_link.class_id=es.class_id
-        JOIN classes c ON c.id=es.class_id
-        WHERE es.class_id=? AND es.subject_id=? AND resit_link.result_session_id=? AND resit_link.result_term=?
-        ORDER BY ea.submitted_at DESC, ea.id DESC");
-    $stmt->bind_param('iiii',$classId,$subjectId,$sessionId,$term); $stmt->execute(); $res=$stmt->get_result();
-    while($row=$res->fetch_assoc()) {
-        $type=$row['result_component_type']; $number=(int)$row['result_component_number']; $studentId=(int)$row['student_id'];
-        if(!isset($maxScores[$type][$number]) || isset($scores[$studentId][$type][$number])) continue;
-        $creditedScore=(float)$row['score']*(1-((float)$row['penalty_percentage']/100));
-        $scores[$studentId][$type][$number]=round($creditedScore,2);
-    }
-    $stmt->close();
-    return $scores;
-}
-
-function completedLinkedExamScores(mysqli $mysqli, int $classId, int $subjectId, int $sessionId, int $term): array {
-    $scores=[];
-    $stmt=$mysqli->prepare("SELECT ea.student_id,
-            COALESCE(resit_link.result_component_type,ecl.result_component_type) AS component_type,
-            COALESCE(resit_link.result_component_number,ecl.result_component_number) AS component_number,
-            ea.score, COALESCE(rr.penalty_percentage,0) AS penalty_percentage,
-            (rr.id IS NOT NULL) AS is_resit,
-            EXISTS (
-                SELECT 1 FROM exam_republish_log erl
-                WHERE erl.student_id=ea.student_id
-                  AND erl.exam_subject_id=ea.exam_subject_id
-                  AND erl.republished_at<=ea.submitted_at
-            ) AS is_override
-        FROM exam_subjects es
-        JOIN exams e ON e.id=es.exam_id
-        LEFT JOIN exam_class_result_links ecl ON ecl.exam_id=e.id AND ecl.class_id=es.class_id
-        JOIN (
-            SELECT student_id, exam_subject_id, MAX(id) AS attempt_id
-            FROM exam_attempts WHERE submitted_at IS NOT NULL
-            GROUP BY student_id, exam_subject_id
-        ) latest ON latest.exam_subject_id=es.id
-        JOIN exam_attempts ea ON ea.id=latest.attempt_id
-        LEFT JOIN resit_requests rr ON rr.status='approved' AND rr.student_id=ea.student_id
-            AND (rr.resit_exam_subject_id=es.id OR rr.legacy_resit_exam_subject_id=es.id)
-        LEFT JOIN exam_class_result_links resit_link ON resit_link.exam_id=rr.exam_id AND resit_link.class_id=es.class_id
-        WHERE es.class_id=? AND es.subject_id=?
-            AND (rr.id IS NOT NULL OR NOT EXISTS (
-                SELECT 1 FROM resit_requests any_rr
-                WHERE any_rr.resit_exam_subject_id=es.id OR any_rr.legacy_resit_exam_subject_id=es.id
-            ))
-            AND COALESCE(resit_link.result_session_id,ecl.result_session_id)=?
-            AND COALESCE(resit_link.result_term,ecl.result_term)=?
-            AND COALESCE(resit_link.result_component_type,ecl.result_component_type) IS NOT NULL
-        ORDER BY is_resit DESC, ea.submitted_at DESC, ea.id DESC");
-    $stmt->bind_param('iiii',$classId,$subjectId,$sessionId,$term); $stmt->execute(); $res=$stmt->get_result();
-    while($row=$res->fetch_assoc()) {
-        $studentId=(int)$row['student_id']; $type=$row['component_type']; $number=(int)$row['component_number'];
-        if(array_key_exists($number,$scores[$studentId][$type] ?? [])) continue;
-        $scores[$studentId][$type][$number]=[
-            'score'=>$row['score']===null ? null : round((float)$row['score']*(1-((float)$row['penalty_percentage']/100)),2),
-            'is_override'=>(int)$row['is_override']===1,
-        ];
-    }
-    $stmt->close();
-    return $scores;
-}
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!termResultsVerifyCsrf($_POST['csrf_token'] ?? '')) $message='Your session expired. Refresh and try again.';
     elseif (!$isAssigned || !$selectedSession || !in_array($selectedSession, array_map(fn($s)=>(int)$s['id'], $sessions), true)) $message='Choose a class, subject and session assigned to you.';
@@ -121,8 +48,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt=$mysqli->prepare('SELECT component_type,component_number,max_score FROM class_result_component_names WHERE class_id=? AND session_id=?');
             $stmt->bind_param('ii',$classId,$selectedSession); $stmt->execute(); $maxRes=$stmt->get_result();
             while($item=$maxRes->fetch_assoc()) $maxScores[$item['component_type']][(int)$item['component_number']]=(float)$item['max_score']; $stmt->close();
-            $authoritativeResitScores=completedResitScores($mysqli,$classId,$subjectId,$selectedSession,$term,$maxScores);
-            $lockedLinkedScores=completedLinkedExamScores($mysqli,$classId,$subjectId,$selectedSession,$term);
             $submitted = ($_POST['save_action'] ?? '') === 'submit';
             $studentsStmt=$mysqli->prepare("SELECT id FROM users WHERE role='student' AND is_active=1 AND class_id=? ORDER BY full_name");
             $studentsStmt->bind_param('i',$classId); $studentsStmt->execute(); $studentRes=$studentsStmt->get_result(); $studentIds=[];
@@ -188,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$students=[]; $config=['ca_count'=>3,'exam_count'=>1]; $status='Not started'; $saved=[]; $importedScores=[]; $resitScores=[]; $lockedLinkedScores=[]; $releaseStates=[]; $labels=['ca'=>[],'exam'=>[]]; $maxScores=['ca'=>[],'exam'=>[]];
+$students=[]; $config=['ca_count'=>3,'exam_count'=>1]; $status='Not started'; $saved=[]; $releaseStates=[]; $labels=['ca'=>[],'exam'=>[]]; $maxScores=['ca'=>[],'exam'=>[]];
 if ($isAssigned && $selectedSession) {
     $stmt=$mysqli->prepare('SELECT ca_count,exam_count FROM class_result_settings WHERE class_id=? AND session_id=?');
     $stmt->bind_param('ii',$classId,$selectedSession); $stmt->execute(); $row=$stmt->get_result()->fetch_assoc(); if($row)$config=$row; $stmt->close();
@@ -196,8 +121,6 @@ if ($isAssigned && $selectedSession) {
     $stmt=$mysqli->prepare('SELECT component_type,component_number,label,max_score FROM class_result_component_names WHERE class_id=? AND session_id=?');
     $stmt->bind_param('ii',$classId,$selectedSession); $stmt->execute(); $res=$stmt->get_result();
     while($row=$res->fetch_assoc()) { $labels[$row['component_type']][(int)$row['component_number']]=$row['label']; $maxScores[$row['component_type']][(int)$row['component_number']]=(float)$row['max_score']; } $stmt->close();
-    $resitScores=completedResitScores($mysqli,$classId,$subjectId,$selectedSession,$term,$maxScores);
-    $lockedLinkedScores=completedLinkedExamScores($mysqli,$classId,$subjectId,$selectedSession,$term);
     $stmt=$mysqli->prepare('SELECT id,full_name FROM users WHERE role=\'student\' AND is_active=1 AND class_id=? ORDER BY full_name');
     $stmt->bind_param('i',$classId); $stmt->execute(); $res=$stmt->get_result(); while($row=$res->fetch_assoc())$students[]=$row; $stmt->close();
     $stmt=$mysqli->prepare('SELECT id,status FROM result_periods WHERE class_id=? AND session_id=? AND term=?');
@@ -208,45 +131,6 @@ if ($isAssigned && $selectedSession) {
         $stmt->bind_param('ii',$period['id'],$subjectId); $stmt->execute(); $res=$stmt->get_result();
         while($row=$res->fetch_assoc()){$studentKey=(int)$row['student_id'];$releaseStates[$studentKey]=$row['release_status'];if($row['component_type'])$saved[$studentKey][$row['component_type']][(int)$row['component_number']]=$row['score'];} $stmt->close();
     }
-    $stmt=$mysqli->prepare("SELECT ea.student_id, ea.score, ea.total_questions, ea.submitted_at,
-            COALESCE(resit_link.result_component_type,ecl.result_component_type) AS result_component_type,
-            COALESCE(resit_link.result_component_number,ecl.result_component_number) AS result_component_number,
-            COALESCE(rr.penalty_percentage,0) AS penalty_percentage,
-            (rr.id IS NOT NULL) AS is_resit,
-            c.marks_per_question,
-            (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id=es.id AND COALESCE(q.question_type,'objective')='objective') AS objective_questions,
-            (SELECT COALESCE(SUM(q.theory_marks),0) FROM questions q WHERE q.exam_subject_id=es.id AND q.question_type='theory') AS theory_total_marks
-        FROM exam_subjects es
-        JOIN exams e ON e.id=es.exam_id
-        LEFT JOIN exam_class_result_links ecl ON ecl.exam_id=e.id AND ecl.class_id=es.class_id
-        JOIN classes c ON c.id=es.class_id
-        JOIN (
-            SELECT student_id, exam_subject_id, MAX(id) AS attempt_id
-            FROM exam_attempts WHERE submitted_at IS NOT NULL
-            GROUP BY student_id, exam_subject_id
-        ) latest ON latest.exam_subject_id=es.id
-        JOIN exam_attempts ea ON ea.id=latest.attempt_id
-        LEFT JOIN resit_requests rr ON rr.status='approved' AND rr.student_id=ea.student_id
-            AND (rr.resit_exam_subject_id=es.id OR rr.legacy_resit_exam_subject_id=es.id)
-        LEFT JOIN exam_class_result_links resit_link ON resit_link.exam_id=rr.exam_id AND resit_link.class_id=es.class_id
-        WHERE es.class_id=? AND es.subject_id=?
-            AND (rr.id IS NOT NULL OR NOT EXISTS (
-                SELECT 1 FROM resit_requests any_rr
-                WHERE any_rr.resit_exam_subject_id=es.id OR any_rr.legacy_resit_exam_subject_id=es.id
-            ))
-            AND COALESCE(resit_link.result_session_id,ecl.result_session_id)=?
-            AND COALESCE(resit_link.result_term,ecl.result_term)=?
-            AND ea.score IS NOT NULL
-            AND COALESCE(resit_link.result_component_type,ecl.result_component_type) IS NOT NULL
-        ORDER BY is_resit DESC, ea.submitted_at DESC, ea.id DESC");
-    $stmt->bind_param('iiii',$classId,$subjectId,$selectedSession,$term); $stmt->execute(); $importRes=$stmt->get_result();
-    while($row=$importRes->fetch_assoc()) {
-        $studentKey=(int)$row['student_id']; $type=$row['result_component_type']; $number=(int)$row['result_component_number'];
-        if(!isset($maxScores[$type][$number]) || (int)$row['is_resit']===1 || isset($resitScores[$studentKey][$type][$number]) || array_key_exists($number,$saved[$studentKey][$type] ?? []) || isset($importedScores[$studentKey][$type][$number])) continue;
-        $creditedScore=(float)$row['score']*(1-((float)$row['penalty_percentage']/100));
-        $importedScores[$studentKey][$type][$number]=round($creditedScore,2);
-    }
-    $stmt->close();
 }
 $hasReleasedScores=in_array('approved',$releaseStates,true);
 $chosenAllocation=null; foreach($allocations as $allocation) if((int)$allocation['class_id']===$classId && (int)$allocation['subject_id']===$subjectId)$chosenAllocation=$allocation;
@@ -388,21 +272,11 @@ include '../includes/header.php';
         <tr>
             <th><div class="student-identity"><span class="student-avatar"><i class="far fa-user"></i></span><div><div class="student-name"><?php echo htmlspecialchars($student['full_name']);?></div><div class="student-id">Student</div></div></div></th>
             <?php foreach(['ca'=>(int)$config['ca_count'],'exam'=>(int)$config['exam_count']] as $type=>$count): for($i=1;$i<=$count;$i++):
-                $hasResit=isset($resitScores[$studentId][$type][$i]);
-                $isLinkedTaken=array_key_exists($i,$lockedLinkedScores[$studentId][$type]??[]);
-                $linkedScore=$lockedLinkedScores[$studentId][$type][$i]??null;
-                $isOverride=$isLinkedTaken&&!empty($linkedScore['is_override']);
                 $hasSaved=array_key_exists($i,$saved[$studentId][$type]??[]);
-                if($hasResit) $value=$resitScores[$studentId][$type][$i];
-                elseif($isOverride) $value=$linkedScore['score']??'';
-                elseif($hasSaved) $value=$saved[$studentId][$type][$i];
-                elseif($isLinkedTaken&&$linkedScore['score']!==null) $value=$linkedScore['score'];
-                else $value=$importedScores[$studentId][$type][$i]??'';
-                $wasImported=!$hasResit&&!$isOverride&&!$hasSaved&&isset($importedScores[$studentId][$type][$i]);
+                $value=$hasSaved?$saved[$studentId][$type][$i]:'';
             ?>
             <td class="score-cell component-column" data-component="<?php echo $type."-".$i;?>">
-                <input class="form-control form-control-sm score-input" type="number" min="0" max="<?php echo htmlspecialchars((string)$maxScores[$type][$i]);?>" step="0.01" name="scores[<?php echo $studentId;?>][<?php echo $type;?>][<?php echo $i;?>]" value="<?php echo htmlspecialchars((string)$value);?>" aria-label="<?php echo htmlspecialchars($student['full_name'].' '.$labels[$type][$i]);?>" <?php if($isOverride):?>title="Authorized CBT override score; editable."<?php elseif($wasImported):?>title="Imported from the linked CBT exam; editable."<?php endif;?> />
-                <?php if($isOverride):?><div class="small text-primary mt-1">Authorized override</div><?php endif;?>
+                <input class="form-control form-control-sm score-input" type="number" min="0" max="<?php echo htmlspecialchars((string)$maxScores[$type][$i]);?>" step="0.01" name="scores[<?php echo $studentId;?>][<?php echo $type;?>][<?php echo $i;?>]" value="<?php echo htmlspecialchars((string)$value);?>" aria-label="<?php echo htmlspecialchars($student['full_name'].' '.$labels[$type][$i]);?>" />
                 <div class="score-error">Maximum score: <?php echo htmlspecialchars((string)$maxScores[$type][$i]);?>.</div>
             </td>
             <?php endfor; endforeach;?>
