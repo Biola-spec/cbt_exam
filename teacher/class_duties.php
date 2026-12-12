@@ -242,7 +242,7 @@ if ($canManageClass && $selectedClass) {
         if ($reportResultPeriodId) {
             foreach ($students as $student) {
                 $studentId = (int)$student['id'];
-                $studentReportResults[$studentId] = termResultSheetLoad($mysqli, $studentId, $reportResultPeriodId);
+                $studentReportResults[$studentId] = termResultSheetLoad($mysqli, $studentId, $reportResultPeriodId, true);
             }
         }
     }
