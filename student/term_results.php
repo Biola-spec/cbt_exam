@@ -126,7 +126,7 @@ include '../includes/header.php';
  .term-report-page .report-paper{position:relative;width:100%;height:<?php echo $wideReport ? '190mm' : '260mm'; ?>;max-width:none;margin:0;padding:2mm;box-sizing:border-box;border:1px solid #aab4ba;box-shadow:none;break-after:page;break-inside:avoid;page-break-inside:avoid;overflow:hidden}
  .term-report-page .report-watermark{inset:20% 12%;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .term-report-page .report-paper:last-child{break-after:auto}
- body.print-one .term-report-page .report-paper.print-active{height:287mm!important;max-height:287mm!important;margin:0!important;break-before:avoid-page!important;page-break-before:avoid!important;break-after:avoid-page!important;page-break-after:avoid!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
+ body.print-one .term-report-page .report-paper.print-active{position:relative!important;width:100%!important;height:<?php echo $wideReport ? '200mm' : '287mm'; ?>!important;max-height:<?php echo $wideReport ? '200mm' : '287mm'; ?>!important;margin:0!important;break-before:avoid-page!important;page-break-before:avoid!important;break-after:avoid-page!important;page-break-after:avoid!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
  .term-report-page .report-content{width:calc(100% / var(--print-scale,1));zoom:var(--print-scale,1);transform-origin:top left}
  .term-report-page .report-brand,.term-report-page .report-meta,.term-report-page .report-summary,.term-report-page .report-signatures{break-inside:avoid}
  .term-report-page .report-table{display:table;width:100%!important;min-width:0!important;max-width:100%!important;font-size:<?php echo $printTableFontSize; ?>;line-height:1;table-layout:fixed}
@@ -275,6 +275,12 @@ function printTermReport(id) {
     window.print();
 }
 window.addEventListener('beforeprint', function () {
+    var visiblePapers = Array.from(document.querySelectorAll('.term-report-page .report-paper'));
+    if (visiblePapers.length === 1) {
+        document.body.classList.add('print-one');
+        visiblePapers[0].classList.add('print-active');
+        window.__activeTermReportId = visiblePapers[0].id;
+    }
     var papers = window.__activeTermReportId
         ? [document.getElementById(window.__activeTermReportId)]
         : Array.from(document.querySelectorAll('.term-report-page .report-paper'));
