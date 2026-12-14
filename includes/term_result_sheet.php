@@ -1,6 +1,6 @@
 <?php
 function termResultPeriods(mysqli $mysqli, int $studentId): array {
-    $stmt = $mysqli->prepare("SELECT rp.id, sess.name AS session_name, rp.term, c.name AS class_name,
+    $stmt = $mysqli->prepare("SELECT rp.id, rp.session_id, sess.name AS session_name, rp.term, c.name AS class_name,
             COUNT(DISTINCT CASE WHEN EXISTS (
                 SELECT 1 FROM term_score_items tsi
                 WHERE tsi.term_score_id=ts.id AND tsi.score IS NOT NULL

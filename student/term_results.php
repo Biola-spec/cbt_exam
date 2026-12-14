@@ -36,6 +36,8 @@ try {
         $periodId=(int)($_GET['period_id']??0);$check=$mysqli->prepare("SELECT 1 FROM result_periods rp JOIN users u ON u.class_id=rp.class_id WHERE rp.id=? AND u.id=? AND u.role='student'");$check->bind_param('ii',$periodId,$viewStudentId);$check->execute();$allowed=(bool)$check->get_result()->fetch_row();$check->close();if(!$allowed)throw new RuntimeException('Student report not found.');$report=termResultSheetLoad($mysqli,$viewStudentId,$periodId,true);if($report){$maxComponentCount=count($report['components']);$reports[]=$report;}
         $actionStmt=$mysqli->prepare("SELECT ts.id,subj.name AS subject_name,ts.release_status,COALESCE(crs.ca_count,3)+COALESCE(crs.exam_count,1) AS required_items,(SELECT COUNT(*) FROM term_score_items tsi WHERE tsi.term_score_id=ts.id) AS actual_items,(SELECT COUNT(*) FROM term_score_items tsi WHERE tsi.term_score_id=ts.id AND tsi.score IS NULL) AS blank_items FROM term_scores ts JOIN subjects subj ON subj.id=ts.subject_id JOIN result_periods rp ON rp.id=ts.period_id LEFT JOIN class_result_settings crs ON crs.class_id=rp.class_id AND crs.session_id=rp.session_id WHERE ts.period_id=? AND ts.student_id=? AND EXISTS(SELECT 1 FROM term_score_items recorded WHERE recorded.term_score_id=ts.id AND recorded.score IS NOT NULL) ORDER BY subj.name");$actionStmt->bind_param('ii',$periodId,$viewStudentId);$actionStmt->execute();$adminResultActions=$actionStmt->get_result()->fetch_all(MYSQLI_ASSOC);$actionStmt->close();
     } else foreach (termResultPeriods($mysqli, $viewStudentId) as $period) {
+        $requestedPeriodId=(int)($_GET['period_id']??0);
+        if ($requestedPeriodId>0 && (int)$period['id']!==$requestedPeriodId) continue;
         $report = termResultSheetLoad($mysqli, $viewStudentId, (int)$period['id']);
         if ($report) {
             $maxComponentCount = max($maxComponentCount, count($report['components']));
@@ -124,7 +126,7 @@ include '../includes/header.php';
  .term-report-page .report-paper{position:relative;width:100%;height:<?php echo $wideReport ? '190mm' : '260mm'; ?>;max-width:none;margin:0;padding:2mm;box-sizing:border-box;border:1px solid #aab4ba;box-shadow:none;break-after:page;break-inside:avoid;page-break-inside:avoid;overflow:hidden}
  .term-report-page .report-watermark{inset:20% 12%;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .term-report-page .report-paper:last-child{break-after:auto}
- body.print-one .term-report-page .report-paper.print-active{break-before:avoid-page!important;page-break-before:avoid!important;break-after:auto!important;page-break-after:auto!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
+ body.print-one .term-report-page .report-paper.print-active{height:287mm!important;max-height:287mm!important;margin:0!important;break-before:avoid-page!important;page-break-before:avoid!important;break-after:avoid-page!important;page-break-after:avoid!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
  .term-report-page .report-content{width:calc(100% / var(--print-scale,1));zoom:var(--print-scale,1);transform-origin:top left}
  .term-report-page .report-brand,.term-report-page .report-meta,.term-report-page .report-summary,.term-report-page .report-signatures{break-inside:avoid}
  .term-report-page .report-table{display:table;width:100%!important;min-width:0!important;max-width:100%!important;font-size:<?php echo $printTableFontSize; ?>;line-height:1;table-layout:fixed}
