@@ -123,10 +123,10 @@ include '../includes/header.php';
  html,body{margin:0!important;background:#fff!important}
  .term-report-page{padding:0!important;width:100%!important;max-width:none!important}
  .term-report-page .report-toolbar,.term-report-page .no-print,.navbar,nav,footer{display:none!important}
- .term-report-page .report-paper{position:relative;width:100%;height:287mm;max-width:none;margin:0;padding:2mm;box-sizing:border-box;border:1px solid #aab4ba;box-shadow:none;break-after:page;break-inside:avoid;page-break-inside:avoid;overflow:hidden}
+ .term-report-page .report-paper{position:relative;width:100%;height:260mm;max-width:none;margin:0;padding:2mm;box-sizing:border-box;border:1px solid #aab4ba;box-shadow:none;break-after:page;break-inside:avoid;page-break-inside:avoid;overflow:hidden}
  .term-report-page .report-watermark{inset:20% 12%;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .term-report-page .report-paper:last-child{break-after:auto}
- body.print-one .term-report-page .report-paper.print-active{position:relative!important;width:100%!important;height:287mm!important;max-height:287mm!important;margin:0!important;break-before:avoid-page!important;page-break-before:avoid!important;break-after:avoid-page!important;page-break-after:avoid!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
+ body.print-one .term-report-page .report-paper.print-active{position:relative!important;width:100%!important;height:260mm!important;max-height:260mm!important;margin:0!important;break-before:avoid-page!important;page-break-before:avoid!important;break-after:avoid-page!important;page-break-after:avoid!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
  .term-report-page .report-content{width:calc(100% / var(--print-scale,1));zoom:var(--print-scale,1);transform-origin:top left}
  .term-report-page .report-brand,.term-report-page .report-meta,.term-report-page .report-summary,.term-report-page .report-signatures{break-inside:avoid}
  .term-report-page .report-table{display:table;width:100%!important;min-width:0!important;max-width:100%!important;font-size:<?php echo $printTableFontSize; ?>;line-height:1;table-layout:fixed}
@@ -284,12 +284,11 @@ window.addEventListener('beforeprint', function () {
     var papers = window.__activeTermReportId
         ? [document.getElementById(window.__activeTermReportId)]
         : Array.from(document.querySelectorAll('.term-report-page .report-paper'));
-    var availableHeight = 280 * 96 / 25.4;
-    var availableWidth = 198 * 96 / 25.4;
+    var availableHeight = 256 * 96 / 25.4;
     papers.filter(Boolean).forEach(function (paper) {
         var content = paper.querySelector('.report-content');
         if (!content || paper.getClientRects().length === 0) return;
-        var scale = Math.min(1, availableHeight / content.scrollHeight, availableWidth / content.scrollWidth);
+        var scale = Math.min(1, availableHeight / content.scrollHeight);
         paper.style.setProperty('--print-scale', scale.toFixed(3));
     });
 });
