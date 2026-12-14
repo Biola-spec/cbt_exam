@@ -25,17 +25,18 @@ $schoolChildren=array_values(array_filter($children,static fn($child)=>$child['s
 $schoolStudentId=(int)($_GET['student_id']??($schoolChildren[0]['student_id']??0));
 $earlyStudentId=(int)($_GET['ey_student_id']??($earlyChildren[0]['student_id']??0));
 $activeSection=($_GET['section']??'')==='school'?'school':'early_years';
+$sessions=termResultsSessionRows($db);
 $schoolStudent=null;foreach($schoolChildren as $child)if((int)$child['student_id']===$schoolStudentId){$schoolStudent=$child;break;}
 $earlyStudent=null;foreach($earlyChildren as $child)if((int)$child['student_id']===$earlyStudentId){$earlyStudent=$child;break;}
 $error='';
 $schoolPeriods=$schoolStudent?termResultPeriods($db,$schoolStudentId):[];
 $schoolSessions=[];
-foreach($schoolPeriods as $period){$schoolSessions[(int)$period['session_id']]=$period['session_name'];}
+foreach($sessions as $session){$schoolSessions[(int)$session['id']]=$session['name'];}
 $schoolSessionId=(int)($_GET['school_session_id']??0);
 $schoolTerm=(int)($_GET['school_term']??0);
 $schoolPeriod=null;
 foreach($schoolPeriods as $period){if((int)$period['session_id']===$schoolSessionId&&(int)$period['term']===$schoolTerm){$schoolPeriod=$period;break;}}
-$sessions=termResultsSessionRows($db);$sessionId=(int)($_GET['session_id']??0);
+$sessionId=(int)($_GET['session_id']??0);
 if(!$sessionId)foreach($sessions as $session)if((int)$session['is_current']){$sessionId=(int)$session['id'];break;}
 if(!$sessionId&&$sessions)$sessionId=(int)$sessions[0]['id'];
 $term=max(1,min(3,(int)($_GET['term']??1)));$type=($_GET['report_type']??'half_term')==='end_term'?'end_term':'half_term';
