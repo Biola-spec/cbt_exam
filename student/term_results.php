@@ -65,7 +65,7 @@ include '../includes/header.php';
 .term-report-page .school-name{font-size:2.2rem;font-weight:800;line-height:1.05;margin:0;overflow-wrap:anywhere}
 .term-report-page .report-title{font-size:.9rem;font-weight:700;letter-spacing:.04em;margin:.35rem 0 0}
 .term-report-page .school-contact{font-size:.72rem;line-height:1.2;color:var(--report-muted);margin-top:.2rem}
-.term-report-page .student-name{font-size:1.1rem;font-weight:750;text-align:center;padding:.45rem;border:1px solid var(--report-line);margin-bottom:0}
+.term-report-page .student-name{font-size:1.45rem;font-weight:800;letter-spacing:.025em;text-align:center;text-transform:uppercase;padding:.45rem;border:1px solid var(--report-line);margin-bottom:0}
 .term-report-page .report-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-left:1px solid var(--report-line);border-top:1px solid var(--report-line);margin-bottom:.8rem}
 .term-report-page .report-meta div{padding:.45rem .55rem;border-right:1px solid var(--report-line);border-bottom:1px solid var(--report-line);min-height:48px}
 .term-report-page .report-meta strong{display:block;font-size:.69rem;line-height:1.2;text-transform:uppercase;color:var(--report-muted);margin-bottom:.2rem}
@@ -126,7 +126,7 @@ include '../includes/header.php';
  .term-report-page .report-paper{position:relative;width:100%;height:260mm;max-width:none;margin:0;padding:2mm;box-sizing:border-box;border:1px solid #aab4ba;box-shadow:none;break-after:page;break-inside:avoid;page-break-inside:avoid;overflow:hidden}
  .term-report-page .report-watermark{inset:20% 12%;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .term-report-page .report-paper:last-child{break-after:auto}
- body.print-one .term-report-page .report-paper.print-active{position:relative!important;width:100%!important;height:260mm!important;max-height:260mm!important;margin:0!important;break-before:avoid-page!important;page-break-before:avoid!important;break-after:avoid-page!important;page-break-after:avoid!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
+ body.print-one .term-report-page .report-paper.print-active{position:relative!important;width:100%!important;height:260mm!important;max-height:260mm!important;margin:0!important;break-before:avoid!important;page-break-before:avoid!important;break-after:auto!important;page-break-after:auto!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
  .term-report-page .report-content{width:calc(100% / var(--print-scale,1));zoom:var(--print-scale,1);transform-origin:top left}
  .term-report-page .report-brand,.term-report-page .report-meta,.term-report-page .report-summary,.term-report-page .report-signatures{break-inside:avoid}
  .term-report-page .report-table{display:table;width:100%!important;min-width:0!important;max-width:100%!important;font-size:<?php echo $printTableFontSize; ?>;line-height:1;table-layout:fixed}
@@ -161,7 +161,7 @@ include '../includes/header.php';
  .term-report-page .school-name{font-size:var(--school-name-print-size,18pt);font-weight:800;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:clip}
  .term-report-page .report-title{font-size:7pt;margin-top:1mm}
  .term-report-page .school-contact{font-size:6pt;margin-top:.5mm}
- .term-report-page .student-name{font-size:10pt;padding:1mm}
+ .term-report-page .student-name{font-size:14pt;font-weight:800;letter-spacing:.025em;text-transform:uppercase;padding:1mm}
  .term-report-page .report-meta{margin-bottom:2mm;grid-template-columns:repeat(3,minmax(0,1fr))}
  .term-report-page .report-meta div{font-size:8pt;overflow-wrap:anywhere}
  .term-report-page .report-meta strong{font-size:7pt}
