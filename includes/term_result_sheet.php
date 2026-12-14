@@ -1,6 +1,6 @@
 <?php
 function termResultPeriods(mysqli $mysqli, int $studentId): array {
-    $stmt = $mysqli->prepare("SELECT rp.id, rp.session_id, sess.name AS session_name, rp.term, c.name AS class_name,
+    $stmt = $mysqli->prepare("SELECT rp.id, rp.session_id, sess.name AS session_name, rp.term, c.name AS class_name, MAX(ts.released_at) AS released_at,
             COUNT(DISTINCT CASE WHEN EXISTS (
                 SELECT 1 FROM term_score_items tsi
                 WHERE tsi.term_score_id=ts.id AND tsi.score IS NOT NULL
@@ -11,7 +11,7 @@ function termResultPeriods(mysqli $mysqli, int $studentId): array {
         JOIN classes c ON c.id=rp.class_id
         WHERE ts.student_id=? AND ts.release_status='approved'
         GROUP BY rp.id, sess.name, rp.term, c.name
-        ORDER BY sess.name DESC, rp.term DESC");
+        ORDER BY MAX(ts.released_at) DESC, sess.name DESC, rp.term DESC");
     $stmt->bind_param('i', $studentId);
     $stmt->execute();
     $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
