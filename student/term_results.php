@@ -121,6 +121,7 @@ include '../includes/header.php';
 @page{size:A4 portrait;margin:2mm}
 @media print{
  html,body{margin:0!important;background:#fff!important}
+ .term-report-page .report-paper,.term-report-page .report-paper *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
  .term-report-page{padding:0!important;width:100%!important;max-width:none!important}
  .term-report-page .report-toolbar,.term-report-page .no-print,.navbar,nav,footer{display:none!important}
  .term-report-page .report-paper{position:relative;width:100%;height:260mm;max-width:none;margin:0;padding:2mm;box-sizing:border-box;border:1px solid #aab4ba;box-shadow:none;break-after:page;break-inside:avoid;page-break-inside:avoid;overflow:hidden}
