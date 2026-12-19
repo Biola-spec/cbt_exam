@@ -5,6 +5,7 @@ require_once '../includes/term_results.php';
 require_once '../includes/term_result_sheet.php';
 $familyView = !empty($_SESSION['early_years_family_id']);
 $adminPreview = getUserRole()==='admin' && ($_GET['admin_preview']??'')==='1';
+$reportEmbed = $adminPreview && ($_GET['report_embed']??'')==='1';
 if (!$familyView && !$adminPreview) requireLogin();
 if (getUserRole() !== 'student' && !$familyView && !$adminPreview) { header('Location: ../login.php'); exit(); }
 
@@ -49,9 +50,14 @@ try {
 }
 $wideReport = $maxComponentCount > 7;
 $printTableFontSize = $maxComponentCount > 9 ? '7pt' : '8pt';
-include '../includes/header.php';
+if ($reportEmbed) {
+    ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Student report card</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"></head><body class="report-embed"><?php
+} else {
+    include '../includes/header.php';
+}
 ?>
 <style>
+.report-embed{margin:0;padding:0;background:#fff}.report-embed .no-print{display:none!important}.report-embed .term-report-page{padding:0!important}.report-embed .report-paper{margin:0 auto;box-shadow:none}
 .term-report-page{--report-ink:#202b33;--report-muted:#586770;--report-line:#aab4ba;color:var(--report-ink)}
 .term-report-page .report-toolbar{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
 .term-report-page .report-paper{position:relative;isolation:isolate;box-sizing:border-box;max-width:1000px;margin:0 auto 1.5rem;padding:1.6rem;background:#fff;border:1px solid #cbd2d6;box-shadow:0 5px 20px rgba(23,37,44,.08)}
@@ -350,4 +356,4 @@ window.addEventListener('afterprint', function () {
     window.__activeTermReportId = null;
 });
 </script>
-<?php include '../includes/footer.php'; ?>
+<?php if($reportEmbed): ?></body></html><?php else: include '../includes/footer.php'; endif; ?>
