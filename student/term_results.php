@@ -179,6 +179,26 @@ include '../includes/header.php';
 }
 body.print-one .term-report-page .report-paper:not(.print-active){display:none}
 </style>
+<?php if($familyView && isset($_GET['report_canvas'])): ?>
+<style media="screen">
+html,body{margin:0!important;padding:0!important;min-width:794px!important;background:#fff!important}
+.navbar,nav,footer,.no-print{display:none!important}
+.term-report-page{width:794px!important;max-width:none!important;margin:0!important;padding:0!important}
+.term-report-page .report-paper{width:794px!important;min-height:1123px;max-width:none!important;box-sizing:border-box!important;margin:0 0 12px!important;padding:24px!important;box-shadow:none!important}
+</style>
+<?php elseif($familyView): ?>
+<style>
+.term-mobile-preview{display:none}
+@media screen and (max-width:767.98px){
+ .term-mobile-preview-enabled .report-paper{display:none!important}
+ .term-mobile-preview{display:block;margin:.75rem auto;max-width:100%}
+ .term-mobile-preview-actions{display:flex;justify-content:flex-end;margin-bottom:.6rem}
+ .term-mobile-preview-stage{position:relative;overflow:hidden;margin:auto;background:#fff;box-shadow:0 8px 24px rgba(20,40,65,.16)}
+ .term-mobile-preview-stage iframe{position:absolute;top:0;left:0;width:794px;height:1123px;border:0;background:#fff;transform-origin:top left}
+}
+@media print{.term-mobile-preview{display:none!important}}
+</style>
+<?php endif; ?>
 <main class="container-fluid py-4 term-report-page">
     <div class="report-toolbar no-print">
         <div><h1 class="h3 mb-1"><?php echo $adminPreview?'Student report card preview':'My Term Results';?></h1><p class="text-muted mb-0"><?php echo $adminPreview?'Admin review preview':'Released academic reports, organized by session and term.';?></p></div>
@@ -266,6 +286,34 @@ body.print-one .term-report-page .report-paper:not(.print-active){display:none}
         </article>
     <?php endforeach; endif; ?>
 </main>
+<?php if($familyView && !isset($_GET['report_canvas'])): ?>
+<script>
+(()=>{
+    const main=document.querySelector('.term-report-page');
+    if(!main||!main.querySelector('.report-paper'))return;
+    const mobile=window.matchMedia('(max-width: 767.98px)');
+    const preview=document.createElement('section');
+    preview.className='term-mobile-preview';
+    preview.innerHTML='<div class="term-mobile-preview-actions"><button type="button" class="btn btn-primary" disabled><i class="fas fa-download me-1" aria-hidden="true"></i>Download</button></div><div class="term-mobile-preview-stage"><iframe title="A4 report card preview"></iframe></div>';
+    main.insertBefore(preview,main.querySelector('.report-paper'));
+    const stage=preview.querySelector('.term-mobile-preview-stage'),frame=preview.querySelector('iframe'),button=preview.querySelector('button');
+    let loaded=false;
+    const resize=()=>{
+        main.classList.toggle('term-mobile-preview-enabled',mobile.matches);
+        if(!mobile.matches)return;
+        if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('report_canvas','1');frame.src=url.href;}
+        const scale=Math.min(1,(stage.parentElement.clientWidth-16)/794);
+        let height=1123;
+        if(loaded){try{height=Math.max(height,frame.contentDocument.documentElement.scrollHeight,frame.contentDocument.body.scrollHeight);}catch(e){}}
+        frame.style.height=height+'px';frame.style.transform='scale('+scale+')';
+        stage.style.width=(794*scale)+'px';stage.style.height=(height*scale)+'px';
+    };
+    frame.addEventListener('load',()=>{loaded=true;button.disabled=false;resize();});
+    button.addEventListener('click',()=>{if(loaded){frame.contentWindow.focus();frame.contentWindow.print();}});
+    window.addEventListener('resize',resize);mobile.addEventListener('change',resize);resize();
+})();
+</script>
+<?php endif; ?>
 <script>
 function printTermReport(id) {
     document.body.classList.add('print-one');
