@@ -1,0 +1,83 @@
+/* The print sheet is mounted directly under body, outside the site layout. */
+#school-report-print-root { display: none; }
+
+@media print {
+    @page { size: A4 portrait; margin: 5mm; }
+    html, body {
+        display: block !important;
+        width: auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        background: white !important;
+    }
+    body > :not(#school-report-print-root) { display: none !important; }
+    #school-report-print-root {
+        display: block !important;
+        position: static !important;
+        width: 200mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        min-height: 0 !important;
+        transform: none !important;
+    }
+    #school-report-print-root .term-report-page {
+        display: block !important;
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    #school-report-print-root .report-paper {
+        display: block !important;
+        position: relative !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+        max-width: none !important;
+        height: 285mm !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 2mm !important;
+        transform: none !important;
+        zoom: 1 !important;
+        overflow: visible !important;
+        break-before: auto !important;
+        break-after: auto !important;
+        break-inside: avoid !important;
+        page-break-before: auto !important;
+        page-break-after: auto !important;
+        page-break-inside: avoid !important;
+    }
+    #school-report-print-root .report-paper + .report-paper {
+        break-before: page !important;
+        page-break-before: always !important;
+    }
+    #school-report-print-root .ey-report {
+        display: block !important;
+        position: relative !important;
+        inset: auto !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+        max-width: none !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        transform: none !important;
+        overflow: visible !important;
+        break-before: auto !important;
+        break-after: auto !important;
+        page-break-before: auto !important;
+        page-break-after: auto !important;
+    }
+    #school-report-print-root .ey-page-break { display: none !important; }
+    #school-report-print-root, #school-report-print-root * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+}

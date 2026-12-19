@@ -353,4 +353,6 @@ window.addEventListener('afterprint', function () {
     window.__activeTermReportId = null;
 });
 </script>
+<link rel="stylesheet" href="../assets/css/school-report-print.css?v=<?php echo filemtime(__DIR__ . '/../assets/css/school-report-print.css'); ?>">
+<script src="../assets/js/school-report-print.js?v=<?php echo filemtime(__DIR__ . '/../assets/js/school-report-print.js'); ?>"></script>
 <?php if($reportEmbed): ?></body></html><?php else: include '../includes/footer.php'; endif; ?>

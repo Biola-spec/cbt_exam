@@ -21,4 +21,6 @@ if(empty($_SESSION['early_years_family_id'])){header('Location: parent_login.php
 <script>
 (()=>{const stage=document.getElementById('ey-mobile-report-stage');const sheet=stage?.querySelector('.ey-report');if(!stage||!sheet)return;const layoutMobile=()=>{if(!window.matchMedia('(max-width: 767.98px)').matches)return;const scale=(window.innerWidth-24)/794;const reportHeight=Math.max(1123,sheet.scrollHeight);stage.style.width=(794*scale)+'px';stage.style.height=(reportHeight*scale)+'px';sheet.style.transform='scale('+scale+')';};window.addEventListener('resize',layoutMobile);window.addEventListener('beforeprint',()=>{sheet.style.transform='none';stage.style.width='';stage.style.height='';});window.addEventListener('afterprint',layoutMobile);layoutMobile();})();
 </script>
+<link rel="stylesheet" href="../assets/css/school-report-print.css?v=<?php echo filemtime(__DIR__ . '/../assets/css/school-report-print.css'); ?>">
+<script src="../assets/js/school-report-print.js?v=<?php echo filemtime(__DIR__ . '/../assets/js/school-report-print.js'); ?>"></script>
 <?php include '../includes/footer.php';?>
