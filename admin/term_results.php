@@ -191,9 +191,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             } elseif ($action === 'bulk_release') {
                 $periodId=(int)($_POST['period_id']??0);$adminId=(int)getUserId();
-                $stmt=$mysqli->prepare("UPDATE term_scores ts JOIN result_periods rp ON rp.id=ts.period_id LEFT JOIN class_result_settings crs ON crs.class_id=rp.class_id AND crs.session_id=rp.session_id SET ts.release_status='approved',ts.released_by=?,ts.released_at=NOW() WHERE ts.period_id=? AND ts.release_status='submitted' AND (SELECT COUNT(*) FROM term_score_items tsi WHERE tsi.term_score_id=ts.id)=COALESCE(crs.ca_count,3)+COALESCE(crs.exam_count,1) AND NOT EXISTS (SELECT 1 FROM term_score_items blank WHERE blank.term_score_id=ts.id AND blank.score IS NULL)");
+                $stmt=$mysqli->prepare("UPDATE term_scores ts JOIN result_periods rp ON rp.id=ts.period_id LEFT JOIN class_result_settings crs ON crs.class_id=rp.class_id AND crs.session_id=rp.session_id SET ts.release_status='approved',ts.released_by=?,ts.released_at=NOW() WHERE ts.period_id=? AND ts.release_status IN ('draft','submitted') AND (SELECT COUNT(*) FROM term_score_items tsi WHERE tsi.term_score_id=ts.id)=COALESCE(crs.ca_count,3)+COALESCE(crs.exam_count,1) AND NOT EXISTS (SELECT 1 FROM term_score_items blank WHERE blank.term_score_id=ts.id AND blank.score IS NULL)");
                 $stmt->bind_param('ii',$adminId,$periodId);$stmt->execute();$releasedCount=$stmt->affected_rows;$stmt->close();
-                $message=$releasedCount?'Released '.$releasedCount.' complete student results. Incomplete submissions remain pending for recall and correction.':'No complete submitted results were ready for release.';
+                $message=$releasedCount?'Released '.$releasedCount.' complete results. Incomplete results remain unreleased.':'No complete draft or submitted results were ready for release.';
             } elseif ($action === 'score_status') {
                 $periodId = (int)($_POST['period_id'] ?? 0);
                 $scoreId = (int)($_POST['score_id'] ?? 0);
