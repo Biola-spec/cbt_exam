@@ -121,7 +121,6 @@ include '../includes/header.php';
     </header>
     <?php if($message):?><div class="alert alert-info"><?php echo htmlspecialchars($message);?></div><?php endif;?>
     <?php if($period && !$selectedStudent):?><section class="review-progress mb-3" aria-label="Students in this class"><div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3"><div><strong>Students</strong><div class="small text-muted">Select a name to open the student's original report card.</div></div><span class="badge text-bg-light"><?php echo count($students);?> students</span></div><?php if(!$students):?><div class="text-muted">No students are assigned to this class.</div><?php else:?><div class="student-list"><?php foreach($students as $student):?><a class="student-list-link" href="term_results_view.php?period_id=<?php echo (int)$period['id'];?>&amp;student_id=<?php echo (int)$student['id'];?>"><span class="student-list-name"><?php echo htmlspecialchars($student['full_name']);?></span><span class="small fw-semibold">View report <i class="fas fa-arrow-right ms-1" aria-hidden="true"></i></span></a><?php endforeach;?></div><?php endif;?></section><?php endif;?>
-    <?php if(!$error && $selectedStudent && $period): ?><div class="modal fade" id="studentReportModal" tabindex="-1" aria-labelledby="studentReportTitle" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content border-0 shadow"><div class="modal-header bg-primary text-white"><h2 class="modal-title h5 mb-0" id="studentReportTitle">Original report card · review actions</h2><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><iframe title="Original student report card" src="../student/term_results.php?admin_preview=1&amp;report_embed=1&amp;student_id=<?php echo $selectedStudent;?>&amp;period_id=<?php echo (int)$period['id'];?>" style="width:100%;height:900px;border:1px solid #dfe5eb;border-radius:8px"></iframe><?php endif; ?>
     <?php if($error):?><div class="alert alert-warning"><?php echo htmlspecialchars($error);?></div><?php else:?>
         <section class="review-progress mb-3" aria-label="Score completion">
             <div class="d-flex justify-content-between align-items-center gap-3 mb-2"><div><strong>Score completion</strong><div class="small text-muted">A result can be released when all configured components for that student and subject are entered.</div></div><strong><?php echo number_format($filledComponents); ?> / <?php echo number_format($expectedComponents); ?></strong></div>
@@ -138,6 +137,20 @@ include '../includes/header.php';
         <?php endif;?>
         <?php if($period):?><p class="small text-muted mt-3 mb-0">Release and recall actions apply only to the student-subject row they appear beside.</p><?php endif;?>
     <?php endif;?>
-    <?php if(!$error && $selectedStudent && $period): ?></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close report card</button></div></div></div></div><script>document.addEventListener('DOMContentLoaded',function(){var reportModal=document.getElementById('studentReportModal');if(reportModal&&window.bootstrap){bootstrap.Modal.getOrCreateInstance(reportModal).show();}});</script><?php endif; ?>
 </main>
+<?php if(!$error && $selectedStudent && $period): ?>
+<style>
+.student-report-dialog{width:min(1100px,96vw);max-width:96vw;max-height:94vh;padding:0;border:0;border-radius:16px;background:#fff;box-shadow:0 20px 70px #102a4355}
+.student-report-dialog::backdrop{background:rgba(15,30,48,.58)}
+.student-report-dialog .report-dialog-header,.student-report-dialog .report-dialog-footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 1rem;background:#fff}
+.student-report-dialog .report-dialog-header{border-bottom:1px solid #dce5ee}.student-report-dialog .report-dialog-footer{justify-content:flex-end;border-top:1px solid #dce5ee}
+.student-report-dialog iframe{display:block;width:100%;height:72vh;border:0;background:#fff}
+</style>
+<dialog class="student-report-dialog" id="studentReportDialog" aria-labelledby="studentReportTitle">
+    <div class="report-dialog-header"><h2 class="h5 mb-0" id="studentReportTitle">Student report card</h2><button type="button" class="btn-close" aria-label="Close report card" onclick="this.closest('dialog').close()"></button></div>
+    <iframe title="Student report card" src="../student/term_results.php?admin_preview=1&amp;report_embed=1&amp;student_id=<?php echo $selectedStudent;?>&amp;period_id=<?php echo (int)$period['id'];?>"></iframe>
+    <div class="report-dialog-footer"><button type="button" class="btn btn-outline-secondary" onclick="this.closest('dialog').close()">Close report card</button></div>
+</dialog>
+<script>document.addEventListener('DOMContentLoaded',function(){var dialog=document.getElementById('studentReportDialog');if(dialog){document.body.appendChild(dialog);dialog.showModal();}});</script>
+<?php endif; ?>
 <?php include '../includes/footer.php'; ?>
