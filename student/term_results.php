@@ -130,11 +130,11 @@ if ($reportEmbed) {
  .term-report-page .report-paper,.term-report-page .report-paper *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
  .term-report-page{padding:0!important;width:100%!important;max-width:none!important}
  .term-report-page .report-toolbar,.term-report-page .no-print,.navbar,nav,footer{display:none!important}
- .term-report-page .report-paper{position:relative;width:100%;height:260mm;max-width:none;margin:0;padding:2mm;box-sizing:border-box;border:1px solid #aab4ba;box-shadow:none;break-after:page;break-inside:avoid;page-break-inside:avoid;overflow:hidden}
+ .term-report-page .report-paper{position:relative;width:100%;height:289mm;max-width:none;margin:0;padding:2mm;box-sizing:border-box;border:1px solid #aab4ba;box-shadow:none;break-after:page;break-inside:avoid;page-break-inside:avoid;overflow:visible}
  .term-report-page .report-watermark{inset:20% 12%;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .term-report-page .report-paper:last-child{break-after:auto}
- body.print-one .term-report-page .report-paper.print-active{position:relative!important;width:100%!important;height:260mm!important;max-height:260mm!important;margin:0!important;break-before:avoid!important;page-break-before:avoid!important;break-after:auto!important;page-break-after:auto!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
- .term-report-page .report-content{width:calc(100% / var(--print-scale,1));zoom:var(--print-scale,1);transform-origin:top left}
+ body.print-one .term-report-page .report-paper.print-active{position:relative!important;width:100%!important;height:289mm!important;max-height:none!important;margin:0!important;break-before:avoid!important;page-break-before:avoid!important;break-after:auto!important;page-break-after:auto!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
+ .term-report-page .report-content{width:100%;zoom:1;transform:none}
  .term-report-page .report-brand,.term-report-page .report-meta,.term-report-page .report-summary,.term-report-page .report-signatures{break-inside:avoid}
  .term-report-page .report-table{display:table;width:100%!important;min-width:0!important;max-width:100%!important;font-size:<?php echo $printTableFontSize; ?>;line-height:1;table-layout:fixed}
  .term-report-page .table-responsive{display:block;width:100%!important;max-width:100%!important;overflow:hidden!important}
@@ -165,7 +165,7 @@ if ($reportEmbed) {
  .term-report-page .report-brand img{max-width:16mm;max-height:16mm}
  .term-report-page .student-photo{width:15mm;height:17mm}
  .term-report-page .report-brand .student-photo{width:15mm;height:17mm;max-width:none;max-height:none}
- .term-report-page .school-name{font-size:var(--school-name-print-size,18pt);font-weight:800;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:clip}
+ .term-report-page .school-name{font-size:var(--school-name-print-size,18pt);font-weight:800;line-height:1.05;white-space:normal;overflow:visible;overflow-wrap:normal}
  .term-report-page .report-title{font-size:7pt;margin-top:1mm}
  .term-report-page .school-contact{font-size:6pt;margin-top:.5mm}
  .term-report-page .student-name{font-size:14pt;font-weight:800;letter-spacing:.025em;text-transform:uppercase;padding:1mm}
@@ -181,6 +181,14 @@ if ($reportEmbed) {
  .term-report-page .report-skills table{font-size:6pt}
  .term-report-page .report-skills th,.term-report-page .report-skills td{padding:.5mm 1mm}
  .term-report-page .report-table tbody tr{break-inside:avoid}
+ .term-report-page .report-paper.has-many-subjects .report-table th,
+ .term-report-page .report-paper.has-many-subjects .report-table td{padding-top:.7px;padding-bottom:.7px}
+ .term-report-page .report-paper.has-many-subjects .report-skills{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .term-report-page .report-paper.has-very-many-subjects .report-table td,
+ .term-report-page .report-paper.has-very-many-subjects .report-table th{padding-top:.2px;padding-bottom:.2px}
+ .term-report-page .report-paper.has-very-many-subjects .report-skills td{padding-top:.15mm;padding-bottom:.15mm}
+ .term-report-page .report-paper.has-very-many-subjects .report-meta div{padding-top:.8mm;padding-bottom:.8mm}
+ .term-report-page .report-paper.has-very-many-subjects .report-approval-assets.is-empty{display:none}
  body.print-one .term-report-page .report-paper:not(.print-active){display:none!important}
 }
 body.print-one .term-report-page .report-paper:not(.print-active){display:none}
@@ -213,7 +221,7 @@ html,body{margin:0!important;padding:0!important;min-width:794px!important;backg
     <?php if($adminPreview):$allSubjectsComplete=count($adminResultActions)>0;$hasSubmissions=false;$hasRecallTargets=false;$incompleteSubjects=[];foreach($adminResultActions as $resultAction){$complete=(int)$resultAction['actual_items']===(int)$resultAction['required_items']&&(int)$resultAction['blank_items']===0;$allSubjectsComplete=$allSubjectsComplete&&$complete&&$resultAction['release_status']!=='draft'&&$resultAction['release_status']!=='recalled';if(!$complete)$incompleteSubjects[]=$resultAction['subject_name'].' ('.max(0,(int)$resultAction['actual_items']-(int)$resultAction['blank_items']).' of '.(int)$resultAction['required_items'].' scores entered)';$hasSubmissions=$hasSubmissions||$resultAction['release_status']==='submitted';$hasRecallTargets=$hasRecallTargets||in_array($resultAction['release_status'],['draft','approved','submitted'],true);} ?><section class="card card-body mb-3 no-print"><h2 class="h6 mb-2">Review this student's results</h2><p class="small text-muted mb-2">Release or recall all subject results together for this student. The report card below shows every recorded score; unentered components appear as “-”. Subjects with no scores entered are omitted because the student is not taking them.</p><?php if($incompleteSubjects):?><div class="alert alert-warning py-2 mb-3"><strong>Incomplete subjects:</strong> <?php echo htmlspecialchars(implode(', ',$incompleteSubjects)); ?>. Review their visible scores below, then recall the report to the class teacher for completion.</div><?php endif;?><div class="d-flex gap-2"><?php if($allSubjectsComplete&&$hasSubmissions):?><form method="post" action="../admin/term_results.php" data-confirm="Release all subject results for this student?"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(termResultsCsrfToken());?>"><input type="hidden" name="action" value="student_release"><input type="hidden" name="period_id" value="<?php echo (int)($_GET['period_id']??0);?>"><input type="hidden" name="student_id" value="<?php echo $viewStudentId;?>"><input type="hidden" name="return_to" value="review"><button class="btn btn-success">Release all subjects</button></form><?php elseif(!$allSubjectsComplete&&!$incompleteSubjects):?><span class="badge bg-warning text-dark align-self-center">Submitted scores need review before release</span><?php endif;?><?php if($hasRecallTargets):?><form method="post" action="../admin/term_results.php" data-confirm="Return all scored subjects to the class teacher for correction?"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(termResultsCsrfToken());?>"><input type="hidden" name="action" value="student_recall"><input type="hidden" name="period_id" value="<?php echo (int)($_GET['period_id']??0);?>"><input type="hidden" name="student_id" value="<?php echo $viewStudentId;?>"><input type="hidden" name="return_to" value="review"><button class="btn btn-outline-danger">Recall all subjects</button></form><?php endif;?></div></section><?php endif;?>    <?php if ($error): ?><div class="alert alert-warning"><?php echo htmlspecialchars($error); ?></div>
     <?php elseif (!$reports): ?><div class="alert alert-info">No term results have been released for you yet.</div>
     <?php else: foreach ($reports as $index => $report): $reportId = 'term-report-' . $index; $schoolNameLength = max(1, function_exists('mb_strlen') ? mb_strlen($report['school']['name']) : strlen($report['school']['name'])); $schoolNamePrintSize = min(18, max(10, 18 * 32 / $schoolNameLength)); ?>
-        <article class="report-paper" id="<?php echo $reportId; ?>">
+        <article class="report-paper<?php echo $report['summary']['subjects'] > 18 ? ' has-many-subjects' : ''; ?><?php echo $report['summary']['subjects'] > 30 ? ' has-very-many-subjects' : ''; ?>" id="<?php echo $reportId; ?>">
             <?php $watermark = $assetUrl($report['school']['logo_path']); if ($watermark): ?><div class="report-watermark" aria-hidden="true"><img src="<?php echo htmlspecialchars($watermark); ?>" alt=""></div><?php endif; ?>
             <div class="report-content">
             <div class="report-toolbar no-print">
@@ -284,7 +292,7 @@ html,body{margin:0!important;padding:0!important;min-width:794px!important;backg
                 <?php if (trim($report['authority_remark']) !== ''): ?><strong><?php echo htmlspecialchars($report['signatory']['title']); ?>'s remark:</strong> <?php echo nl2br(htmlspecialchars($report['authority_remark'])); ?><?php endif; ?>
                 <?php if ($signature !== ''): ?><div class="report-authority-signature"><span class="report-approval-label"><?php echo htmlspecialchars($report['signatory']['title']); ?> signature:</span><img src="<?php echo htmlspecialchars($signature); ?>" alt="<?php echo htmlspecialchars($report['signatory']['title']); ?> signature"></div><?php endif; ?>
             </div><?php endif; ?>
-            <div class="report-approval-assets" aria-label="School stamp">
+            <div class="report-approval-assets<?php echo $stamp === '' ? ' is-empty' : ''; ?>" aria-label="School stamp">
                 <?php if ($stamp !== ''): ?><img class="report-stamp" src="<?php echo htmlspecialchars($stamp); ?>" alt="School stamp"><?php endif; ?>
             </div>
             <div class="report-footer"><?php echo htmlspecialchars($report['school']['name']); ?> · <?php echo htmlspecialchars($report['session']); ?> · <?php echo htmlspecialchars(termLabel($report['term'])); ?></div>
@@ -336,22 +344,11 @@ window.addEventListener('beforeprint', function () {
         visiblePapers[0].classList.add('print-active');
         window.__activeTermReportId = visiblePapers[0].id;
     }
-    var papers = window.__activeTermReportId
-        ? [document.getElementById(window.__activeTermReportId)]
-        : Array.from(document.querySelectorAll('.term-report-page .report-paper'));
-    var availableHeight = 256 * 96 / 25.4;
-    papers.filter(Boolean).forEach(function (paper) {
-        var content = paper.querySelector('.report-content');
-        if (!content || paper.getClientRects().length === 0) return;
-        var scale = Math.min(1, availableHeight / content.scrollHeight);
-        paper.style.setProperty('--print-scale', scale.toFixed(3));
-    });
 });
 window.addEventListener('afterprint', function () {
     document.body.classList.remove('print-one');
     document.querySelectorAll('.report-paper').forEach(function (paper) {
         paper.classList.remove('print-active');
-        paper.style.removeProperty('--print-scale');
     });
     window.__activeTermReportId = null;
 });
