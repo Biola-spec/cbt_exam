@@ -35,7 +35,6 @@ if($classId){$classTeacherStmt=$mysqli->prepare('SELECT 1 FROM class_teacher_ass
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!termResultsVerifyCsrf($_POST['csrf_token'] ?? '')) $message='Your session expired. Refresh and try again.';
     elseif (!$isAssigned || !$selectedSession || !in_array($selectedSession, array_map(fn($s)=>(int)$s['id'], $sessions), true)) $message='Choose a class, subject and session assigned to you.';
-    elseif (($_POST['save_action']??'')==='submit' && getUserRole()!=='admin' && !$isClassTeacher) $message='Only the assigned class teacher can submit this class’s scores for approval.';
     else {
         $transactionActive=false;
         try {
@@ -48,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt=$mysqli->prepare('SELECT component_type,component_number,max_score FROM class_result_component_names WHERE class_id=? AND session_id=?');
             $stmt->bind_param('ii',$classId,$selectedSession); $stmt->execute(); $maxRes=$stmt->get_result();
             while($item=$maxRes->fetch_assoc()) $maxScores[$item['component_type']][(int)$item['component_number']]=(float)$item['max_score']; $stmt->close();
-            $submitted = ($_POST['save_action'] ?? '') === 'submit';
+            $submitted = true;
             $studentsStmt=$mysqli->prepare("SELECT id FROM users WHERE role='student' AND is_active=1 AND class_id=? ORDER BY full_name");
             $studentsStmt->bind_param('i',$classId); $studentsStmt->execute(); $studentRes=$studentsStmt->get_result(); $studentIds=[];
             while($student=$studentRes->fetch_assoc()) $studentIds[]=(int)$student['id'];
@@ -57,12 +56,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $mysqli->begin_transaction();
             $transactionActive=true;
-            $stmt=$mysqli->prepare('INSERT INTO result_periods (class_id,session_id,term,status) VALUES (?,?,?,\'draft\') ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)');
+            $stmt=$mysqli->prepare('INSERT INTO result_periods (class_id,session_id,term,status) VALUES (?,?,?,\'submitted\') ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)');
             $stmt->bind_param('iii',$classId,$selectedSession,$term); $stmt->execute(); $periodId=(int)$mysqli->insert_id; $stmt->close();
             $stmt=$mysqli->prepare('SELECT status FROM result_periods WHERE id=? FOR UPDATE');
             $stmt->bind_param('i',$periodId); $stmt->execute(); $period=$stmt->get_result()->fetch_assoc(); $stmt->close();
-            $stmt=$mysqli->prepare("SELECT COUNT(*) AS released_count FROM term_scores WHERE period_id=? AND subject_id=? AND release_status='approved'");
-            $stmt->bind_param('ii',$periodId,$subjectId); $stmt->execute(); $releasedCount=(int)$stmt->get_result()->fetch_assoc()['released_count']; $stmt->close();
+            $existingReleaseStates=[];
+            $stmt=$mysqli->prepare('SELECT student_id, release_status FROM term_scores WHERE period_id=? AND subject_id=? FOR UPDATE');
+            $stmt->bind_param('ii',$periodId,$subjectId); $stmt->execute(); $relRes=$stmt->get_result();
+            while($relRow=$relRes->fetch_assoc()) $existingReleaseStates[(int)$relRow['student_id']]=$relRow['release_status'];
+            $stmt->close();
+            $releasedCount=count(array_filter($existingReleaseStates, static fn($s)=>$s==='approved'));
             $existingComponentValues=[];
             $stmt=$mysqli->prepare('SELECT ts.student_id,tsi.component_type,tsi.component_number,tsi.score FROM term_scores ts JOIN term_score_items tsi ON tsi.term_score_id=ts.id WHERE ts.period_id=? AND ts.subject_id=?');
             $stmt->bind_param('ii',$periodId,$subjectId); $stmt->execute(); $existingRes=$stmt->get_result();
@@ -71,6 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $componentValues=[]; $studentCompleteness=[]; $complete=true;
             foreach ($studentIds as $studentId) {
+                if (($existingReleaseStates[$studentId] ?? '') === 'approved') continue;
                 $studentCompleteness[$studentId]=true;
                 foreach (['ca'=>$caCount,'exam'=>$examCount] as $type=>$count) {
                     for ($number=1;$number<=$count;$number++) {
@@ -84,7 +88,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $scoreStmt=$mysqli->prepare('INSERT INTO term_scores (period_id,student_id,subject_id,teacher_id) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE teacher_id=VALUES(teacher_id)');
             $componentStmt=$mysqli->prepare('INSERT INTO term_score_items (term_score_id,component_type,component_number,score) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE score=VALUES(score)');
             $releaseStmt=$mysqli->prepare('UPDATE term_scores SET release_status=?,released_by=NULL,released_at=NULL WHERE id=?');
+            $savedStudentCount=0;
             foreach($studentIds as $studentId) {
+                if (($existingReleaseStates[$studentId] ?? '') === 'approved') continue;
                 $scoreStmt->bind_param('iiii',$periodId,$studentId,$subjectId,$teacherId); $scoreStmt->execute();
                 $scoreId=(int)$mysqli->insert_id;
                 if (!$scoreId) {
@@ -96,15 +102,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $rowStatus=$submitted?'submitted':'draft';
                 $releaseStmt->bind_param('si',$rowStatus,$scoreId); $releaseStmt->execute();
+                $savedStudentCount++;
             }
             $scoreStmt->close(); $componentStmt->close(); $releaseStmt->close();
-            $nextStatus = $submitted ? 'submitted' : 'draft';
-            $stmt=$mysqli->prepare('UPDATE result_periods SET status=?, submitted_at=? WHERE id=?');
-            $submittedAt=$nextStatus==='submitted'?date('Y-m-d H:i:s'):null;
-            $stmt->bind_param('ssi',$nextStatus,$submittedAt,$periodId); $stmt->execute(); $stmt->close();
+            if ($savedStudentCount > 0) {
+                $nextStatus = $submitted ? 'submitted' : 'draft';
+                $stmt=$mysqli->prepare('UPDATE result_periods SET status=?, submitted_at=? WHERE id=?');
+                $submittedAt=$nextStatus==='submitted'?date('Y-m-d H:i:s'):null;
+                $stmt->bind_param('ssi',$nextStatus,$submittedAt,$periodId); $stmt->execute(); $stmt->close();
+            }
             $mysqli->commit();
             $transactionActive=false;
-            $message=$nextStatus==='submitted'?'Scores submitted for admin approval. Blank score cells will remain marked incomplete for review.':'Draft saved.';
+            $message=$savedStudentCount>0?'✅ Scores saved':'All student results are already released. An admin must recall a result before it can be edited.';
         } catch(Throwable $e) {
             if ($transactionActive) $mysqli->rollback();
             if ($e instanceof mysqli_sql_exception) logMessage('Term score save failed: ' . $e->getMessage(), 'ERROR');
@@ -133,6 +142,7 @@ if ($isAssigned && $selectedSession) {
     }
 }
 $hasReleasedScores=in_array('approved',$releaseStates,true);
+$allReleased=!empty($students) && count(array_filter($students, static fn($s)=>($releaseStates[(int)$s['id']]??'')==='approved'))===count($students);
 $chosenAllocation=null; foreach($allocations as $allocation) if((int)$allocation['class_id']===$classId && (int)$allocation['subject_id']===$subjectId)$chosenAllocation=$allocation;
 include '../includes/header.php';
 ?>
@@ -161,6 +171,7 @@ include '../includes/header.php';
 .term-score-entry .score-input{width:74px;min-width:74px;max-width:74px;height:38px;margin:auto;padding:.3rem .4rem;text-align:center;border-color:transparent;background:transparent;color:#263957;font-size:.95rem;box-shadow:none}
 .term-score-entry .score-input:hover{border-color:#d8dee8;background:#fff}
 .term-score-entry .score-input:focus{border-color:#4384ee;background:#fff;box-shadow:0 0 0 .15rem rgba(13,110,253,.12)}
+.term-score-entry .score-input:disabled{background:#f1f5f9;border-color:#e2e8f0;color:#475569;cursor:not-allowed;opacity:.9}
 .term-score-entry .score-total{min-width:84px;text-align:center;color:#263957;font-size:.9rem;font-weight:600;background:#f7f8fa}
 .term-score-entry .score-sheet thead .total-heading{background:#f7f8fa}
 .term-score-entry .score-max{display:block;color:#9aa3b1;font-size:.68rem;font-weight:400}
@@ -209,7 +220,7 @@ include '../includes/header.php';
     #term-score-print-area .student-identity{display:block!important}
     #term-score-print-area .student-name{font-size:7pt!important;color:#111!important}
     #term-score-print-area .score-max{font-size:6pt!important;color:#333!important}
-    #term-score-print-area input[type=number]{display:block!important;min-width:0!important;width:100%!important;max-width:100%!important;min-height:0!important;height:auto!important;padding:1px!important;border:0!important;background:transparent!important;box-shadow:none!important;font-size:7pt!important;color:#111!important;appearance:textfield}
+    #term-score-print-area input[type=number]{display:block!important;min-width:0!important;width:100%!important;max-width:100%!important;min-height:0!important;height:auto!important;padding:1px!important;border:0!important;background:transparent!important;box-shadow:none!important;font-size:7pt!important;color:#111!important;opacity:1!important;appearance:textfield}
     #term-score-print-area input[type=number]::-webkit-inner-spin-button,#term-score-print-area input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
     #term-score-print-area .score-sheet tbody,#term-score-print-area .score-sheet tr{break-inside:auto!important;page-break-inside:auto!important;break-after:auto!important;page-break-after:auto!important}
 }
@@ -268,6 +279,7 @@ include '../includes/header.php';
         <?php foreach($students as $student):
             $studentId=(int)$student['id'];
             $rowReleaseStatus=$releaseStates[$studentId]??'draft';
+            $isRowLocked=$rowReleaseStatus==='approved';
         ?>
         <tr>
             <th><div class="student-identity"><span class="student-avatar"><i class="far fa-user"></i></span><div><div class="student-name"><?php echo htmlspecialchars($student['full_name']);?></div><div class="student-id">Student</div></div></div></th>
@@ -276,16 +288,16 @@ include '../includes/header.php';
                 $value=$hasSaved?$saved[$studentId][$type][$i]:'';
             ?>
             <td class="score-cell component-column" data-component="<?php echo $type."-".$i;?>">
-                <input class="form-control form-control-sm score-input" type="number" min="0" max="<?php echo htmlspecialchars((string)$maxScores[$type][$i]);?>" step="0.01" name="scores[<?php echo $studentId;?>][<?php echo $type;?>][<?php echo $i;?>]" value="<?php echo htmlspecialchars((string)$value);?>" aria-label="<?php echo htmlspecialchars($student['full_name'].' '.$labels[$type][$i]);?>" />
+                <input class="form-control form-control-sm score-input" type="number" min="0" max="<?php echo htmlspecialchars((string)$maxScores[$type][$i]);?>" step="0.01" name="scores[<?php echo $studentId;?>][<?php echo $type;?>][<?php echo $i;?>]" value="<?php echo htmlspecialchars((string)$value);?>" aria-label="<?php echo htmlspecialchars($student['full_name'].' '.$labels[$type][$i]);?>" <?php echo $isRowLocked?'disabled title="Released — admin must recall to edit"':'';?> />
                 <div class="score-error">Maximum score: <?php echo htmlspecialchars((string)$maxScores[$type][$i]);?>.</div>
             </td>
             <?php endfor; endforeach;?>
             <td class="score-total" data-score-total>0.00</td>
-            <td class="release-cell"><?php if($rowReleaseStatus==='approved'):?><span class="badge bg-success">Released</span><?php elseif($rowReleaseStatus==='submitted'):?><span class="badge bg-primary">Awaiting admin</span><?php elseif($rowReleaseStatus==='recalled'):?><span class="badge bg-secondary">Recalled</span><?php else:?><span class="badge bg-light text-dark">Not submitted</span><?php endif;?></td>
+            <td class="release-cell"><?php if($rowReleaseStatus==='approved'):?><span class="badge bg-success"><i class="fas fa-lock me-1"></i>Released</span><?php elseif($rowReleaseStatus==='submitted'):?><span class="badge bg-primary">Awaiting admin</span><?php elseif($rowReleaseStatus==='recalled'):?><span class="badge bg-secondary">Recalled</span><?php else:?><span class="badge bg-light text-dark">Not submitted</span><?php endif;?></td>
         </tr>
         <?php endforeach;?>
         </tbody></table></div>
-        <div class="card-footer no-print"><?php if($hasReleasedScores):?><div class="small text-muted mb-2">Score fields are editable. Saving changes clears the existing release and returns the scores to draft or submits them for approval.</div><?php endif;?><div class="d-flex gap-2 justify-content-end"><button class="btn btn-outline-primary" name="save_action" value="draft"><i class="fas fa-save me-1"></i> Save scores</button><?php if($isClassTeacher||getUserRole()==='admin'):?><button class="btn btn-success" name="save_action" value="submit"><i class="fas fa-paper-plane me-1"></i> Submit for approval</button><?php endif;?></div></div></form>
+        <div class="card-footer no-print"><?php if($hasReleasedScores):?><div class="small text-muted mb-2"><i class="fas fa-lock me-1"></i>Released results are locked and will not be changed on save unless recalled by an admin.</div><?php endif;?><div class="d-flex gap-2 justify-content-end"><button class="btn btn-success" name="save_action" value="submit" <?php echo $allReleased?'disabled':'';?>><i class="fas fa-save me-1"></i> Save scores</button></div></div></form>
     <script>
     (function(){
         const componentSelect=document.getElementById('mobile-score-component');
