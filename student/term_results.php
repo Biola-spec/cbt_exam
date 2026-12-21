@@ -85,7 +85,8 @@ if ($reportEmbed) {
 .term-report-page .report-paper{position:relative;isolation:isolate;box-sizing:border-box;max-width:1000px;margin:0 auto 1.75rem;padding:1.35rem;background:#fff;border:1.5px solid var(--rc-sky-border);border-top:5px solid var(--rc-navy);border-radius:12px;box-shadow:0 12px 32px rgba(30,66,115,.09);overflow:hidden}
 .term-report-page .report-watermark{position:absolute;z-index:0;inset:22% 14%;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:.05}
 .term-report-page .report-watermark img{display:block;width:100%;height:100%;object-fit:contain}
-.term-report-page .report-content{position:relative;z-index:1}
+.term-report-page .report-content{position:relative;z-index:1;display:flex;flex-direction:column;flex:1 1 auto;min-height:100%}
+.term-report-page .report-bottom{clear:both;margin-top:auto;padding-top:.5rem}
 
 /* School brand header - Navy blue & sky blue banner */
 .term-report-page .report-brand{position:relative;overflow:hidden;display:grid;grid-template-columns:104px minmax(0,1fr) 104px;align-items:center;gap:1rem;padding:1.05rem 1.25rem;text-align:center;color:#fff;background-color:#2f6aa8;background-image:linear-gradient(115deg,#214a80 0%,#2f6aa8 55%,#4aa1db 100%);border:0;border-bottom:4.5px solid var(--rc-sky-bright);border-radius:8px 8px 0 0}
@@ -232,11 +233,12 @@ if ($reportEmbed) {
  .term-report-page .report-paper,.term-report-page .report-paper *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
  .term-report-page{padding:0!important;width:100%!important;max-width:none!important}
  .term-report-page .report-toolbar,.term-report-page .report-paper-toolbar,.term-report-page .no-print,.navbar,nav,footer{display:none!important}
- .term-report-page .report-paper{position:relative;width:100%;height:289mm;max-width:none;margin:0;padding:2.5mm;box-sizing:border-box;border:1.25px solid #2a5b9a;border-top:3.5px solid #214a80;border-radius:0;box-shadow:none;break-after:page;break-inside:avoid;page-break-inside:avoid;overflow:visible}
+ .term-report-page .report-paper{position:relative;display:flex;flex-direction:column;width:100%;height:289mm;max-width:none;margin:0;padding:2.5mm;box-sizing:border-box;border:1.25px solid #2a5b9a;border-top:3.5px solid #214a80;border-radius:0;box-shadow:none;break-after:page;break-inside:avoid;page-break-inside:avoid;overflow:visible}
  .term-report-page .report-watermark{inset:20% 12%;opacity:.05;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .term-report-page .report-paper:last-child{break-after:auto}
- body.print-one .term-report-page .report-paper.print-active{position:relative!important;width:100%!important;height:289mm!important;max-height:none!important;margin:0!important;break-before:avoid!important;page-break-before:avoid!important;break-after:auto!important;page-break-after:auto!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
- .term-report-page .report-content{width:100%;zoom:1;transform:none}
+ body.print-one .term-report-page .report-paper.print-active{position:relative!important;display:flex!important;flex-direction:column!important;width:100%!important;height:289mm!important;max-height:none!important;margin:0!important;break-before:avoid!important;page-break-before:avoid!important;break-after:auto!important;page-break-after:auto!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
+ .term-report-page .report-content{display:flex;flex-direction:column;flex:1 1 auto;min-height:100%;width:100%;zoom:1;transform:none}
+ .term-report-page .report-bottom{clear:both;margin-top:auto;padding-top:1.8mm}
  .term-report-page .report-brand,.term-report-page .report-meta,.term-report-page .report-summary,.term-report-page .report-signatures,.term-report-page .report-comment,.term-report-page .skill-card{break-inside:avoid}
  .term-report-page .report-main-grid{display:block}
  .term-report-page .report-main-grid::after{content:"";display:block;clear:both}
@@ -316,6 +318,90 @@ if ($reportEmbed) {
  .term-report-page .report-paper.has-very-many-subjects .report-skills td{padding-top:.25mm;padding-bottom:.25mm}
  .term-report-page .report-paper.has-very-many-subjects .report-meta div{padding-top:.8mm;padding-bottom:.8mm}
  .term-report-page .report-paper.has-very-many-subjects .report-approval-assets.is-empty{display:none}
+ /* Adaptive full-page A4 vertical scaling when there are fewer or medium subjects */
+ .term-report-page .report-paper.has-few-subjects .report-brand{grid-template-columns:25mm minmax(0,1fr) 25mm;padding:4mm 4.5mm;gap:3.5mm}
+ .term-report-page .report-paper.has-few-subjects .report-logo-frame{width:22mm;height:22mm}
+ .term-report-page .report-paper.has-few-subjects .student-photo,
+ .term-report-page .report-paper.has-few-subjects .report-brand .student-photo{width:21mm;height:24mm}
+ .term-report-page .report-paper.has-few-subjects .school-contact{font-size:7.6pt;margin-top:1mm}
+ .term-report-page .report-paper.has-few-subjects .report-title{font-size:7.8pt;margin-top:1.8mm;padding:.9mm 4mm}
+ .term-report-page .report-paper.has-few-subjects .student-name{font-size:14.5pt;padding:2.4mm 3mm}
+ .term-report-page .report-paper.has-few-subjects .report-meta{margin-bottom:3.5mm}
+ .term-report-page .report-paper.has-few-subjects .report-meta div{padding:2.4mm 3mm;font-size:9pt}
+ .term-report-page .report-paper.has-few-subjects .report-meta strong{font-size:6.8pt;margin-bottom:.6mm}
+ .term-report-page .report-paper.has-few-subjects .report-table tbody tr td{font-size:8.6pt;padding:3mm 2.8px}
+ .term-report-page .report-paper.has-few-subjects .report-table td.numeric{padding:3mm 2px}
+ .term-report-page .report-paper.has-few-subjects .report-table td.remark-cell{font-size:7.8pt;padding:3mm 2.5px}
+ .term-report-page .report-paper.has-few-subjects .grade-badge{font-size:8.6pt}
+ .term-report-page .report-paper.has-few-subjects .report-table thead th.vertical-header{padding:2.5mm 1px 1.4mm!important}
+ .term-report-page .report-paper.has-few-subjects .report-table th.vertical-header .vertical-th-inner{font-size:6.8pt}
+ .term-report-page .report-paper.has-few-subjects .report-table th.vertical-header .vertical-th-max{font-size:6.4pt;margin-top:1.2mm;padding-top:.8mm}
+ .term-report-page .report-paper.has-few-subjects .report-summary{margin-top:3.2mm}
+ .term-report-page .report-paper.has-few-subjects .report-summary div{padding:2.4mm 2mm;font-size:8.8pt}
+ .term-report-page .report-paper.has-few-subjects .report-summary strong{font-size:5.8pt;margin-bottom:.5mm}
+ .term-report-page .report-paper.has-few-subjects .report-summary .summary-sub{font-size:7.2pt}
+ .term-report-page .report-paper.has-few-subjects .report-attendance{margin-top:2.8mm}
+ .term-report-page .report-paper.has-few-subjects .report-attendance div{padding:2mm 1.8mm;font-size:8pt}
+ .term-report-page .report-paper.has-few-subjects .report-attendance strong{font-size:5.6pt;margin-bottom:.4mm}
+ .term-report-page .report-paper.has-few-subjects .report-main-grid .report-comment{margin-top:2.8mm;padding:2.8mm 3.5mm;font-size:8pt;line-height:1.38;min-height:14mm}
+ .term-report-page .report-paper.has-few-subjects .report-comment>strong{font-size:7pt}
+ .term-report-page .report-paper.has-few-subjects .report-authority-signature{margin-top:2.2mm;padding-top:1.8mm}
+ .term-report-page .report-paper.has-few-subjects .report-authority-signature img{max-width:34mm;max-height:16mm}
+ .term-report-page .report-paper.has-few-subjects .report-approval-label{font-size:6.8pt}
+ .term-report-page .report-paper.has-few-subjects .report-skills{width:62mm;gap:3mm;margin:0 0 2.5mm 3mm}
+ .term-report-page .report-paper.has-few-subjects .report-skills table{font-size:6.8pt;line-height:1.25}
+ .term-report-page .report-paper.has-few-subjects .report-skills th,
+ .term-report-page .report-paper.has-few-subjects .report-skills td{padding:1.15mm 1.4mm}
+ .term-report-page .report-paper.has-few-subjects .report-skills thead th{padding:1.2mm .6mm;font-size:6pt}
+ .term-report-page .report-paper.has-few-subjects .report-skills th.skill-rating-col,
+ .term-report-page .report-paper.has-few-subjects .report-skills td.skill-rating-cell{width:5mm;padding:.8mm 0}
+ .term-report-page .report-paper.has-few-subjects .skill-tick{font-size:7pt}
+ .term-report-page .report-paper.has-few-subjects .report-skills table.grade-scale-table{font-size:6.4pt;line-height:1.22}
+ .term-report-page .report-paper.has-few-subjects .report-skills table.grade-scale-table .gs-letter{width:7.5mm}
+ .term-report-page .report-paper.has-few-subjects .report-skills table.grade-scale-table .gs-range{width:20mm}
+ .term-report-page .report-paper.has-few-subjects .rating-indices{margin-top:1.2mm;font-size:6pt;line-height:1.38}
+ .term-report-page .report-paper.has-few-subjects .rating-indices h5{font-size:6.8pt;margin-bottom:.8mm}
+ .term-report-page .report-paper.has-few-subjects .rating-indices p{margin-bottom:.65mm}
+ .term-report-page .report-paper.has-few-subjects .report-approval-assets img,
+ .term-report-page .report-paper.has-few-subjects .report-approval-assets img.report-stamp{max-width:24mm;max-height:22mm}
+ .term-report-page .report-paper.has-few-subjects .report-footer{font-size:7.2pt;padding:2mm 3mm;margin-top:2.5mm}
+ .term-report-page .report-paper.has-few-subjects.has-many-skills .report-skills th,
+ .term-report-page .report-paper.has-few-subjects.has-many-skills .report-skills td{padding:.65mm 1mm}
+ .term-report-page .report-paper.has-few-subjects.has-many-skills .report-skills{gap:2mm}
+ .term-report-page .report-paper.has-medium-subjects .report-brand{padding:3.2mm 3.8mm}
+ .term-report-page .report-paper.has-medium-subjects .report-logo-frame{width:20mm;height:20mm}
+ .term-report-page .report-paper.has-medium-subjects .student-photo,
+ .term-report-page .report-paper.has-medium-subjects .report-brand .student-photo{width:19mm;height:22mm}
+ .term-report-page .report-paper.has-medium-subjects .student-name{font-size:13.5pt;padding:2mm 2.5mm}
+ .term-report-page .report-paper.has-medium-subjects .report-meta{margin-bottom:2.8mm}
+ .term-report-page .report-paper.has-medium-subjects .report-meta div{padding:1.9mm 2.4mm;font-size:8.4pt}
+ .term-report-page .report-paper.has-medium-subjects .report-table tbody tr td{font-size:7.9pt;padding:2mm 2.5px}
+ .term-report-page .report-paper.has-medium-subjects .report-table td.numeric{padding:2mm 1.8px}
+ .term-report-page .report-paper.has-medium-subjects .report-table td.remark-cell{font-size:7.2pt;padding:2mm 2.2px}
+ .term-report-page .report-paper.has-medium-subjects .grade-badge{font-size:7.9pt}
+ .term-report-page .report-paper.has-medium-subjects .report-table thead th.vertical-header{padding:2.2mm .8px 1.2mm!important}
+ .term-report-page .report-paper.has-medium-subjects .report-table th.vertical-header .vertical-th-inner{font-size:6.2pt}
+ .term-report-page .report-paper.has-medium-subjects .report-table th.vertical-header .vertical-th-max{font-size:6pt}
+ .term-report-page .report-paper.has-medium-subjects .report-summary{margin-top:2.4mm}
+ .term-report-page .report-paper.has-medium-subjects .report-summary div{padding:1.7mm 1.8mm;font-size:7.8pt}
+ .term-report-page .report-paper.has-medium-subjects .report-summary strong{font-size:5.3pt}
+ .term-report-page .report-paper.has-medium-subjects .report-attendance{margin-top:2mm}
+ .term-report-page .report-paper.has-medium-subjects .report-attendance div{padding:1.5mm 1.6mm;font-size:7.2pt}
+ .term-report-page .report-paper.has-medium-subjects .report-attendance strong{font-size:5.2pt}
+ .term-report-page .report-paper.has-medium-subjects .report-main-grid .report-comment{margin-top:2.2mm;padding:2.2mm 3mm;font-size:7.3pt;line-height:1.3;min-height:10mm}
+ .term-report-page .report-paper.has-medium-subjects .report-comment>strong{font-size:6.5pt}
+ .term-report-page .report-paper.has-medium-subjects .report-authority-signature img{max-width:29mm;max-height:14mm}
+ .term-report-page .report-paper.has-medium-subjects .report-skills{width:58mm;gap:2.4mm;margin:0 0 2mm 2.5mm}
+ .term-report-page .report-paper.has-medium-subjects .report-skills table{font-size:6.1pt;line-height:1.18}
+ .term-report-page .report-paper.has-medium-subjects .report-skills th,
+ .term-report-page .report-paper.has-medium-subjects .report-skills td{padding:.8mm 1.1mm}
+ .term-report-page .report-paper.has-medium-subjects .report-skills thead th{padding:.85mm .5mm;font-size:5.4pt}
+ .term-report-page .report-paper.has-medium-subjects .report-skills th.skill-rating-col,
+ .term-report-page .report-paper.has-medium-subjects .report-skills td.skill-rating-cell{width:4.6mm;padding:.55mm 0}
+ .term-report-page .report-paper.has-medium-subjects .report-skills table.grade-scale-table{font-size:5.8pt}
+ .term-report-page .report-paper.has-medium-subjects .rating-indices{font-size:5.5pt;line-height:1.32}
+ .term-report-page .report-paper.has-medium-subjects .rating-indices h5{font-size:6.1pt}
+ .term-report-page .report-paper.has-medium-subjects .report-footer{font-size:6.8pt;padding:1.7mm 2.5mm;margin-top:2.2mm}
  body.print-one .term-report-page .report-paper:not(.print-active){display:none!important}
 }
 body.print-one .term-report-page .report-paper:not(.print-active){display:none}
@@ -325,7 +411,7 @@ body.print-one .term-report-page .report-paper:not(.print-active){display:none}
 html,body{margin:0!important;padding:0!important;min-width:794px!important;background:#fff!important}
 .navbar,nav,footer,.no-print{display:none!important}
 .term-report-page{width:794px!important;max-width:none!important;margin:0!important;padding:0!important}
-.term-report-page .report-paper{width:794px!important;min-height:1123px;max-width:none!important;box-sizing:border-box!important;margin:0 0 12px!important;padding:24px!important;box-shadow:none!important}
+.term-report-page .report-paper{display:flex;flex-direction:column;width:794px!important;min-height:1123px;max-width:none!important;box-sizing:border-box!important;margin:0 0 12px!important;padding:24px!important;box-shadow:none!important}
 </style>
 <?php elseif($familyView): ?>
 <style>
@@ -347,8 +433,27 @@ html,body{margin:0!important;padding:0!important;min-width:794px!important;backg
     </div>
     <?php if($adminPreview):$allSubjectsComplete=count($adminResultActions)>0;$hasSubmissions=false;$hasRecallTargets=false;$incompleteSubjects=[];foreach($adminResultActions as $resultAction){$complete=(int)$resultAction['actual_items']===(int)$resultAction['required_items']&&(int)$resultAction['blank_items']===0;$allSubjectsComplete=$allSubjectsComplete&&$complete&&$resultAction['release_status']!=='draft'&&$resultAction['release_status']!=='recalled';if(!$complete)$incompleteSubjects[]=$resultAction['subject_name'].' ('.max(0,(int)$resultAction['actual_items']-(int)$resultAction['blank_items']).' of '.(int)$resultAction['required_items'].' scores entered)';$hasSubmissions=$hasSubmissions||$resultAction['release_status']==='submitted';$hasRecallTargets=$hasRecallTargets||in_array($resultAction['release_status'],['draft','approved','submitted'],true);} ?><section class="card card-body mb-3 no-print"><h2 class="h6 mb-2">Review this student's results</h2><p class="small text-muted mb-2">Release or recall all subject results together for this student. The report card below shows every recorded score; unentered components appear as “-”. Subjects with no scores entered are omitted because the student is not taking them.</p><?php if($incompleteSubjects):?><div class="alert alert-warning py-2 mb-3"><strong>Incomplete subjects:</strong> <?php echo htmlspecialchars(implode(', ',$incompleteSubjects)); ?>. Review their visible scores below, then recall the report to the class teacher for completion.</div><?php endif;?><div class="d-flex gap-2"><?php if($allSubjectsComplete&&$hasSubmissions):?><form method="post" action="../admin/term_results.php" data-confirm="Release all subject results for this student?"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(termResultsCsrfToken());?>"><input type="hidden" name="action" value="student_release"><input type="hidden" name="period_id" value="<?php echo (int)($_GET['period_id']??0);?>"><input type="hidden" name="student_id" value="<?php echo $viewStudentId;?>"><input type="hidden" name="return_to" value="review"><button class="btn btn-success">Release all subjects</button></form><?php elseif(!$allSubjectsComplete&&!$incompleteSubjects):?><span class="badge bg-warning text-dark align-self-center">Submitted scores need review before release</span><?php endif;?><?php if($hasRecallTargets):?><form method="post" action="../admin/term_results.php" data-confirm="Return all scored subjects to the class teacher for correction?"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(termResultsCsrfToken());?>"><input type="hidden" name="action" value="student_recall"><input type="hidden" name="period_id" value="<?php echo (int)($_GET['period_id']??0);?>"><input type="hidden" name="student_id" value="<?php echo $viewStudentId;?>"><input type="hidden" name="return_to" value="review"><button class="btn btn-outline-danger">Recall all subjects</button></form><?php endif;?></div></section><?php endif;?>    <?php if ($error): ?><div class="alert alert-warning"><?php echo htmlspecialchars($error); ?></div>
     <?php elseif (!$reports): ?><div class="alert alert-info">No term results have been released for you yet.</div>
-    <?php else: foreach ($reports as $index => $report): $reportId = 'term-report-' . $index; $schoolNameLength = max(1, function_exists('mb_strlen') ? mb_strlen($report['school']['name']) : strlen($report['school']['name'])); $schoolNamePrintSize = min(18, max(10, 18 * 32 / $schoolNameLength)); ?>
-        <article class="report-paper<?php echo $report['summary']['subjects'] > 18 ? ' has-many-subjects' : ''; ?><?php echo $report['summary']['subjects'] > 30 ? ' has-very-many-subjects' : ''; ?>" id="<?php echo $reportId; ?>">
+    <?php else: foreach ($reports as $index => $report):
+        $reportId = 'term-report-' . $index;
+        $schoolNameLength = max(1, function_exists('mb_strlen') ? mb_strlen($report['school']['name']) : strlen($report['school']['name']));
+        $schoolNamePrintSize = min(18, max(10, 18 * 32 / $schoolNameLength));
+        $reportSubjectCount = (int)$report['summary']['subjects'];
+        $reportSkillCount = count($report['ratings']['cognitive']) + count($report['ratings']['affective']) + count($report['ratings']['psychomotor']);
+        $densityClasses = [];
+        if ($reportSubjectCount > 30 || $reportSkillCount > 24) {
+            $densityClasses[] = 'has-many-subjects';
+            $densityClasses[] = 'has-very-many-subjects';
+        } elseif ($reportSubjectCount > 18 || $reportSkillCount > 16) {
+            $densityClasses[] = 'has-many-subjects';
+        } elseif ($reportSubjectCount <= 8) {
+            $densityClasses[] = 'has-few-subjects';
+            if ($reportSkillCount > 12) $densityClasses[] = 'has-many-skills';
+        } elseif ($reportSubjectCount <= 14) {
+            $densityClasses[] = 'has-medium-subjects';
+        }
+        $densityClassAttr = $densityClasses ? ' ' . implode(' ', $densityClasses) : '';
+    ?>
+        <article class="report-paper<?php echo $densityClassAttr; ?>" id="<?php echo $reportId; ?>">
             <?php $watermark = $assetUrl($report['school']['logo_path']); if ($watermark): ?><div class="report-watermark" aria-hidden="true"><img src="<?php echo htmlspecialchars($watermark); ?>" alt=""></div><?php endif; ?>
             <div class="report-content">
             <div class="report-paper-toolbar no-print">
@@ -432,10 +537,12 @@ html,body{margin:0!important;padding:0!important;min-width:794px!important;backg
                 <?php if ($signature !== ''): ?><div class="report-authority-signature"><span class="report-approval-label"><?php echo htmlspecialchars($report['signatory']['title']); ?> signature:</span><img src="<?php echo htmlspecialchars($signature); ?>" alt="<?php echo htmlspecialchars($report['signatory']['title']); ?> signature"></div><?php endif; ?>
             </div><?php endif; ?>
             </div>
+            <div class="report-bottom">
             <div class="report-approval-assets<?php echo $stamp === '' ? ' is-empty' : ''; ?>" aria-label="School stamp">
                 <?php if ($stamp !== ''): ?><img class="report-stamp" src="<?php echo htmlspecialchars($stamp); ?>" alt="School stamp"><?php endif; ?>
             </div>
             <div class="report-footer"><?php echo htmlspecialchars($report['school']['name']); ?><span class="footer-dot">&bull;</span><?php echo htmlspecialchars($report['session']); ?><span class="footer-dot">&bull;</span><?php echo htmlspecialchars(termLabel($report['term'])); ?></div>
+            </div>
             </div>
         </article>
     <?php endforeach; endif; ?>
