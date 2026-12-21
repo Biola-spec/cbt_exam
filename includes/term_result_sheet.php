@@ -262,6 +262,7 @@ function termResultSheetLoad(mysqli $mysqli, int $studentId, int $periodId, bool
             'days_absent' => $report['attendance_summary_student_id'] !== null ? max(0, (int)$report['school_days_open'] - (int)$report['days_present']) : null,
         ],
         'ratings' => $ratings,
+        'grade_scale' => array_reverse($gradeScale),
         'components' => $componentList,
         'subjects' => array_values($subjects),
         'summary' => [

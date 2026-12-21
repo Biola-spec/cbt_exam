@@ -111,8 +111,11 @@ if ($reportEmbed) {
 .term-report-page .report-meta strong{display:block;font-size:.66rem;font-weight:700;line-height:1.2;letter-spacing:.07em;text-transform:uppercase;color:#3471ab;margin-bottom:.16rem}
 
 /* Main side-by-side body: scores table + domains */
-.term-report-page .report-main-grid{display:grid;grid-template-columns:minmax(0,1fr) 215px;gap:.6rem;align-items:start}
+.term-report-page .report-main-grid{display:grid;grid-template-columns:minmax(0,1fr) 222px;gap:.6rem;align-items:start}
 .term-report-page .report-main-grid.no-skills{grid-template-columns:minmax(0,1fr)}
+.term-report-page .report-main-left{min-width:0;display:flex;flex-direction:column}
+.term-report-page .report-main-left .report-summary{margin-top:.45rem}
+.term-report-page .report-main-left .report-comment{margin-top:.45rem}
 
 /* Subject scores table */
 .term-report-page .report-table-wrap{border:1px solid var(--rc-navy);border-radius:3px;overflow:hidden}
@@ -171,6 +174,13 @@ if ($reportEmbed) {
 .term-report-page .report-skills .skill-name-col{text-align:left;color:var(--rc-ink);overflow-wrap:anywhere}
 .term-report-page .report-skills th.skill-rating-col,.term-report-page .report-skills td.skill-rating-cell{width:18px;padding:.12rem 0;text-align:center;white-space:nowrap}
 .term-report-page .skill-tick{display:inline-block;color:var(--rc-navy-deep);font-size:.72rem;font-weight:800;line-height:1}
+.term-report-page .report-skills table.grade-scale-table{font-size:.63rem;line-height:1.15}
+.term-report-page .report-skills table.grade-scale-table .gs-letter{width:28px;font-weight:700;text-align:center;color:var(--rc-navy-deep);white-space:nowrap}
+.term-report-page .report-skills table.grade-scale-table .gs-range{width:68px;text-align:center;color:var(--rc-ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.term-report-page .report-skills table.grade-scale-table .gs-remark{text-align:left;color:var(--rc-ink);text-transform:uppercase;overflow-wrap:anywhere}
+.term-report-page .rating-indices{margin-top:.1rem;padding:.15rem .1rem 0;font-size:.6rem;line-height:1.32;color:var(--rc-ink)}
+.term-report-page .rating-indices h5{margin:0 0 .18rem;font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:.66rem;font-weight:800;color:var(--rc-navy-deep);text-decoration:underline;text-underline-offset:2px}
+.term-report-page .rating-indices p{margin:0 0 .12rem;padding-left:.65rem;text-indent:-.65rem}
 
 /* Remarks & signatures */
 .term-report-page .report-comment{min-height:38px;margin-top:.75rem;padding:.48rem .75rem;background:#f7fbff;border:1px solid var(--rc-sky-border);border-left:4px solid var(--rc-sky);border-radius:7px;font-size:.76rem;line-height:1.32;color:var(--rc-ink)}
@@ -227,8 +237,10 @@ if ($reportEmbed) {
  body.print-one .term-report-page .report-paper.print-active{position:relative!important;width:100%!important;height:289mm!important;max-height:none!important;margin:0!important;break-before:avoid!important;page-break-before:avoid!important;break-after:auto!important;page-break-after:auto!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
  .term-report-page .report-content{width:100%;zoom:1;transform:none}
  .term-report-page .report-brand,.term-report-page .report-meta,.term-report-page .report-summary,.term-report-page .report-signatures,.term-report-page .report-comment,.term-report-page .skill-card{break-inside:avoid}
- .term-report-page .report-main-grid{grid-template-columns:minmax(0,1fr) 52mm;gap:2mm;align-items:start}
+ .term-report-page .report-main-grid{grid-template-columns:minmax(0,1fr) 54mm;gap:2mm;align-items:start}
  .term-report-page .report-main-grid.no-skills{grid-template-columns:minmax(0,1fr)}
+ .term-report-page .report-main-left .report-summary{margin-top:1.4mm}
+ .term-report-page .report-main-left .report-comment{margin-top:1.2mm}
  .term-report-page .report-table-wrap{border-radius:2px;border-width:.75pt}
  .term-report-page .report-table{display:table;width:100%!important;min-width:0!important;max-width:100%!important;font-size:<?php echo $printTableFontSize; ?>;line-height:1.05;table-layout:fixed}
  .term-report-page .table-responsive{display:block;width:100%!important;max-width:100%!important;overflow:hidden!important}
@@ -288,6 +300,12 @@ if ($reportEmbed) {
  .term-report-page .report-skills thead th.skill-name-col{padding-left:1mm}
  .term-report-page .report-skills th.skill-rating-col,.term-report-page .report-skills td.skill-rating-cell{width:4.2mm;padding:.35mm 0}
  .term-report-page .skill-tick{font-size:5.8pt}
+ .term-report-page .report-skills table.grade-scale-table{font-size:5pt;line-height:1.08}
+ .term-report-page .report-skills table.grade-scale-table .gs-letter{width:6.2mm}
+ .term-report-page .report-skills table.grade-scale-table .gs-range{width:17mm}
+ .term-report-page .rating-indices{margin-top:.6mm;padding:.3mm .3mm 0;font-size:4.8pt;line-height:1.25}
+ .term-report-page .rating-indices h5{margin:0 0 .5mm;font-size:5.4pt}
+ .term-report-page .rating-indices p{margin:0 0 .35mm;padding-left:2.2mm;text-indent:-2.2mm}
  .term-report-page .report-table tbody tr{break-inside:avoid}
  .term-report-page .report-paper.has-many-subjects .report-table th,
  .term-report-page .report-paper.has-many-subjects .report-table td{padding-top:.8px;padding-bottom:.8px}
@@ -352,8 +370,14 @@ html,body{margin:0!important;padding:0!important;min-width:794px!important;backg
                 <div><strong>Subjects reported</strong><?php echo (int)$report['summary']['subjects']; ?></div>
                 <div><strong>Printed</strong><?php echo date('M j, Y'); ?></div>
             </section>
-            <?php $hasSkillRatings = (bool)($report['ratings']['cognitive'] || $report['ratings']['affective'] || $report['ratings']['psychomotor']); ?>
-            <div class="report-main-grid<?php echo $hasSkillRatings ? '' : ' no-skills'; ?>">
+            <?php
+                $hasSkillRatings = (bool)($report['ratings']['cognitive'] || $report['ratings']['affective'] || $report['ratings']['psychomotor']);
+                $hasGradeScale = !empty($report['grade_scale']);
+                $hasSidePanel = $hasSkillRatings || $hasGradeScale;
+                $formatScaleNum = static fn($value): string => rtrim(rtrim(number_format((float)$value, 2, '.', ''), '0'), '.');
+            ?>
+            <div class="report-main-grid<?php echo $hasSidePanel ? '' : ' no-skills'; ?>">
+            <div class="report-main-left">
             <div class="table-responsive report-table-wrap">
                 <table class="report-table">
                     <colgroup>
@@ -382,15 +406,11 @@ html,body{margin:0!important;padding:0!important;min-width:794px!important;backg
                     </tbody>
                 </table>
             </div>
-            <?php if ($hasSkillRatings): ?><aside class="report-skills" aria-label="Student skill ratings">
-                <?php foreach (['cognitive' => 'Cognitive', 'affective' => 'Affective', 'psychomotor' => 'Psychomotor'] as $domain => $heading): if (!$report['ratings'][$domain]) continue; ?><div class="skill-card"><table><thead><tr><th class="skill-name-col"><?php echo $heading; ?></th><?php for ($scale = 1; $scale <= 5; $scale++): ?><th class="skill-rating-col"><?php echo $scale; ?></th><?php endfor; ?></tr></thead><tbody><?php foreach ($report['ratings'][$domain] as $rating): $ratingScore = (int)$rating['score']; ?><tr><td class="skill-name-col"><?php echo htmlspecialchars($rating['label']); ?></td><?php for ($scale = 1; $scale <= 5; $scale++): $isChecked = $ratingScore === $scale; ?><td class="skill-rating-cell"><?php if ($isChecked): ?><span class="skill-tick" role="img" aria-label="Rated <?php echo $scale; ?>">&#10003;</span><?php endif; ?></td><?php endfor; ?></tr><?php endforeach; ?></tbody></table></div><?php endforeach; ?>
-            </aside><?php endif; ?>
-            </div>
             <?php
                 $formatSummaryNum = static fn($value): string => rtrim(rtrim(number_format((float)$value, 2, '.', ','), '0'), '.');
             ?>
             <section class="report-summary" aria-label="Term summary">
-                <div><strong>Total score</strong><?php if ($report['summary']['maximum'] > 0): ?><span><?php echo $formatSummaryNum($report['summary']['total']); ?><span class="summary-sub">out of <?php echo $formatSummaryNum($report['summary']['maximum']); ?></span></span><?php else: ?>-<?php endif; ?></div>
+                <div><strong>Total score</strong><?php if ($report['summary']['maximum'] > 0): ?><span><?php echo $formatSummaryNum($report['summary']['total']); ?> <span class="summary-sub">out of <?php echo $formatSummaryNum($report['summary']['maximum']); ?></span></span><?php else: ?>-<?php endif; ?></div>
                 <div><strong>Average score</strong><?php echo $report['summary']['average'] === null ? '-' : number_format($report['summary']['average'], 1) . '%'; ?></div>
                 <div class="summary-highlight"><strong>Overall grade</strong><?php echo htmlspecialchars($report['summary']['grade'] ?: '-'); ?></div>
                 <div><strong>Subjects</strong><?php echo (int)$report['summary']['subjects']; ?></div>
@@ -406,6 +426,13 @@ html,body{margin:0!important;padding:0!important;min-width:794px!important;backg
                 <?php if (trim($report['authority_remark']) !== ''): ?><strong><?php echo htmlspecialchars($report['signatory']['title']); ?>'s remark:</strong> <?php echo nl2br(htmlspecialchars($report['authority_remark'])); ?><?php endif; ?>
                 <?php if ($signature !== ''): ?><div class="report-authority-signature"><span class="report-approval-label"><?php echo htmlspecialchars($report['signatory']['title']); ?> signature:</span><img src="<?php echo htmlspecialchars($signature); ?>" alt="<?php echo htmlspecialchars($report['signatory']['title']); ?> signature"></div><?php endif; ?>
             </div><?php endif; ?>
+            </div>
+            <?php if ($hasSidePanel): ?><aside class="report-skills" aria-label="Skill ratings, grade scale, and rating indices">
+                <?php if ($hasSkillRatings): foreach (['cognitive' => 'Cognitive', 'affective' => 'Affective', 'psychomotor' => 'Psychomotor'] as $domain => $heading): if (!$report['ratings'][$domain]) continue; ?><div class="skill-card"><table><thead><tr><th class="skill-name-col"><?php echo $heading; ?></th><?php for ($scale = 1; $scale <= 5; $scale++): ?><th class="skill-rating-col"><?php echo $scale; ?></th><?php endfor; ?></tr></thead><tbody><?php foreach ($report['ratings'][$domain] as $rating): $ratingScore = (int)$rating['score']; ?><tr><td class="skill-name-col"><?php echo htmlspecialchars($rating['label']); ?></td><?php for ($scale = 1; $scale <= 5; $scale++): $isChecked = $ratingScore === $scale; ?><td class="skill-rating-cell"><?php if ($isChecked): ?><span class="skill-tick" role="img" aria-label="Rated <?php echo $scale; ?>">&#10003;</span><?php endif; ?></td><?php endfor; ?></tr><?php endforeach; ?></tbody></table></div><?php endforeach; endif; ?>
+                <?php if ($hasGradeScale): ?><div class="skill-card"><table class="grade-scale-table"><thead><tr><th colspan="3" class="skill-name-col">Grade Scale</th></tr></thead><tbody><?php foreach ($report['grade_scale'] as $gradeItem): ?><tr><td class="gs-letter"><?php echo htmlspecialchars($gradeItem['grade_letter']); ?></td><td class="gs-range"><?php echo htmlspecialchars($formatScaleNum($gradeItem['minimum_score']) . '-' . $formatScaleNum($gradeItem['maximum_score']) . '%'); ?></td><td class="gs-remark"><?php echo htmlspecialchars($gradeItem['remark']); ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+                <?php if ($hasSkillRatings): ?><div class="rating-indices"><h5>Rating Indices</h5><p>5 - Maintains an Excellent degree of Observable (Obv) traits</p><p>4 - Maintains a High level of Obv traits</p><p>3 - Acceptable level of Obv traits</p><p>2 - Shows Minimal regard for Obv traits</p><p>1 - Has No regard for Observable traits</p></div><?php endif; ?>
+            </aside><?php endif; ?>
+            </div>
             <div class="report-approval-assets<?php echo $stamp === '' ? ' is-empty' : ''; ?>" aria-label="School stamp">
                 <?php if ($stamp !== ''): ?><img class="report-stamp" src="<?php echo htmlspecialchars($stamp); ?>" alt="School stamp"><?php endif; ?>
             </div>
