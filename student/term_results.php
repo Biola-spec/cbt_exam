@@ -117,12 +117,12 @@ if ($reportEmbed) {
 /* Subject scores table */
 .term-report-page .report-table-wrap{border:1px solid var(--rc-navy);border-radius:3px;overflow:hidden}
 .term-report-page .report-table{position:relative;z-index:2;width:100%;max-width:100%;border-collapse:collapse;margin:0;table-layout:fixed;background:transparent}
-.term-report-page .report-table th,.term-report-page .report-table td{box-sizing:border-box;border:1px solid var(--rc-line);padding:.18rem .24rem;vertical-align:middle;line-height:1.15}
+.term-report-page .report-table th,.term-report-page .report-table td{box-sizing:border-box;border:1px solid var(--rc-line);padding:.28rem .32rem;vertical-align:middle;line-height:1.2}
 .term-report-page .report-table thead th{background-color:#2f66a6!important;background-image:linear-gradient(180deg,#3b78bc 0%,#2a5b9a 100%)!important;color:#fff!important;border-color:rgba(190,224,247,.38);border-bottom:1.5px solid var(--rc-sky);font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:.66rem;font-weight:700;letter-spacing:.03em;text-align:center;text-transform:uppercase;vertical-align:bottom;white-space:normal}
 .term-report-page .report-table thead tr:first-child th{border-top:0}
 .term-report-page .report-table thead th:first-child{border-left:0}
 .term-report-page .report-table thead th:last-child{border-right:0}
-.term-report-page .report-table tbody tr td{background:rgba(255,255,255,.92);font-size:.7rem}
+.term-report-page .report-table tbody tr td{background:rgba(255,255,255,.92);font-size:.78rem}
 .term-report-page .report-table tbody tr:nth-child(even) td{background:rgba(232,245,253,.55)}
 .term-report-page .report-table tbody tr td:first-child{border-left:0}
 .term-report-page .report-table tbody tr td:last-child{border-right:0}
@@ -131,13 +131,13 @@ if ($reportEmbed) {
 .term-report-page .report-table thead th.vertical-header{padding:.35rem .1rem .22rem;vertical-align:bottom;text-align:center}
 .term-report-page .report-table th.vertical-header .vertical-th-inner{display:block;writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-size:.62rem;font-weight:700;line-height:1.05;text-align:left;margin:0 auto}
 .term-report-page .report-table th.vertical-header .vertical-th-max{display:block;margin-top:.22rem;padding-top:.14rem;border-top:1px solid rgba(190,224,247,.32);font-size:.6rem;font-weight:700;color:#dcf4ff;line-height:1;text-align:center}
-.term-report-page .report-table td.numeric{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap;padding:.18rem .12rem}
+.term-report-page .report-table td.numeric{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap;padding:.28rem .18rem}
 .term-report-page .report-table td.total-cell{background:rgba(214,238,252,.5)!important;color:var(--rc-navy-deep);font-weight:700}
 .term-report-page .report-table tbody tr:nth-child(even) td.total-cell{background:rgba(198,230,250,.58)!important}
-.term-report-page .report-table td.grade-cell{text-align:center;padding:.18rem .1rem}
-.term-report-page .grade-badge{display:inline;min-width:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--rc-navy-deep);font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:.68rem;font-weight:700;line-height:1.1}
+.term-report-page .report-table td.grade-cell{text-align:center;padding:.28rem .16rem}
+.term-report-page .grade-badge{display:inline;min-width:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--rc-navy-deep);font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:.76rem;font-weight:700;line-height:1.1}
 .term-report-page .grade-badge.is-empty{color:var(--rc-muted);font-weight:400}
-.term-report-page .report-table td.remark-cell{text-align:left;white-space:normal;overflow-wrap:break-word;word-break:normal;color:#274463;font-size:.63rem;padding:.18rem .2rem}
+.term-report-page .report-table td.remark-cell{text-align:left;white-space:normal;overflow-wrap:break-word;word-break:normal;color:#274463;font-size:.71rem;padding:.28rem .26rem}
 .term-report-page .report-table .subject-cell{min-width:0;font-weight:600;color:var(--rc-navy-deep);overflow-wrap:anywhere}
 
 /* Summary strip */
@@ -232,12 +232,12 @@ if ($reportEmbed) {
  .term-report-page .report-table-wrap{border-radius:2px;border-width:.75pt}
  .term-report-page .report-table{display:table;width:100%!important;min-width:0!important;max-width:100%!important;font-size:<?php echo $printTableFontSize; ?>;line-height:1.05;table-layout:fixed}
  .term-report-page .table-responsive{display:block;width:100%!important;max-width:100%!important;overflow:hidden!important}
- .term-report-page .report-table th,.term-report-page .report-table td{min-width:0!important;padding:1.2px 2px;overflow-wrap:normal;word-break:normal}
- .term-report-page .report-table tbody tr td{font-size:6.2pt}
- .term-report-page .report-table td.numeric{padding:1.2px 1px}
- .term-report-page .report-table td.remark-cell{font-size:5.6pt;padding:1.2px 1.5px}
+ .term-report-page .report-table th,.term-report-page .report-table td{min-width:0!important;padding:2.1px 2.5px;overflow-wrap:normal;word-break:normal}
+ .term-report-page .report-table tbody tr td{font-size:7pt}
+ .term-report-page .report-table td.numeric{padding:2.1px 1.6px}
+ .term-report-page .report-table td.remark-cell{font-size:6.4pt;padding:2.1px 2px}
  .term-report-page .report-table .subject-cell{min-width:0!important}
- .term-report-page .grade-badge{min-width:0;padding:0;border:0;background:transparent;font-size:6.2pt;border-radius:0}
+ .term-report-page .grade-badge{min-width:0;padding:0;border:0;background:transparent;font-size:7pt;border-radius:0}
  .term-report-page .report-brand{grid-template-columns:20mm minmax(0,1fr) 20mm;gap:2.5mm;padding:2.4mm 3mm;border-radius:3px 3px 0 0;border-bottom:3px solid #4dbdf0;font-size:7pt}
  .term-report-page .report-logo-frame{width:17mm;height:17mm;padding:1mm;border-width:1.5px;box-shadow:none}
  .term-report-page .student-photo{width:16mm;height:18.5mm;border-width:1.5px;border-radius:4px;box-shadow:none}
