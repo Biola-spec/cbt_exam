@@ -110,12 +110,12 @@ if ($reportEmbed) {
 .term-report-page .report-meta div:nth-last-child(-n+3){border-bottom:0}
 .term-report-page .report-meta strong{display:block;font-size:.66rem;font-weight:700;line-height:1.2;letter-spacing:.07em;text-transform:uppercase;color:#3471ab;margin-bottom:.16rem}
 
-/* Main side-by-side body: scores table + domains */
-.term-report-page .report-main-grid{display:grid;grid-template-columns:minmax(0,1fr) 222px;gap:.6rem;align-items:start}
-.term-report-page .report-main-grid.no-skills{grid-template-columns:minmax(0,1fr)}
-.term-report-page .report-main-left{min-width:0;display:flex;flex-direction:column}
-.term-report-page .report-main-left .report-summary{margin-top:.45rem}
-.term-report-page .report-main-left .report-comment{margin-top:.45rem}
+/* Main body: scores + summary + remarks wrap cleanly around the right-hand side panel */
+.term-report-page .report-main-grid{display:block}
+.term-report-page .report-main-grid::after{content:"";display:block;clear:both}
+.term-report-page .report-main-grid .report-table-wrap{width:auto;overflow:hidden}
+.term-report-page .report-main-grid .report-summary{margin-top:.45rem}
+.term-report-page .report-main-grid .report-comment{margin-top:.45rem;overflow:hidden}
 
 /* Subject scores table */
 .term-report-page .report-table-wrap{border:1px solid var(--rc-navy);border-radius:3px;overflow:hidden}
@@ -159,7 +159,7 @@ if ($reportEmbed) {
 .term-report-page .report-attendance strong{display:block;font-size:.55rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#3471ab;margin-bottom:.06rem}
 
 /* Skill ratings side tables */
-.term-report-page .report-skills{display:flex;flex-direction:column;gap:.45rem;margin-top:0}
+.term-report-page .report-skills{float:right;width:222px;margin:0 0 .45rem .6rem;display:flex;flex-direction:column;gap:.45rem}
 .term-report-page .skill-card{border:1px solid var(--rc-navy);border-radius:2px;overflow:hidden;background:#fff}
 .term-report-page .report-skills table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.66rem;line-height:1.15}
 .term-report-page .report-skills th,.term-report-page .report-skills td{border:1px solid #c3d7e8;padding:.16rem .25rem;vertical-align:middle}
@@ -186,7 +186,7 @@ if ($reportEmbed) {
 .term-report-page .report-comment{min-height:38px;margin-top:.75rem;padding:.48rem .75rem;background:#f7fbff;border:1px solid var(--rc-sky-border);border-left:4px solid var(--rc-sky);border-radius:7px;font-size:.76rem;line-height:1.32;color:var(--rc-ink)}
 .term-report-page .report-comment>strong{color:var(--rc-navy-deep);font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:.68rem;text-transform:uppercase;letter-spacing:.04em;margin-right:.35rem}
 .term-report-page .report-comment.report-authority-remark{border-left-color:var(--rc-navy);background:#f2f8fd}
-.term-report-page .report-approval-assets{display:flex;justify-content:flex-end;align-items:flex-end;gap:1rem;min-height:74px;margin-top:.65rem}
+.term-report-page .report-approval-assets{clear:both;display:flex;justify-content:flex-end;align-items:flex-end;gap:1rem;min-height:74px;margin-top:.65rem}
 .term-report-page .report-approval-assets.is-empty{min-height:0;margin-top:0}
 .term-report-page .report-approval-assets img{display:block;max-width:74px;max-height:70px;object-fit:contain}
 .term-report-page .report-approval-assets img.report-stamp{max-width:74px;max-height:70px}
@@ -202,7 +202,7 @@ if ($reportEmbed) {
 .term-report-page .report-signatory-caption{display:block;font-size:.78rem;font-weight:700;color:var(--rc-navy)}
 
 /* Footer bar */
-.term-report-page .report-footer{margin-top:1rem;padding:.5rem .8rem;text-align:center;font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:.72rem;font-weight:600;letter-spacing:.03em;color:var(--rc-navy-deep);background:var(--rc-sky-soft);border-top:2.5px solid var(--rc-navy);border-radius:0 0 7px 7px}
+.term-report-page .report-footer{clear:both;margin-top:1rem;padding:.5rem .8rem;text-align:center;font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:.72rem;font-weight:600;letter-spacing:.03em;color:var(--rc-navy-deep);background:var(--rc-sky-soft);border-top:2.5px solid var(--rc-navy);border-radius:0 0 7px 7px}
 .term-report-page .report-footer .footer-dot{color:var(--rc-sky);margin:0 .35rem;font-weight:800}
 
 @media screen and (max-width:767px){
@@ -219,8 +219,9 @@ if ($reportEmbed) {
  .term-report-page .report-meta div:nth-child(2n){border-right:0}
  .term-report-page .report-meta div:nth-last-child(-n+3){border-bottom:1px solid #d1e5f3}
  .term-report-page .report-meta div:nth-last-child(-n+2){border-bottom:0}
- .term-report-page .report-main-grid{grid-template-columns:minmax(0,1fr)}
- .term-report-page .report-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+ .term-report-page .report-main-grid{display:flex;flex-direction:column}
+ .term-report-page .report-skills{float:none;width:auto;margin:.55rem 0 0;order:2}
+ .term-report-page .report-table-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
  .term-report-page .report-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
  .term-report-page .report-summary div:nth-child(2){border-right:0}
  .term-report-page .report-summary div:nth-child(-n+2){border-bottom:1px solid var(--rc-sky-border)}
@@ -237,13 +238,13 @@ if ($reportEmbed) {
  body.print-one .term-report-page .report-paper.print-active{position:relative!important;width:100%!important;height:289mm!important;max-height:none!important;margin:0!important;break-before:avoid!important;page-break-before:avoid!important;break-after:auto!important;page-break-after:auto!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
  .term-report-page .report-content{width:100%;zoom:1;transform:none}
  .term-report-page .report-brand,.term-report-page .report-meta,.term-report-page .report-summary,.term-report-page .report-signatures,.term-report-page .report-comment,.term-report-page .skill-card{break-inside:avoid}
- .term-report-page .report-main-grid{grid-template-columns:minmax(0,1fr) 54mm;gap:2mm;align-items:start}
- .term-report-page .report-main-grid.no-skills{grid-template-columns:minmax(0,1fr)}
- .term-report-page .report-main-left .report-summary{margin-top:1.4mm}
- .term-report-page .report-main-left .report-comment{margin-top:1.2mm}
- .term-report-page .report-table-wrap{border-radius:2px;border-width:.75pt}
+ .term-report-page .report-main-grid{display:block}
+ .term-report-page .report-main-grid::after{content:"";display:block;clear:both}
+ .term-report-page .report-main-grid .report-summary{margin-top:1.4mm}
+ .term-report-page .report-main-grid .report-comment{margin-top:1.2mm;overflow:hidden}
+ .term-report-page .report-table-wrap{border-radius:2px;border-width:.75pt;width:auto!important;overflow:hidden!important}
  .term-report-page .report-table{display:table;width:100%!important;min-width:0!important;max-width:100%!important;font-size:<?php echo $printTableFontSize; ?>;line-height:1.05;table-layout:fixed}
- .term-report-page .table-responsive{display:block;width:100%!important;max-width:100%!important;overflow:hidden!important}
+ .term-report-page .table-responsive{display:block;width:auto!important;max-width:100%!important;overflow:hidden!important}
  .term-report-page .report-table th,.term-report-page .report-table td{min-width:0!important;padding:2.1px 2.5px;overflow-wrap:normal;word-break:normal}
  .term-report-page .report-table tbody tr td{font-size:7pt}
  .term-report-page .report-table td.numeric{padding:2.1px 1.6px}
@@ -292,7 +293,7 @@ if ($reportEmbed) {
  .term-report-page .report-attendance{border-radius:3px;border-left-width:2.5pt}
  .term-report-page .report-attendance div{padding:.75mm 1.3mm;font-size:6.2pt}
  .term-report-page .report-attendance strong{font-size:4.5pt;margin-bottom:.15mm}
- .term-report-page .report-skills{display:flex;flex-direction:column;gap:1.8mm;margin-top:0}
+ .term-report-page .report-skills{float:right;width:54mm;margin:0 0 1.4mm 2mm;display:flex;flex-direction:column;gap:1.8mm}
  .term-report-page .skill-card{border-radius:2px;border-width:.75pt}
  .term-report-page .report-skills table{font-size:5.4pt;line-height:1.08}
  .term-report-page .report-skills th,.term-report-page .report-skills td{padding:.45mm .8mm;border-width:.5pt}
@@ -377,7 +378,11 @@ html,body{margin:0!important;padding:0!important;min-width:794px!important;backg
                 $formatScaleNum = static fn($value): string => rtrim(rtrim(number_format((float)$value, 2, '.', ''), '0'), '.');
             ?>
             <div class="report-main-grid<?php echo $hasSidePanel ? '' : ' no-skills'; ?>">
-            <div class="report-main-left">
+            <?php if ($hasSidePanel): ?><aside class="report-skills" aria-label="Skill ratings, grade scale, and rating indices">
+                <?php if ($hasSkillRatings): foreach (['cognitive' => 'Cognitive', 'affective' => 'Affective', 'psychomotor' => 'Psychomotor'] as $domain => $heading): if (!$report['ratings'][$domain]) continue; ?><div class="skill-card"><table><thead><tr><th class="skill-name-col"><?php echo $heading; ?></th><?php for ($scale = 1; $scale <= 5; $scale++): ?><th class="skill-rating-col"><?php echo $scale; ?></th><?php endfor; ?></tr></thead><tbody><?php foreach ($report['ratings'][$domain] as $rating): $ratingScore = (int)$rating['score']; ?><tr><td class="skill-name-col"><?php echo htmlspecialchars($rating['label']); ?></td><?php for ($scale = 1; $scale <= 5; $scale++): $isChecked = $ratingScore === $scale; ?><td class="skill-rating-cell"><?php if ($isChecked): ?><span class="skill-tick" role="img" aria-label="Rated <?php echo $scale; ?>">&#10003;</span><?php endif; ?></td><?php endfor; ?></tr><?php endforeach; ?></tbody></table></div><?php endforeach; endif; ?>
+                <?php if ($hasGradeScale): ?><div class="skill-card"><table class="grade-scale-table"><thead><tr><th colspan="3" class="skill-name-col">Grade Scale</th></tr></thead><tbody><?php foreach ($report['grade_scale'] as $gradeItem): ?><tr><td class="gs-letter"><?php echo htmlspecialchars($gradeItem['grade_letter']); ?></td><td class="gs-range"><?php echo htmlspecialchars($formatScaleNum($gradeItem['minimum_score']) . '-' . $formatScaleNum($gradeItem['maximum_score']) . '%'); ?></td><td class="gs-remark"><?php echo htmlspecialchars($gradeItem['remark']); ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+                <?php if ($hasSkillRatings): ?><div class="rating-indices"><h5>Rating Indices</h5><p>5 - Maintains an Excellent degree of Observable (Obv) traits</p><p>4 - Maintains a High level of Obv traits</p><p>3 - Acceptable level of Obv traits</p><p>2 - Shows Minimal regard for Obv traits</p><p>1 - Has No regard for Observable traits</p></div><?php endif; ?>
+            </aside><?php endif; ?>
             <div class="table-responsive report-table-wrap">
                 <table class="report-table">
                     <colgroup>
@@ -426,12 +431,6 @@ html,body{margin:0!important;padding:0!important;min-width:794px!important;backg
                 <?php if (trim($report['authority_remark']) !== ''): ?><strong><?php echo htmlspecialchars($report['signatory']['title']); ?>'s remark:</strong> <?php echo nl2br(htmlspecialchars($report['authority_remark'])); ?><?php endif; ?>
                 <?php if ($signature !== ''): ?><div class="report-authority-signature"><span class="report-approval-label"><?php echo htmlspecialchars($report['signatory']['title']); ?> signature:</span><img src="<?php echo htmlspecialchars($signature); ?>" alt="<?php echo htmlspecialchars($report['signatory']['title']); ?> signature"></div><?php endif; ?>
             </div><?php endif; ?>
-            </div>
-            <?php if ($hasSidePanel): ?><aside class="report-skills" aria-label="Skill ratings, grade scale, and rating indices">
-                <?php if ($hasSkillRatings): foreach (['cognitive' => 'Cognitive', 'affective' => 'Affective', 'psychomotor' => 'Psychomotor'] as $domain => $heading): if (!$report['ratings'][$domain]) continue; ?><div class="skill-card"><table><thead><tr><th class="skill-name-col"><?php echo $heading; ?></th><?php for ($scale = 1; $scale <= 5; $scale++): ?><th class="skill-rating-col"><?php echo $scale; ?></th><?php endfor; ?></tr></thead><tbody><?php foreach ($report['ratings'][$domain] as $rating): $ratingScore = (int)$rating['score']; ?><tr><td class="skill-name-col"><?php echo htmlspecialchars($rating['label']); ?></td><?php for ($scale = 1; $scale <= 5; $scale++): $isChecked = $ratingScore === $scale; ?><td class="skill-rating-cell"><?php if ($isChecked): ?><span class="skill-tick" role="img" aria-label="Rated <?php echo $scale; ?>">&#10003;</span><?php endif; ?></td><?php endfor; ?></tr><?php endforeach; ?></tbody></table></div><?php endforeach; endif; ?>
-                <?php if ($hasGradeScale): ?><div class="skill-card"><table class="grade-scale-table"><thead><tr><th colspan="3" class="skill-name-col">Grade Scale</th></tr></thead><tbody><?php foreach ($report['grade_scale'] as $gradeItem): ?><tr><td class="gs-letter"><?php echo htmlspecialchars($gradeItem['grade_letter']); ?></td><td class="gs-range"><?php echo htmlspecialchars($formatScaleNum($gradeItem['minimum_score']) . '-' . $formatScaleNum($gradeItem['maximum_score']) . '%'); ?></td><td class="gs-remark"><?php echo htmlspecialchars($gradeItem['remark']); ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
-                <?php if ($hasSkillRatings): ?><div class="rating-indices"><h5>Rating Indices</h5><p>5 - Maintains an Excellent degree of Observable (Obv) traits</p><p>4 - Maintains a High level of Obv traits</p><p>3 - Acceptable level of Obv traits</p><p>2 - Shows Minimal regard for Obv traits</p><p>1 - Has No regard for Observable traits</p></div><?php endif; ?>
-            </aside><?php endif; ?>
             </div>
             <div class="report-approval-assets<?php echo $stamp === '' ? ' is-empty' : ''; ?>" aria-label="School stamp">
                 <?php if ($stamp !== ''): ?><img class="report-stamp" src="<?php echo htmlspecialchars($stamp); ?>" alt="School stamp"><?php endif; ?>
