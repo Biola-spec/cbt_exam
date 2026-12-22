@@ -989,9 +989,9 @@ if (!empty($questions)) {
                         <h5 class="mb-0">Candidate Info</h5>
                     </div>
                     <div class="card-body text-center">
-                        <img src="<?php echo !empty($current_user['passport']) ? '../' . $current_user['passport'] : '../assets/img/default-avatar.png'; ?>" 
+                        <img src="<?php echo !empty($current_user['passport']) ? '../' . $current_user['passport'] : '../assets/images/default-passport.png'; ?>" 
                              class="img-thumbnail rounded-circle mb-3" 
-                             style="width: 100px; height: 100px; object-fit: cover;">
+                             style="width: 100px; height: 100px; object-fit: <?php echo !empty($current_user['passport']) ? 'cover' : 'contain; background: #fff; padding: 10px'; ?>;">
                         <h6><?php echo htmlspecialchars($current_user['full_name']); ?></h6>
                         <hr>
                         <div class="question-nav">

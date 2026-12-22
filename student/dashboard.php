@@ -37,7 +37,7 @@ try {
             <div class="col-md-6">
                 <h1 class="dashboard-title"><?php echo $isTeacherInterviewCandidate ? 'Teacher Interview Portal' : 'Student Dashboard'; ?></h1>
                 <div class="dashboard-profile-welcome">
-                    <?php if (!empty($user_photo)): ?><img src="<?php echo htmlspecialchars($user_photo); ?>" alt="<?php echo htmlspecialchars(getUserName()); ?> passport photograph" class="dashboard-profile-photo" onerror="this.hidden=true"><?php endif; ?>
+                    <?php if (!empty($user_photo)): ?><img src="<?php echo htmlspecialchars($user_photo); ?>" alt="<?php echo htmlspecialchars(getUserName()); ?> passport photograph" class="dashboard-profile-photo"<?php echo !empty($is_default_user_photo) ? ' style="object-fit:contain;background:#fff;padding:4px"' : ''; ?> onerror="this.hidden=true"><?php endif; ?>
                     <span>Welcome, <strong><?php echo htmlspecialchars(getUserName()); ?></strong></span>
                 </div>
             </div>

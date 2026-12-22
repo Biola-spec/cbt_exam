@@ -188,10 +188,10 @@ if ($stmt) {
                                 
                                 <div class="d-flex align-items-center mt-3 mb-2">
                                     <?php 
-                                    $passport_img = !empty($exam_details['passport']) ? '../' . $exam_details['passport'] : '../assets/img/default-avatar.png'; 
+                                    $passport_img = !empty($exam_details['passport']) ? '../' . $exam_details['passport'] : '../assets/images/default-passport.png'; 
                                     ?>
                                     <img src="<?php echo htmlspecialchars($passport_img); ?>" alt="Student Passport" 
-                                         style="width: 80px; height: 104px; object-fit: cover; border-radius: 50%; border: 2px solid #007bff; margin-right: 15px;">
+                                         style="width: 80px; height: 104px; object-fit: <?php echo !empty($exam_details['passport']) ? 'cover' : 'contain; background: #fff; padding: 8px'; ?>; border-radius: 50%; border: 2px solid #007bff; margin-right: 15px;">
                                     <div>
                                         <p class="mb-1"><strong>Student:</strong> <?php echo htmlspecialchars(getUserName()); ?></p>
                                         <p class="mb-1"><strong>School:</strong> <?php echo htmlspecialchars(getSchoolName()); ?></p>

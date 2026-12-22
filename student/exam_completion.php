@@ -247,10 +247,10 @@ try {
                                     <div class="mt-3">
                                         <div class="text-center mb-3">
                                             <?php 
-                                            $passport_img = !empty($student_passport) ? '../' . $student_passport : '../assets/img/default-avatar.png'; 
+                                            $passport_img = !empty($student_passport) ? '../' . $student_passport : '../assets/images/default-passport.png'; 
                                             ?>
                                             <img src="<?php echo htmlspecialchars($passport_img); ?>" alt="Student Passport" 
-                                                 style="width: 100px; height: 130px; object-fit: cover; border-radius: 50%; border: 3px solid #007bff; margin-bottom: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
+                                                 style="width: 100px; height: 130px; object-fit: <?php echo !empty($student_passport) ? 'cover' : 'contain; background: #fff; padding: 10px'; ?>; border-radius: 50%; border: 3px solid #007bff; margin-bottom: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
                                         </div>
                                         <p class="mb-1"><strong>Student:</strong> <?php echo htmlspecialchars($student_name); ?></p>
                                         <p class="mb-1"><strong>School:</strong> <?php echo htmlspecialchars($school_name); ?></p>

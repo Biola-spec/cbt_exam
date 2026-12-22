@@ -786,7 +786,7 @@ try {
                         <div class="col-md-6"><label class="form-label" for="student_email">Email address *</label><div class="input-group"><input type="email" class="form-control" id="student_email" name="email" required autocomplete="email" placeholder="student@famaiis.sch.ng"><button type="button" class="btn btn-sm btn-outline-primary px-2" title="Generate a Famaiis school email" aria-label="Generate a Famaiis school email" onclick="setRegistrationStudentEmailDomain('famaiis.sch.ng')">School</button><button type="button" class="btn btn-sm btn-primary px-2" title="Generate a Gmail address" aria-label="Generate a Gmail address" onclick="setRegistrationStudentEmailDomain('gmail.com')">Gmail</button></div><div class="form-text">Enter the pupil name first, then click School or Gmail to create an address from the first and last names. You can edit the address afterward.</div></div>
                         <div class="col-md-6"><label class="form-label" for="student_password">Password *</label><input type="password" class="form-control" id="student_password" name="student_password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters"><div class="form-text">Share this password with the student for dashboard access.</div></div>
                         <div class="col-md-6"><label class="form-label" for="student_class">Class *</label><select class="form-select" id="student_class" name="class_id" <?php echo !$has_class_id || empty($classes) ? 'disabled' : ''; ?> required><option value="">Select a class</option><?php foreach ($classes as $c): ?><option value="<?php echo $c['id']; ?>"><?php echo htmlspecialchars($c['name']); ?></option><?php endforeach; ?></select></div>
-                        <div class="col-md-6"><label class="form-label" for="add_student_passport">Profile photo *</label><div class="student-photo-upload"><div class="student-photo-preview" id="add_passport_placeholder"><i class="fas fa-camera"></i></div><img class="student-photo-preview d-none" id="add_passport_preview" src="" alt="Passport preview"><div class="flex-grow-1"><input type="file" class="form-control" id="add_student_passport" name="passport" accept="image/*" required><div class="form-text">Choose a clear passport photograph.</div></div></div></div>
+                        <div class="col-md-6"><label class="form-label" for="add_student_passport">Profile photo <span class="text-muted fw-normal">(optional)</span></label><div class="student-photo-upload"><div class="student-photo-preview" id="add_passport_placeholder"><img src="../assets/images/default-passport.png" alt="Default student photo" style="width:100%;height:100%;object-fit:contain;padding:6px;background:#fff;border-radius:50%"></div><img class="student-photo-preview d-none" id="add_passport_preview" src="" alt="Passport preview"><div class="flex-grow-1"><input type="file" class="form-control" id="add_student_passport" name="passport" accept="image/*"><div class="form-text">Optional. Leave blank to use the default student photo.</div></div></div></div>
                         <div class="col-12 d-flex justify-content-end mt-4"><button type="submit" class="btn btn-primary px-4" <?php echo !$has_class_id ? 'disabled' : ''; ?>><i class="fas fa-user-plus me-2"></i>Register student</button></div>
                     </div>
                 </form>
@@ -888,7 +888,7 @@ try {
                                             <?php if (!empty($s['passport'])): ?>
                                                 <img src="../<?php echo htmlspecialchars($s['passport']); ?>" width="38" height="46" class="student-export-photo" loading="lazy" alt="Student photograph">
                                             <?php else: ?>
-                                                <i class="fas fa-user-circle fa-lg text-muted"></i>
+                                                <img src="../assets/images/default-passport.png" width="38" height="46" class="student-export-photo" style="object-fit:contain;background:#fff;padding:3px" loading="lazy" alt="Default student photograph">
                                             <?php endif; ?>
                                         </td>
                                         <td><strong><?php echo htmlspecialchars($s['full_name']); ?></strong></td>
@@ -988,7 +988,7 @@ try {
                                     <tbody>
                                     <?php foreach ($students as $s): ?>
                                         <tr>
-                                            <td class="text-center"><div class="bulk-student-photo-cell"><?php if (!empty($s['passport'])): ?><img src="../<?php echo htmlspecialchars($s['passport']); ?>" class="bulk-student-avatar" alt="Current student photo"><?php else: ?><span class="bulk-student-avatar bulk-student-avatar-empty"><i class="fas fa-user"></i></span><?php endif; ?><span class="badge text-bg-light border bulk-student-id">ID <?php echo (int)$s['id']; ?></span></div></td>
+                                            <td class="text-center"><div class="bulk-student-photo-cell"><?php if (!empty($s['passport'])): ?><img src="../<?php echo htmlspecialchars($s['passport']); ?>" class="bulk-student-avatar" alt="Current student photo"><?php else: ?><img src="../assets/images/default-passport.png" class="bulk-student-avatar" style="object-fit:contain;background:#fff;padding:4px" alt="Default student photo"><?php endif; ?><span class="badge text-bg-light border bulk-student-id">ID <?php echo (int)$s['id']; ?></span></div></td>
                                             <td class="bulk-primary-col"><input id="bulk_name_<?php echo (int)$s['id']; ?>" aria-label="Full name for <?php echo htmlspecialchars($s['full_name'], ENT_QUOTES); ?>" class="form-control bulk-student-primary-input" name="student_name[<?php echo (int)$s['id']; ?>]" value="<?php echo htmlspecialchars($s['full_name'], ENT_QUOTES); ?>" autocomplete="name" required></td>
                                             <td class="bulk-primary-col"><input id="bulk_email_<?php echo (int)$s['id']; ?>" aria-label="Email address for <?php echo htmlspecialchars($s['full_name'], ENT_QUOTES); ?>" class="form-control bulk-student-primary-input" type="email" name="student_email[<?php echo (int)$s['id']; ?>]" value="<?php echo htmlspecialchars($s['email'], ENT_QUOTES); ?>" autocomplete="email" required></td>
                                             <td><input id="bulk_admission_<?php echo (int)$s['id']; ?>" aria-label="Admission number for <?php echo htmlspecialchars($s['full_name'], ENT_QUOTES); ?>" class="form-control bulk-student-secondary-input" name="student_admission[<?php echo (int)$s['id']; ?>]" value="<?php echo htmlspecialchars($s['admission_number'] ?? '', ENT_QUOTES); ?>" maxlength="100"></td>
@@ -1177,6 +1177,9 @@ function setBulkStudentEmailDomain(domain) {
         var preview = document.getElementById('add_passport_preview');
         if (preview) {
           preview.src = e.target.result;
+          preview.style.objectFit = 'cover';
+          preview.style.background = '';
+          preview.style.padding = '';
           preview.classList.remove('d-none');
           var placeholder = document.getElementById('add_passport_placeholder');
           if (placeholder) placeholder.classList.add('d-none');
@@ -1197,6 +1200,9 @@ function setBulkStudentEmailDomain(domain) {
         var preview = document.getElementById('current_passport_preview');
         if (preview) {
           preview.src = e.target.result;
+          preview.style.objectFit = 'cover';
+          preview.style.background = '';
+          preview.style.padding = '';
           preview.style.display = 'block';
         }
       }
@@ -1231,10 +1237,16 @@ function setBulkStudentEmailDomain(domain) {
         // Adjust for root vs relative paths if needed, assuming relative to site root or admin folder
         var path = passport.startsWith('../') ? passport : '../' + passport;
         passportPreview.src = path;
+        passportPreview.style.objectFit = 'cover';
+        passportPreview.style.background = '';
+        passportPreview.style.padding = '';
         passportPreview.style.display = 'block';
     } else {
-        passportPreview.src = '';
-        passportPreview.style.display = 'none';
+        passportPreview.src = '../assets/images/default-passport.png';
+        passportPreview.style.objectFit = 'contain';
+        passportPreview.style.background = '#fff';
+        passportPreview.style.padding = '6px';
+        passportPreview.style.display = 'block';
     }
 
     var classSelect = document.getElementById('edit_class_id');

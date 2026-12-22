@@ -97,6 +97,7 @@ if ($reportEmbed) {
 .term-report-page .report-brand img.report-logo{display:block;max-width:100px;max-height:86px;width:auto;height:auto;object-fit:contain;border:0;border-radius:0;background:transparent;padding:0;box-shadow:none}
 .term-report-page .student-photo{width:82px;height:94px;object-fit:cover;object-position:center;border:2.5px solid var(--rc-sky-bright);border-radius:8px;background:#fff;box-shadow:0 4px 14px rgba(5,18,38,.32)}
 .term-report-page .report-brand .student-photo{display:block;box-sizing:border-box;width:82px;height:94px;max-width:none;max-height:none;object-fit:cover;object-position:center}
+.term-report-page .report-brand .student-photo.is-default{object-fit:contain;padding:8px;background:#fff}
 .term-report-page .school-name{font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:1.95rem;font-weight:800;line-height:1.1;letter-spacing:-.01em;margin:0;color:#fff;overflow-wrap:anywhere;text-shadow:0 1px 2px rgba(0,0,0,.18)}
 .term-report-page .school-contact{font-size:.78rem;line-height:1.3;color:#e4f4ff;margin-top:.28rem;font-weight:500}
 .term-report-page .report-title{display:inline-block;margin:.52rem 0 0;padding:.28rem 1rem;border-radius:999px;background:#1e76b8;border:1px solid #b6e8ff;color:#fff;font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:.76rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;box-shadow:0 2px 8px rgba(30,66,115,.16)}
@@ -436,7 +437,13 @@ html,body{margin:0!important;padding:0!important;min-width:794px!important;backg
             <header class="report-brand">
                 <div><?php $logo = $assetUrl($report['school']['logo_path']); if ($logo): ?><img class="report-logo" src="<?php echo htmlspecialchars($logo); ?>" alt="School logo"><?php endif; ?></div>
                 <div><h2 class="school-name" style="--school-name-print-size:<?php echo number_format($schoolNamePrintSize, 1, '.', ''); ?>pt"><?php echo htmlspecialchars($report['school']['name']); ?></h2><div class="school-contact"><?php if ($report['school']['address'] !== ''): ?><div><?php echo htmlspecialchars($report['school']['address']); ?></div><?php endif; ?><?php if ($report['school']['phone'] !== ''): ?><div><?php echo htmlspecialchars($report['school']['phone']); ?></div><?php endif; ?></div><div class="report-title">STUDENT ACADEMIC REPORT CARD</div></div>
-                <div><?php $photo = $assetUrl($report['student']['passport']); if ($photo): ?><img class="student-photo" src="<?php echo htmlspecialchars($photo); ?>" alt="Student photograph"><?php endif; ?></div>
+                <div><?php
+                    $defaultPhoto = '../assets/images/default-passport.png';
+                    $rawPhoto = $assetUrl($report['student']['passport']);
+                    $photoFile = $rawPhoto !== '' ? __DIR__ . '/' . $rawPhoto : '';
+                    $hasPhoto = $rawPhoto !== '' && is_file($photoFile);
+                    $photo = $hasPhoto ? $rawPhoto : $defaultPhoto;
+                ?><img class="student-photo<?php echo $hasPhoto ? '' : ' is-default'; ?>" src="<?php echo htmlspecialchars($photo); ?>" alt="Student photograph" onerror="if(!this.dataset.fallback){this.dataset.fallback='1';this.src='<?php echo $defaultPhoto; ?>';this.classList.add('is-default');}"></div>
             </header>
             <h3 class="student-name"><?php echo htmlspecialchars($report['student']['name']); ?></h3>
             <section class="report-meta" aria-label="Student and term details">

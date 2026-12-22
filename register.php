@@ -23,8 +23,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $error = 'All fields are required';
     } elseif (!in_array($role, ['admin', 'teacher', 'student'])) {
         $error = 'Invalid role selected';
-    } elseif ($role === 'student' && (!isset($_FILES['passport']) || $_FILES['passport']['error'] === UPLOAD_ERR_NO_FILE)) {
-        $error = 'Please upload a profile photo.';
     } else {
         try {
             $mysqli = getDBConnection();
@@ -36,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 // Hash password
                 $hashed_password = password_hash($password, PASSWORD_DEFAULT);
                 
-                // Profile photos are optional for staff and required for students.
+                // Profile photos are optional for all roles.
                 if (isset($_FILES['passport']) && $_FILES['passport']['error'] !== UPLOAD_ERR_NO_FILE) {
                     $image_info = $_FILES['passport']['error'] === UPLOAD_ERR_OK ? @getimagesize($_FILES['passport']['tmp_name']) : false;
                     $file_ext = strtolower(pathinfo($_FILES['passport']['name'], PATHINFO_EXTENSION));
@@ -129,10 +127,9 @@ const passportField = document.getElementById('passportField');
 const passportInput = document.getElementById('passport');
 const photoRequiredLabel = document.getElementById('photoRequiredLabel');
 roleSelect.addEventListener('change', function () {
-    const isStudent = this.value === 'student';
     passportField.hidden = !this.value;
-    passportInput.required = isStudent;
-    photoRequiredLabel.textContent = isStudent ? '(required for students)' : '(optional)';
+    passportInput.required = false;
+    photoRequiredLabel.textContent = '(optional)';
 });
 passportInput.addEventListener('change', function () {
     if (!this.files || !this.files[0]) return;
