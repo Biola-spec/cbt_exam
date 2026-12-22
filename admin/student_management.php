@@ -227,6 +227,106 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk_
     }
 }
 
+// Delete selected or all student passports for the currently selected class.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bulk_delete_passports') {
+    $bulk_class_id = (int)($_POST['class_filter'] ?? 0);
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+        $_SESSION['student_management_message'] = 'Invalid session token. Please refresh and try again.';
+    } elseif (!$has_class_id || $bulk_class_id <= 0) {
+        $_SESSION['student_management_message'] = 'Select a class before deleting student photos.';
+    } else {
+        $delete_mode = ($_POST['delete_mode'] ?? 'selected') === 'all' ? 'all' : 'selected';
+        $submitted_ids = $_POST['student_ids'] ?? [];
+        $target_ids = is_array($submitted_ids)
+            ? array_values(array_unique(array_filter(array_map('intval', $submitted_ids), static fn($id) => $id > 0)))
+            : [];
+
+        if ($delete_mode === 'selected' && !$target_ids) {
+            $_SESSION['student_management_message'] = 'Select at least one student photo to delete.';
+        } else {
+            $old_passports = [];
+            $student_ids_to_clear = [];
+            if ($delete_mode === 'all') {
+                $fetch_stmt = $mysqli->prepare("SELECT id, passport FROM users WHERE role = 'student' AND class_id = ? AND passport IS NOT NULL AND passport <> ''");
+                if ($fetch_stmt) {
+                    $fetch_stmt->bind_param('i', $bulk_class_id);
+                    $fetch_stmt->execute();
+                    $fetch_res = $fetch_stmt->get_result();
+                    while ($row = $fetch_res->fetch_assoc()) {
+                        $student_ids_to_clear[] = (int)$row['id'];
+                        $old_passports[] = (string)$row['passport'];
+                    }
+                    $fetch_stmt->close();
+                }
+            } else {
+                $placeholders = implode(',', array_fill(0, count($target_ids), '?'));
+                $types = 'i' . str_repeat('i', count($target_ids));
+                $fetch_stmt = $mysqli->prepare("SELECT id, passport FROM users WHERE role = 'student' AND class_id = ? AND id IN ($placeholders) AND passport IS NOT NULL AND passport <> ''");
+                if ($fetch_stmt) {
+                    $params = array_merge([$bulk_class_id], $target_ids);
+                    $fetch_stmt->bind_param($types, ...$params);
+                    $fetch_stmt->execute();
+                    $fetch_res = $fetch_stmt->get_result();
+                    while ($row = $fetch_res->fetch_assoc()) {
+                        $student_ids_to_clear[] = (int)$row['id'];
+                        $old_passports[] = (string)$row['passport'];
+                    }
+                    $fetch_stmt->close();
+                }
+            }
+
+            if (!$student_ids_to_clear) {
+                $_SESSION['student_management_message'] = 'No student photos were found to delete.';
+            } else {
+                $mysqli->begin_transaction();
+                try {
+                    $clear_stmt = $mysqli->prepare("UPDATE users SET passport = NULL WHERE id = ? AND class_id = ? AND role = 'student'");
+                    if (!$clear_stmt) throw new Exception('Could not prepare passport removal.');
+                    $deleted_count = 0;
+                    foreach ($student_ids_to_clear as $student_id) {
+                        $clear_stmt->bind_param('ii', $student_id, $bulk_class_id);
+                        if (!$clear_stmt->execute()) throw new Exception('Could not remove one or more student photos.');
+                        $deleted_count += $clear_stmt->affected_rows;
+                    }
+                    $clear_stmt->close();
+                    $mysqli->commit();
+
+                    // Safely remove unreferenced passport files inside uploads/passports/
+                    $passports_dir = realpath(__DIR__ . '/../uploads/passports');
+                    if ($passports_dir !== false) {
+                        $check_ref = $mysqli->prepare('SELECT 1 FROM users WHERE passport = ? LIMIT 1');
+                        foreach (array_unique($old_passports) as $rel_path) {
+                            $normalized = ltrim(str_replace('\\', '/', trim($rel_path)), '/');
+                            if (strpos($normalized, 'uploads/passports/') !== 0) continue;
+                            $still_used = false;
+                            if ($check_ref) {
+                                $check_ref->bind_param('s', $rel_path);
+                                $check_ref->execute();
+                                $still_used = (bool)$check_ref->get_result()->fetch_row();
+                            }
+                            if (!$still_used) {
+                                $full_path = realpath(__DIR__ . '/../' . $normalized);
+                                if ($full_path !== false && strpos($full_path, $passports_dir . DIRECTORY_SEPARATOR) === 0 && is_file($full_path)) {
+                                    @unlink($full_path);
+                                }
+                            }
+                        }
+                        if ($check_ref) $check_ref->close();
+                    }
+
+                    $_SESSION['student_management_message'] = $deleted_count . ' student photo' . ($deleted_count === 1 ? '' : 's') . ' deleted. Students now use the default passport avatar.';
+                } catch (Throwable $exception) {
+                    $mysqli->rollback();
+                    $_SESSION['student_management_message'] = 'Could not delete student photos: ' . $exception->getMessage();
+                }
+            }
+        }
+    }
+    $redirectUrl = 'dashboard.php?tab=students&student_tab=directory&class_filter=' . $bulk_class_id;
+    echo '<script>window.location.replace(' . json_encode($redirectUrl, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) . ');</script>';
+    exit();
+}
+
 // Load classes for dropdown
 $classes = [];
 try {
@@ -971,6 +1071,13 @@ try {
                             <button type="button" class="btn btn-sm btn-outline-primary" onclick="setBulkStudentEmailDomain('gmail.com')">@gmail.com</button>
                             <span class="form-text m-0">Uses the first and last names in lowercase, separated by a dot. You can edit any address individually.</span>
                         </div>
+                        <?php $students_with_passport = 0; foreach ($students as $_st) { if (!empty($_st['passport'])) $students_with_passport++; } ?>
+                        <form method="POST" id="bulkDeletePassportsForm" class="d-none">
+                            <input type="hidden" name="action" value="bulk_delete_passports">
+                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                            <input type="hidden" name="class_filter" value="<?php echo (int)$class_filter; ?>">
+                            <input type="hidden" name="student_tab" value="directory">
+                        </form>
                         <form method="POST" enctype="multipart/form-data">
                             <input type="hidden" name="action" value="bulk_update_students">
                             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
@@ -982,13 +1089,30 @@ try {
                                 <input class="form-control form-control-sm" style="max-width:360px" type="file" id="bulk_student_photos" name="student_photos[]" accept="image/*" multiple>
                                 <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-cloud-arrow-up me-1"></i>Upload all</button>
                             </div>
+                            <?php if ($students_with_passport > 0): ?>
+                            <div class="bulk-email-tools border-danger-subtle bg-danger-subtle bg-opacity-10 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                <div>
+                                    <strong class="small text-danger"><i class="fas fa-trash-can me-1"></i>Delete student photos at once</strong>
+                                    <div class="form-text mt-1">Tick individual photo checkboxes below to remove specific passports, or delete every photo in this class. Students without a photo automatically show the default avatar (including on report cards).</div>
+                                </div>
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <label class="form-check-label d-inline-flex align-items-center gap-1 small fw-semibold me-1">
+                                        <input type="checkbox" class="form-check-input m-0" id="bulkSelectAllPhotos">
+                                        <span>Select all photos (<?php echo $students_with_passport; ?>)</span>
+                                    </label>
+                                    <span class="badge text-bg-light border text-secondary" id="bulkSelectedPhotosCount">0 selected</span>
+                                    <button type="submit" form="bulkDeletePassportsForm" name="delete_mode" value="selected" id="bulkDeleteSelectedPhotosBtn" class="btn btn-outline-danger btn-sm"><i class="fas fa-trash me-1"></i>Delete selected</button>
+                                    <button type="submit" form="bulkDeletePassportsForm" name="delete_mode" value="all" id="bulkDeleteAllPhotosBtn" class="btn btn-danger btn-sm"><i class="fas fa-trash-can me-1"></i>Delete all photos</button>
+                                </div>
+                            </div>
+                            <?php endif; ?>
                             <div class="table-responsive bulk-student-table-wrap">
                                 <table class="table align-middle bulk-student-table">
                                     <thead><tr><th>Photo</th><th>Full name</th><th>Email address</th><th>Admission number</th><th>Replace photo</th></tr></thead>
                                     <tbody>
                                     <?php foreach ($students as $s): ?>
                                         <tr>
-                                            <td class="text-center"><div class="bulk-student-photo-cell"><?php if (!empty($s['passport'])): ?><img src="../<?php echo htmlspecialchars($s['passport']); ?>" class="bulk-student-avatar" alt="Current student photo"><?php else: ?><img src="../assets/images/default-passport.png" class="bulk-student-avatar" style="object-fit:contain;background:#fff;padding:4px" alt="Default student photo"><?php endif; ?><span class="badge text-bg-light border bulk-student-id">ID <?php echo (int)$s['id']; ?></span></div></td>
+                                            <td class="text-center"><div class="bulk-student-photo-cell"><?php if (!empty($s['passport'])): ?><img src="../<?php echo htmlspecialchars($s['passport']); ?>" class="bulk-student-avatar" alt="Current student photo"><?php else: ?><img src="../assets/images/default-passport.png" class="bulk-student-avatar" style="object-fit:contain;background:#fff;padding:4px" alt="Default student photo"><?php endif; ?><span class="badge text-bg-light border bulk-student-id">ID <?php echo (int)$s['id']; ?></span><?php if (!empty($s['passport'])): ?><label class="form-check-label d-inline-flex align-items-center gap-1 text-danger mt-1" style="font-size:.7rem;cursor:pointer"><input type="checkbox" class="form-check-input m-0 bulk-delete-photo-checkbox" name="student_ids[]" value="<?php echo (int)$s['id']; ?>" form="bulkDeletePassportsForm" aria-label="Mark photo of <?php echo htmlspecialchars($s['full_name'], ENT_QUOTES); ?> for deletion"><span>Delete</span></label><?php endif; ?></div></td>
                                             <td class="bulk-primary-col"><input id="bulk_name_<?php echo (int)$s['id']; ?>" aria-label="Full name for <?php echo htmlspecialchars($s['full_name'], ENT_QUOTES); ?>" class="form-control bulk-student-primary-input" name="student_name[<?php echo (int)$s['id']; ?>]" value="<?php echo htmlspecialchars($s['full_name'], ENT_QUOTES); ?>" autocomplete="name" required></td>
                                             <td class="bulk-primary-col"><input id="bulk_email_<?php echo (int)$s['id']; ?>" aria-label="Email address for <?php echo htmlspecialchars($s['full_name'], ENT_QUOTES); ?>" class="form-control bulk-student-primary-input" type="email" name="student_email[<?php echo (int)$s['id']; ?>]" value="<?php echo htmlspecialchars($s['email'], ENT_QUOTES); ?>" autocomplete="email" required></td>
                                             <td><input id="bulk_admission_<?php echo (int)$s['id']; ?>" aria-label="Admission number for <?php echo htmlspecialchars($s['full_name'], ENT_QUOTES); ?>" class="form-control bulk-student-secondary-input" name="student_admission[<?php echo (int)$s['id']; ?>]" value="<?php echo htmlspecialchars($s['admission_number'] ?? '', ENT_QUOTES); ?>" maxlength="100"></td>
@@ -1002,6 +1126,67 @@ try {
                         </form>
                     </div>
                 </details>
+                <script>
+                (function () {
+                    const form = document.getElementById('bulkDeletePassportsForm');
+                    const selectAll = document.getElementById('bulkSelectAllPhotos');
+                    const count = document.getElementById('bulkSelectedPhotosCount');
+                    if (!form || !selectAll || !count) return;
+                    const checkboxes = Array.from(document.querySelectorAll('.bulk-delete-photo-checkbox'));
+                    function updatePhotoSelection() {
+                        const selected = checkboxes.filter(cb => cb.checked).length;
+                        count.textContent = selected + ' selected';
+                        selectAll.checked = checkboxes.length > 0 && selected === checkboxes.length;
+                        selectAll.indeterminate = selected > 0 && selected < checkboxes.length;
+                    }
+                    selectAll.addEventListener('change', function () {
+                        checkboxes.forEach(cb => { cb.checked = selectAll.checked; });
+                        updatePhotoSelection();
+                    });
+                    checkboxes.forEach(cb => cb.addEventListener('change', updatePhotoSelection));
+                    form.addEventListener('submit', function (event) {
+                        if (form.dataset.bulkDeleteConfirmed === 'true') {
+                            delete form.dataset.bulkDeleteConfirmed;
+                            return;
+                        }
+                        const submitter = event.submitter;
+                        const mode = submitter ? submitter.value : 'selected';
+                        if (mode !== 'all') {
+                            const selected = checkboxes.filter(cb => cb.checked).length;
+                            if (selected === 0) {
+                                event.preventDefault();
+                                if (window.AppNotifications?.show) {
+                                    window.AppNotifications.show('Select at least one student photo to delete, or click "Delete all photos".', { type: 'warning', title: 'Please check' });
+                                } else {
+                                    alert('Select at least one student photo to delete, or click "Delete all photos".');
+                                }
+                                return;
+                            }
+                        }
+                        event.preventDefault();
+                        const selected = checkboxes.filter(cb => cb.checked).length;
+                        const message = mode === 'all'
+                            ? 'Delete ALL ' + checkboxes.length + ' student passport photo' + (checkboxes.length === 1 ? '' : 's') + ' in this class? Students will revert to the default avatar.'
+                            : 'Delete ' + selected + ' selected student passport photo' + (selected === 1 ? '' : 's') + '? Students will revert to the default avatar.';
+                        if (window.AppNotifications?.confirm) {
+                            window.AppNotifications.confirm(message, {
+                                type: 'danger',
+                                title: 'Confirm this change',
+                                confirmText: 'Yes, delete'
+                            }).then(function (accepted) {
+                                if (!accepted) return;
+                                form.dataset.bulkDeleteConfirmed = 'true';
+                                if (submitter && submitter.form === form) form.requestSubmit(submitter);
+                                else form.requestSubmit();
+                            });
+                        } else if (confirm(message)) {
+                            form.dataset.bulkDeleteConfirmed = 'true';
+                            if (submitter && submitter.form === form) form.requestSubmit(submitter);
+                            else form.requestSubmit();
+                        }
+                    });
+                })();
+                </script>
                 <style>
                     .bulk-student-editor { overflow: hidden; border: 1px solid #dce5f1; border-radius: 16px; box-shadow: 0 8px 28px rgba(31,54,88,.07); }
                     .bulk-student-editor > summary { display:flex; align-items:center; justify-content:space-between; padding:1.1rem 1.35rem; background:linear-gradient(110deg,#f2f7ff,#fff); color:#2455a6!important; list-style:none; }
