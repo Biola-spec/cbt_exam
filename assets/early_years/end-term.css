@@ -1,9 +1,9 @@
 @import url("https://fonts.googleapis.com/css2?family=Poppins:wght@700&family=Roboto:wght@400;700&display=swap");
 /* End-of-term report uses the new school-branded template (not the old letterhead image). */
-.ey-report.ey-end-report{width:210mm;max-width:calc(100vw - 24px);min-height:297mm;box-sizing:border-box;margin:18px auto;padding:7mm;background:#fffdf5;color:#102d59;font:9pt/1.16 "Segoe UI",Arial,sans-serif;border:0;border-radius:3mm;box-shadow:0 8px 28px rgba(11,57,96,.14);overflow:hidden}
+.ey-report.ey-end-report{width:210mm;max-width:none;min-height:297mm;box-sizing:border-box;margin:18px auto;padding:7mm;background:#fffdf5;color:#102d59;font:9pt/1.16 "Segoe UI",Arial,sans-serif;border:0;border-radius:3mm;box-shadow:0 8px 28px rgba(11,57,96,.14);overflow:hidden}
 .ey-end-report .ey-end-header{margin:0 0 5mm}
 .ey-end-report .ey-school-brand{display:flex;align-items:center;gap:5mm;min-height:24mm;padding:2mm 3mm;background:linear-gradient(120deg,#edf8ff,#fff 68%);border-bottom:1mm solid #168bd4;border-radius:3mm 3mm 0 0}
-.ey-end-report .ey-school-logo{display:block;flex:0 0 21mm;width:21mm;height:21mm;object-fit:contain;background:#fff;border:1px solid #bfdaf4;border-radius:50%;padding:1mm}
+.ey-end-report .ey-school-logo{display:block;flex:0 0 21mm;width:21mm;height:21mm;object-fit:contain;background:transparent;border:0;border-radius:0;padding:0}
 .ey-end-report .ey-logo-placeholder{display:flex;flex:0 0 21mm;width:21mm;height:21mm;align-items:center;justify-content:center;border-radius:50%;background:#073c78;color:#fff;font-size:14pt;font-weight:900}
 .ey-end-report .ey-school-brand>div{min-width:0;flex:1}.ey-end-report .ey-school-brand h1{margin:0;color:#073b78;font-size:18pt;font-weight:900;letter-spacing:.015em;line-height:1.1;text-align:left;background:none;clip-path:none;padding:0}.ey-end-report .ey-school-brand p{margin:2mm 0 0;color:#244c74;font-size:8.5pt;font-weight:600}
 .ey-end-report .ey-end-title{margin:2mm 0 3mm;padding:3mm 4mm;border-bottom:1mm solid #f6c83e;border-radius:4mm;background:#06478d;color:#fff;text-align:center;font-size:15pt;font-weight:900;letter-spacing:.04em}

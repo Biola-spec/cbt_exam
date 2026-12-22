@@ -82,7 +82,8 @@ if ($reportEmbed) {
 .term-report-page .report-paper-toolbar strong{color:var(--rc-navy-deep);font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:.95rem}
 .term-report-page .report-paper-toolbar .btn-primary{background:linear-gradient(135deg,var(--rc-navy),var(--rc-navy-mid))!important;border-color:var(--rc-navy)!important;font-weight:600;box-shadow:0 4px 12px rgba(20,58,110,.22)}
 .term-report-page .report-paper-toolbar .btn-primary:hover{background:linear-gradient(135deg,var(--rc-navy-deep),var(--rc-navy))!important}
-.term-report-page .report-paper{position:relative;isolation:isolate;box-sizing:border-box;max-width:1000px;margin:0 auto 1.75rem;padding:1.35rem;background:#fff;border:1.5px solid var(--rc-sky-border);border-top:5px solid var(--rc-navy);border-radius:12px;box-shadow:0 12px 32px rgba(30,66,115,.09);overflow:hidden}
+.term-report-page .report-scroll-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.term-report-page .report-paper{position:relative;isolation:isolate;box-sizing:border-box;width:100%;min-width:960px;max-width:1000px;margin:0 auto 1.75rem;padding:1.35rem;background:#fff;border:1.5px solid var(--rc-sky-border);border-top:5px solid var(--rc-navy);border-radius:12px;box-shadow:0 12px 32px rgba(30,66,115,.09);overflow:hidden}
 .term-report-page .report-watermark{position:absolute;z-index:0;inset:18% 10%;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:.13}
 .term-report-page .report-watermark img{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;margin:auto}
 .term-report-page .report-content{position:relative;z-index:1;display:flex;flex-direction:column;flex:1 1 auto;min-height:100%}
@@ -93,8 +94,7 @@ if ($reportEmbed) {
 .term-report-page .report-brand::before{content:"";position:absolute;right:-40px;top:-45px;width:210px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(125,216,250,.28) 0%,rgba(41,176,232,.08) 55%,transparent 75%);pointer-events:none}
 .term-report-page .report-brand::after{content:"";position:absolute;left:-30px;bottom:-55px;width:180px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(41,176,232,.22) 0%,transparent 72%);pointer-events:none}
 .term-report-page .report-brand>div{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
-.term-report-page .report-logo-frame{display:flex;align-items:center;justify-content:center;width:88px;height:88px;padding:5px;border-radius:50%;background:#fff;border:2.5px solid var(--rc-sky-bright);box-shadow:0 4px 14px rgba(5,18,38,.32)}
-.term-report-page .report-brand img.report-logo{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+.term-report-page .report-brand img.report-logo{display:block;max-width:100px;max-height:86px;width:auto;height:auto;object-fit:contain;border:0;border-radius:0;background:transparent;padding:0;box-shadow:none}
 .term-report-page .student-photo{width:82px;height:94px;object-fit:cover;object-position:center;border:2.5px solid var(--rc-sky-bright);border-radius:8px;background:#fff;box-shadow:0 4px 14px rgba(5,18,38,.32)}
 .term-report-page .report-brand .student-photo{display:block;box-sizing:border-box;width:82px;height:94px;max-width:none;max-height:none;object-fit:cover;object-position:center}
 .term-report-page .school-name{font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:1.95rem;font-weight:800;line-height:1.1;letter-spacing:-.01em;margin:0;color:#fff;overflow-wrap:anywhere;text-shadow:0 1px 2px rgba(0,0,0,.18)}
@@ -206,34 +206,14 @@ if ($reportEmbed) {
 .term-report-page .report-footer{clear:both;margin-top:1rem;padding:.5rem .8rem;text-align:center;font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:.72rem;font-weight:600;letter-spacing:.03em;color:var(--rc-navy-deep);background:var(--rc-sky-soft);border-top:2.5px solid var(--rc-navy);border-radius:0 0 7px 7px}
 .term-report-page .report-footer .footer-dot{color:var(--rc-sky);margin:0 .35rem;font-weight:800}
 
-@media screen and (max-width:767px){
- .term-report-page .report-paper{padding:.75rem;border-radius:8px}
- .term-report-page .report-brand{grid-template-columns:64px minmax(0,1fr) 62px;gap:.5rem;padding:.75rem .65rem}
- .term-report-page .report-logo-frame{width:56px;height:56px;padding:3px}
- .term-report-page .student-photo{width:54px;height:62px}
- .term-report-page .report-brand .student-photo{width:54px;height:62px;max-width:none;max-height:none}
- .term-report-page .school-name{font-size:1.18rem;line-height:1.1}
- .term-report-page .report-title{font-size:.6rem;padding:.18rem .55rem;letter-spacing:.06em}
- .term-report-page .student-name{font-size:1.05rem;padding:.45rem .6rem}
- .term-report-page .report-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
- .term-report-page .report-meta div:nth-child(3n){border-right:1px solid #d1e5f3}
- .term-report-page .report-meta div:nth-child(2n){border-right:0}
- .term-report-page .report-meta div:nth-last-child(-n+3){border-bottom:1px solid #d1e5f3}
- .term-report-page .report-meta div:nth-last-child(-n+2){border-bottom:0}
- .term-report-page .report-main-grid{display:flex;flex-direction:column}
- .term-report-page .report-skills{float:none;width:auto;margin:.55rem 0 0;order:2}
- .term-report-page .report-table-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
- .term-report-page .report-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
- .term-report-page .report-summary div:nth-child(2){border-right:0}
- .term-report-page .report-summary div:nth-child(-n+2){border-bottom:1px solid var(--rc-sky-border)}
-}
 @page{size:A4 portrait;margin:2mm}
 @media print{
  html,body{margin:0!important;background:#fff!important}
  .term-report-page .report-paper,.term-report-page .report-paper *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
  .term-report-page{padding:0!important;width:100%!important;max-width:none!important}
+ .term-report-page .report-scroll-wrap{width:100%!important;overflow:visible!important;margin:0!important;padding:0!important}
  .term-report-page .report-toolbar,.term-report-page .report-paper-toolbar,.term-report-page .no-print,.navbar,nav,footer{display:none!important}
- .term-report-page .report-paper{position:relative;display:flex;flex-direction:column;width:100%;height:289mm;max-width:none;margin:0;padding:2.5mm;box-sizing:border-box;border:1.25px solid #2a5b9a;border-top:3.5px solid #214a80;border-radius:0;box-shadow:none;break-after:page;break-inside:avoid;page-break-inside:avoid;overflow:visible}
+ .term-report-page .report-paper{position:relative;display:flex;flex-direction:column;width:100%;min-width:0;height:289mm;max-width:none;margin:0;padding:2.5mm;box-sizing:border-box;border:1.25px solid #2a5b9a;border-top:3.5px solid #214a80;border-radius:0;box-shadow:none;break-after:page;break-inside:avoid;page-break-inside:avoid;overflow:visible}
  .term-report-page .report-watermark{position:absolute;z-index:0;inset:18% 10%;opacity:.14;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .term-report-page .report-watermark img{print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .term-report-page .report-paper:last-child{break-after:auto}
@@ -255,7 +235,7 @@ if ($reportEmbed) {
  .term-report-page .report-table .subject-cell{min-width:0!important}
  .term-report-page .grade-badge{min-width:0;padding:0;border:0;background:transparent;font-size:7pt;border-radius:0}
  .term-report-page .report-brand{grid-template-columns:20mm minmax(0,1fr) 20mm;gap:2.5mm;padding:2.4mm 3mm;border-radius:3px 3px 0 0;border-bottom:3px solid #4dbdf0;font-size:7pt}
- .term-report-page .report-logo-frame{width:17mm;height:17mm;padding:1mm;border-width:1.5px;box-shadow:none}
+ .term-report-page .report-brand img.report-logo{max-width:20mm;max-height:17mm}
  .term-report-page .student-photo{width:16mm;height:18.5mm;border-width:1.5px;border-radius:4px;box-shadow:none}
  .term-report-page .report-brand .student-photo{width:16mm;height:18.5mm;max-width:none;max-height:none}
  .term-report-page .school-name{font-size:var(--school-name-print-size,18pt);font-weight:800;line-height:1.06;white-space:normal;overflow:visible;overflow-wrap:normal;text-shadow:none}
@@ -321,7 +301,7 @@ if ($reportEmbed) {
  .term-report-page .report-paper.has-very-many-subjects .report-approval-assets.is-empty{display:none}
  /* Adaptive full-page A4 vertical scaling when there are fewer or medium subjects */
  .term-report-page .report-paper.has-few-subjects .report-brand{grid-template-columns:25mm minmax(0,1fr) 25mm;padding:4mm 4.5mm;gap:3.5mm}
- .term-report-page .report-paper.has-few-subjects .report-logo-frame{width:22mm;height:22mm}
+ .term-report-page .report-paper.has-few-subjects .report-brand img.report-logo{max-width:25mm;max-height:22mm}
  .term-report-page .report-paper.has-few-subjects .student-photo,
  .term-report-page .report-paper.has-few-subjects .report-brand .student-photo{width:21mm;height:24mm}
  .term-report-page .report-paper.has-few-subjects .school-contact{font-size:7.6pt;margin-top:1mm}
@@ -370,7 +350,7 @@ if ($reportEmbed) {
  .term-report-page .report-paper.has-few-subjects.has-many-skills .report-skills td{padding:.65mm 1mm}
  .term-report-page .report-paper.has-few-subjects.has-many-skills .report-skills{gap:2mm}
  .term-report-page .report-paper.has-medium-subjects .report-brand{padding:3.2mm 3.8mm}
- .term-report-page .report-paper.has-medium-subjects .report-logo-frame{width:20mm;height:20mm}
+ .term-report-page .report-paper.has-medium-subjects .report-brand img.report-logo{max-width:23mm;max-height:20mm}
  .term-report-page .report-paper.has-medium-subjects .student-photo,
  .term-report-page .report-paper.has-medium-subjects .report-brand .student-photo{width:19mm;height:22mm}
  .term-report-page .report-paper.has-medium-subjects .student-name{font-size:13.5pt;padding:2mm 2.5mm}
@@ -412,19 +392,8 @@ body.print-one .term-report-page .report-paper:not(.print-active){display:none}
 html,body{margin:0!important;padding:0!important;min-width:794px!important;background:#fff!important}
 .navbar,nav,footer,.no-print{display:none!important}
 .term-report-page{width:794px!important;max-width:none!important;margin:0!important;padding:0!important}
-.term-report-page .report-paper{display:flex;flex-direction:column;width:794px!important;min-height:1123px;max-width:none!important;box-sizing:border-box!important;margin:0 0 12px!important;padding:24px!important;box-shadow:none!important}
-</style>
-<?php elseif($familyView): ?>
-<style>
-.term-mobile-preview{display:none}
-@media screen and (max-width:767.98px){
- .term-mobile-preview-enabled .report-paper{display:none!important}
- .term-mobile-preview{display:block;margin:.75rem auto;max-width:100%}
- .term-mobile-preview-actions{display:flex;justify-content:flex-end;margin-bottom:.6rem}
- .term-mobile-preview-stage{position:relative;overflow:hidden;margin:auto;background:#fff;box-shadow:0 8px 24px rgba(20,40,65,.16)}
- .term-mobile-preview-stage iframe{position:absolute;top:0;left:0;width:794px;height:1123px;border:0;background:#fff;transform-origin:top left}
-}
-@media print{.term-mobile-preview{display:none!important}}
+.term-report-page .report-scroll-wrap{overflow:visible!important}
+.term-report-page .report-paper{display:flex;flex-direction:column;width:794px!important;min-width:794px!important;min-height:1123px;max-width:none!important;box-sizing:border-box!important;margin:0 0 12px!important;padding:24px!important;box-shadow:none!important}
 </style>
 <?php endif; ?>
 <main class="container-fluid py-4 term-report-page">
@@ -454,6 +423,7 @@ html,body{margin:0!important;padding:0!important;min-width:794px!important;backg
         }
         $densityClassAttr = $densityClasses ? ' ' . implode(' ', $densityClasses) : '';
     ?>
+        <div class="report-scroll-wrap">
         <article class="report-paper<?php echo $densityClassAttr; ?>" id="<?php echo $reportId; ?>">
             <?php $watermark = $assetUrl($report['school']['logo_path']); if ($watermark): ?><div class="report-watermark" aria-hidden="true"><img src="<?php echo htmlspecialchars($watermark); ?>" alt=""></div><?php endif; ?>
             <div class="report-content">
@@ -464,7 +434,7 @@ html,body{margin:0!important;padding:0!important;min-width:794px!important;backg
                 </div>
             </div>
             <header class="report-brand">
-                <div><?php $logo = $assetUrl($report['school']['logo_path']); if ($logo): ?><div class="report-logo-frame"><img class="report-logo" src="<?php echo htmlspecialchars($logo); ?>" alt="School logo"></div><?php endif; ?></div>
+                <div><?php $logo = $assetUrl($report['school']['logo_path']); if ($logo): ?><img class="report-logo" src="<?php echo htmlspecialchars($logo); ?>" alt="School logo"><?php endif; ?></div>
                 <div><h2 class="school-name" style="--school-name-print-size:<?php echo number_format($schoolNamePrintSize, 1, '.', ''); ?>pt"><?php echo htmlspecialchars($report['school']['name']); ?></h2><div class="school-contact"><?php if ($report['school']['address'] !== ''): ?><div><?php echo htmlspecialchars($report['school']['address']); ?></div><?php endif; ?><?php if ($report['school']['phone'] !== ''): ?><div><?php echo htmlspecialchars($report['school']['phone']); ?></div><?php endif; ?></div><div class="report-title">STUDENT ACADEMIC REPORT CARD</div></div>
                 <div><?php $photo = $assetUrl($report['student']['passport']); if ($photo): ?><img class="student-photo" src="<?php echo htmlspecialchars($photo); ?>" alt="Student photograph"><?php endif; ?></div>
             </header>
@@ -546,36 +516,9 @@ html,body{margin:0!important;padding:0!important;min-width:794px!important;backg
             </div>
             </div>
         </article>
+        </div>
     <?php endforeach; endif; ?>
 </main>
-<?php if($familyView && !isset($_GET['report_canvas'])): ?>
-<script>
-(()=>{
-    const main=document.querySelector('.term-report-page');
-    if(!main||!main.querySelector('.report-paper'))return;
-    const mobile=window.matchMedia('(max-width: 767.98px)');
-    const preview=document.createElement('section');
-    preview.className='term-mobile-preview';
-    preview.innerHTML='<div class="term-mobile-preview-actions"><button type="button" class="btn btn-primary" disabled><i class="fas fa-download me-1" aria-hidden="true"></i>Download</button></div><div class="term-mobile-preview-stage"><iframe title="A4 report card preview"></iframe></div>';
-    main.insertBefore(preview,main.querySelector('.report-paper'));
-    const stage=preview.querySelector('.term-mobile-preview-stage'),frame=preview.querySelector('iframe'),button=preview.querySelector('button');
-    let loaded=false;
-    const resize=()=>{
-        main.classList.toggle('term-mobile-preview-enabled',mobile.matches);
-        if(!mobile.matches)return;
-        if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('report_canvas','1');frame.src=url.href;}
-        const scale=Math.min(1,(stage.parentElement.clientWidth-16)/794);
-        let height=1123;
-        if(loaded){try{height=Math.max(height,frame.contentDocument.documentElement.scrollHeight,frame.contentDocument.body.scrollHeight);}catch(e){}}
-        frame.style.height=height+'px';frame.style.transform='scale('+scale+')';
-        stage.style.width=(794*scale)+'px';stage.style.height=(height*scale)+'px';
-    };
-    frame.addEventListener('load',()=>{loaded=true;button.disabled=false;resize();});
-    button.addEventListener('click',()=>{if(loaded){frame.contentWindow.focus();frame.contentWindow.print();}});
-    window.addEventListener('resize',resize);mobile.addEventListener('change',resize);resize();
-})();
-</script>
-<?php endif; ?>
 <script>
 function printTermReport(id) {
     document.body.classList.add('print-one');

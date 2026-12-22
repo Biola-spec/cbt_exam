@@ -27,6 +27,7 @@
     #school-report-print-root .term-report-page {
         display: block !important;
         width: 100% !important;
+        min-width: 0 !important;
         max-width: none !important;
         margin: 0 !important;
         padding: 0 !important;
@@ -37,6 +38,7 @@
         position: relative !important;
         box-sizing: border-box !important;
         width: 100% !important;
+        min-width: 0 !important;
         max-width: none !important;
         height: 285mm !important;
         min-height: 285mm !important;
@@ -63,6 +65,7 @@
         inset: auto !important;
         box-sizing: border-box !important;
         width: 100% !important;
+        min-width: 0 !important;
         max-width: none !important;
         height: auto !important;
         min-height: 0 !important;
