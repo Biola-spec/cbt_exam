@@ -87,10 +87,10 @@ if ($reportEmbed) {
 .term-report-page .report-watermark{position:absolute;z-index:0;inset:18% 10%;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:.13}
 .term-report-page .report-watermark img{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;margin:auto}
 .term-report-page .report-content{position:relative;z-index:1;display:flex;flex-direction:column;flex:1 1 auto;min-height:100%}
-.term-report-page .report-bottom{clear:both;margin-top:auto;padding-top:.5rem}
+.term-report-page .report-bottom{clear:both;flex:0 0 auto;margin-top:auto;padding-top:.5rem}
 
 /* School brand header - Navy blue & sky blue banner */
-.term-report-page .report-brand{position:relative;overflow:hidden;display:grid;grid-template-columns:104px minmax(0,1fr) 104px;align-items:center;gap:1rem;padding:1.05rem 1.25rem;text-align:center;color:#fff;background-color:#2f6aa8;background-image:linear-gradient(115deg,#214a80 0%,#2f6aa8 55%,#4aa1db 100%);border:0;border-bottom:4.5px solid var(--rc-sky-bright);border-radius:8px 8px 0 0}
+.term-report-page .report-brand{position:relative;flex:0 0 auto;overflow:hidden;display:grid;grid-template-columns:104px minmax(0,1fr) 104px;align-items:center;gap:1rem;padding:1.05rem 1.25rem;text-align:center;color:#fff;background-color:#2f6aa8;background-image:linear-gradient(115deg,#214a80 0%,#2f6aa8 55%,#4aa1db 100%);border:0;border-bottom:4.5px solid var(--rc-sky-bright);border-radius:8px 8px 0 0}
 .term-report-page .report-brand::before{content:"";position:absolute;right:-40px;top:-45px;width:210px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(125,216,250,.28) 0%,rgba(41,176,232,.08) 55%,transparent 75%);pointer-events:none}
 .term-report-page .report-brand::after{content:"";position:absolute;left:-30px;bottom:-55px;width:180px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(41,176,232,.22) 0%,transparent 72%);pointer-events:none}
 .term-report-page .report-brand>div{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
@@ -103,17 +103,17 @@ if ($reportEmbed) {
 .term-report-page .report-title{display:inline-block;margin:.52rem 0 0;padding:.28rem 1rem;border-radius:999px;background:#1e76b8;border:1px solid #b6e8ff;color:#fff;font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:.76rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;box-shadow:0 2px 8px rgba(30,66,115,.16)}
 
 /* Student name strip */
-.term-report-page .student-name{margin:0;padding:.58rem 1rem;text-align:center;text-transform:uppercase;font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:1.35rem;font-weight:800;letter-spacing:.04em;color:var(--rc-navy-deep);background:linear-gradient(90deg,var(--rc-sky-tint) 0%,#f2f9fe 50%,var(--rc-sky-tint) 100%);border:1px solid var(--rc-sky-border);border-top:0;border-left:5px solid var(--rc-navy);border-right:5px solid var(--rc-navy);border-bottom:2px solid var(--rc-sky)}
+.term-report-page .student-name{flex:0 0 auto;margin:0;padding:.58rem 1rem;text-align:center;text-transform:uppercase;font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:1.35rem;font-weight:800;letter-spacing:.04em;color:var(--rc-navy-deep);background:linear-gradient(90deg,var(--rc-sky-tint) 0%,#f2f9fe 50%,var(--rc-sky-tint) 100%);border:1px solid var(--rc-sky-border);border-top:0;border-left:5px solid var(--rc-navy);border-right:5px solid var(--rc-navy);border-bottom:2px solid var(--rc-sky)}
 
 /* Metadata grid */
-.term-report-page .report-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#f6fbff;border:1px solid var(--rc-sky-border);border-top:0;border-radius:0 0 8px 8px;overflow:hidden;margin-bottom:.95rem}
+.term-report-page .report-meta{flex:0 0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#f6fbff;border:1px solid var(--rc-sky-border);border-top:0;border-radius:0 0 8px 8px;overflow:hidden;margin-bottom:.95rem}
 .term-report-page .report-meta div{padding:.52rem .75rem;border-right:1px solid #d1e5f3;border-bottom:1px solid #d1e5f3;min-height:50px;font-size:.9rem;font-weight:600;color:var(--rc-navy-deep)}
 .term-report-page .report-meta div:nth-child(3n){border-right:0}
 .term-report-page .report-meta div:nth-last-child(-n+3){border-bottom:0}
 .term-report-page .report-meta strong{display:block;font-size:.66rem;font-weight:700;line-height:1.2;letter-spacing:.07em;text-transform:uppercase;color:#3471ab;margin-bottom:.16rem}
 
 /* Main body: scores + summary + remarks wrap cleanly around the right-hand side panel */
-.term-report-page .report-main-grid{display:block}
+.term-report-page .report-main-grid{display:block;flex:0 0 auto}
 .term-report-page .report-main-grid::after{content:"";display:block;clear:both}
 .term-report-page .report-main-grid .report-table-wrap{width:auto;overflow:hidden}
 .term-report-page .report-main-grid .report-summary{margin-top:.45rem}
@@ -216,13 +216,13 @@ if ($reportEmbed) {
  .term-report-page{padding:0!important;width:100%!important;max-width:none!important}
  .term-report-page .report-scroll-wrap{width:100%!important;overflow:visible!important;margin:0!important;padding:0!important}
  .term-report-page .report-toolbar,.term-report-page .report-paper-toolbar,.term-report-page .no-print,.navbar,nav,footer{display:none!important}
- .term-report-page .report-paper{position:relative;display:flex;flex-direction:column;width:100%;min-width:0;height:289mm;max-width:none;margin:0;padding:2.5mm;box-sizing:border-box;border:1.25px solid #2a5b9a;border-top:3.5px solid #214a80;border-radius:0;box-shadow:none;break-after:page;break-inside:avoid;page-break-inside:avoid;overflow:visible}
+ .term-report-page .report-paper{position:relative;display:flex;flex-direction:column;width:100%;min-width:0;height:auto;min-height:289mm;max-width:none;margin:0;padding:2.5mm;box-sizing:border-box;border:1.25px solid #2a5b9a;border-top:3.5px solid #214a80;border-radius:0;box-shadow:none;break-after:page;break-inside:avoid;page-break-inside:avoid;overflow:visible}
  .term-report-page .report-watermark{position:absolute;z-index:0;inset:18% 10%;opacity:.14;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .term-report-page .report-watermark img{print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .term-report-page .report-paper:last-child{break-after:auto}
- body.print-one .term-report-page .report-paper.print-active{position:relative!important;display:flex!important;flex-direction:column!important;width:100%!important;height:289mm!important;max-height:none!important;margin:0!important;break-before:avoid!important;page-break-before:avoid!important;break-after:auto!important;page-break-after:auto!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
+ body.print-one .term-report-page .report-paper.print-active{position:relative!important;display:flex!important;flex-direction:column!important;width:100%!important;height:auto!important;min-height:289mm!important;max-height:none!important;margin:0!important;break-before:avoid!important;page-break-before:avoid!important;break-after:auto!important;page-break-after:auto!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
  .term-report-page .report-content{display:flex;flex-direction:column;flex:1 1 auto;min-height:100%;width:100%;zoom:1;transform:none}
- .term-report-page .report-bottom{clear:both;margin-top:auto;padding-top:1.8mm}
+ .term-report-page .report-bottom{clear:both;flex:0 0 auto;margin-top:auto;padding-top:1.8mm}
  .term-report-page .report-brand,.term-report-page .report-meta,.term-report-page .report-summary,.term-report-page .report-signatures,.term-report-page .report-comment,.term-report-page .skill-card{break-inside:avoid}
  .term-report-page .report-main-grid{display:block}
  .term-report-page .report-main-grid::after{content:"";display:block;clear:both}
@@ -257,9 +257,9 @@ if ($reportEmbed) {
  .term-report-page .report-comment>strong{font-size:5.8pt}
  .term-report-page .report-approval-assets{min-height:0;margin-top:1.8mm;gap:4mm}
  .term-report-page .report-approval-assets.is-empty{min-height:0;margin-top:0}
- .term-report-page .report-stamp-box{width:50mm}
+ .term-report-page .report-stamp-box{width:46mm}
  .term-report-page .report-approval-assets .report-stamp-box img.report-stamp{width:100%;height:auto;max-width:none;max-height:none}
- .term-report-page .report-stamp-date{font-size:8pt}
+ .term-report-page .report-stamp-date{font-size:7.5pt}
  .term-report-page .report-approval-assets .report-stamp-box img.report-stamp-signature{width:50%;height:16%;max-width:none;max-height:none}
  .term-report-page .report-approval-label{font-size:5.5pt}
  .term-report-page .report-authority-signature{gap:2mm;margin-top:1mm;padding-top:.8mm}
@@ -299,41 +299,41 @@ if ($reportEmbed) {
  .term-report-page .report-paper.has-many-subjects .report-table th,
  .term-report-page .report-paper.has-many-subjects .report-table td{padding-top:.8px;padding-bottom:.8px}
  .term-report-page .report-paper.has-many-subjects .report-skills{display:flex;flex-direction:column}
- .term-report-page .report-paper.has-many-subjects .report-stamp-box{width:44mm}
- .term-report-page .report-paper.has-many-subjects .report-stamp-date{font-size:7pt}
+ .term-report-page .report-paper.has-many-subjects .report-stamp-box{width:40mm}
+ .term-report-page .report-paper.has-many-subjects .report-stamp-date{font-size:6.5pt}
  .term-report-page .report-paper.has-very-many-subjects .report-table td,
  .term-report-page .report-paper.has-very-many-subjects .report-table th{padding-top:.3px;padding-bottom:.3px}
  .term-report-page .report-paper.has-very-many-subjects .report-skills td{padding-top:.25mm;padding-bottom:.25mm}
  .term-report-page .report-paper.has-very-many-subjects .report-meta div{padding-top:.8mm;padding-bottom:.8mm}
  .term-report-page .report-paper.has-very-many-subjects .report-approval-assets.is-empty{display:none}
- .term-report-page .report-paper.has-very-many-subjects .report-stamp-box{width:38mm}
- .term-report-page .report-paper.has-very-many-subjects .report-stamp-date{font-size:6pt}
+ .term-report-page .report-paper.has-very-many-subjects .report-stamp-box{width:34mm}
+ .term-report-page .report-paper.has-very-many-subjects .report-stamp-date{font-size:5.5pt}
  /* Adaptive full-page A4 vertical scaling when there are fewer or medium subjects */
- .term-report-page .report-paper.has-few-subjects .report-brand{grid-template-columns:25mm minmax(0,1fr) 25mm;padding:4mm 4.5mm;gap:3.5mm}
+ .term-report-page .report-paper.has-few-subjects .report-brand{grid-template-columns:25mm minmax(0,1fr) 25mm;padding:3mm 4mm;gap:3.5mm}
  .term-report-page .report-paper.has-few-subjects .report-brand img.report-logo{max-width:25mm;max-height:22mm}
  .term-report-page .report-paper.has-few-subjects .student-photo,
  .term-report-page .report-paper.has-few-subjects .report-brand .student-photo{width:21mm;height:24mm}
  .term-report-page .report-paper.has-few-subjects .school-contact{font-size:7.6pt;margin-top:1mm}
  .term-report-page .report-paper.has-few-subjects .report-title{font-size:7.8pt;margin-top:1.8mm;padding:.9mm 4mm}
- .term-report-page .report-paper.has-few-subjects .student-name{font-size:14.5pt;padding:2.4mm 3mm}
- .term-report-page .report-paper.has-few-subjects .report-meta{margin-bottom:3.5mm}
- .term-report-page .report-paper.has-few-subjects .report-meta div{padding:2.4mm 3mm;font-size:9pt}
+ .term-report-page .report-paper.has-few-subjects .student-name{font-size:14.5pt;padding:2.2mm 3mm}
+ .term-report-page .report-paper.has-few-subjects .report-meta{margin-bottom:2.4mm}
+ .term-report-page .report-paper.has-few-subjects .report-meta div{padding:1.8mm 2.8mm;font-size:9pt}
  .term-report-page .report-paper.has-few-subjects .report-meta strong{font-size:6.8pt;margin-bottom:.6mm}
- .term-report-page .report-paper.has-few-subjects .report-table tbody tr td{font-size:8.6pt;padding:3mm 2.8px}
- .term-report-page .report-paper.has-few-subjects .report-table td.numeric{padding:3mm 2px}
- .term-report-page .report-paper.has-few-subjects .report-table td.remark-cell{font-size:7.8pt;padding:3mm 2.5px}
+ .term-report-page .report-paper.has-few-subjects .report-table tbody tr td{font-size:8.6pt;padding:2.2mm 2.8px}
+ .term-report-page .report-paper.has-few-subjects .report-table td.numeric{padding:2.2mm 2px}
+ .term-report-page .report-paper.has-few-subjects .report-table td.remark-cell{font-size:7.8pt;padding:2.2mm 2.5px}
  .term-report-page .report-paper.has-few-subjects .grade-badge{font-size:8.6pt}
  .term-report-page .report-paper.has-few-subjects .report-table thead th.vertical-header{padding:2.5mm 1px 1.4mm!important}
  .term-report-page .report-paper.has-few-subjects .report-table th.vertical-header .vertical-th-inner{font-size:6.8pt}
  .term-report-page .report-paper.has-few-subjects .report-table th.vertical-header .vertical-th-max{font-size:6.4pt;margin-top:1.2mm;padding-top:.8mm}
- .term-report-page .report-paper.has-few-subjects .report-summary{margin-top:3.2mm}
- .term-report-page .report-paper.has-few-subjects .report-summary div{padding:2.4mm 2mm;font-size:8.8pt}
+ .term-report-page .report-paper.has-few-subjects .report-summary{margin-top:2.4mm}
+ .term-report-page .report-paper.has-few-subjects .report-summary div{padding:1.9mm 2mm;font-size:8.8pt}
  .term-report-page .report-paper.has-few-subjects .report-summary strong{font-size:5.8pt;margin-bottom:.5mm}
  .term-report-page .report-paper.has-few-subjects .report-summary .summary-sub{font-size:7.2pt}
- .term-report-page .report-paper.has-few-subjects .report-attendance{margin-top:2.8mm}
- .term-report-page .report-paper.has-few-subjects .report-attendance div{padding:2mm 1.8mm;font-size:8pt}
+ .term-report-page .report-paper.has-few-subjects .report-attendance{margin-top:2.2mm}
+ .term-report-page .report-paper.has-few-subjects .report-attendance div{padding:1.6mm 1.8mm;font-size:8pt}
  .term-report-page .report-paper.has-few-subjects .report-attendance strong{font-size:5.6pt;margin-bottom:.4mm}
- .term-report-page .report-paper.has-few-subjects .report-main-grid .report-comment{margin-top:2.8mm;padding:2.8mm 3.5mm;font-size:8pt;line-height:1.38;min-height:14mm}
+ .term-report-page .report-paper.has-few-subjects .report-main-grid .report-comment{margin-top:2.2mm;padding:2mm 3mm;font-size:8pt;line-height:1.34;min-height:10mm}
  .term-report-page .report-paper.has-few-subjects .report-comment>strong{font-size:7pt}
  .term-report-page .report-paper.has-few-subjects .report-authority-signature{margin-top:2.2mm;padding-top:1.8mm}
  .term-report-page .report-paper.has-few-subjects .report-authority-signature img{max-width:34mm;max-height:16mm}
@@ -352,22 +352,22 @@ if ($reportEmbed) {
  .term-report-page .report-paper.has-few-subjects .rating-indices{margin-top:1.2mm;font-size:6pt;line-height:1.38}
  .term-report-page .report-paper.has-few-subjects .rating-indices h5{font-size:6.8pt;margin-bottom:.8mm}
  .term-report-page .report-paper.has-few-subjects .rating-indices p{margin-bottom:.65mm}
- .term-report-page .report-paper.has-few-subjects .report-stamp-box{width:66mm}
- .term-report-page .report-paper.has-few-subjects .report-stamp-date{font-size:10.5pt}
- .term-report-page .report-paper.has-few-subjects .report-footer{font-size:7.2pt;padding:2mm 3mm;margin-top:2.5mm}
+ .term-report-page .report-paper.has-few-subjects .report-stamp-box{width:56mm}
+ .term-report-page .report-paper.has-few-subjects .report-stamp-date{font-size:9pt}
+ .term-report-page .report-paper.has-few-subjects .report-footer{font-size:7.2pt;padding:1.8mm 3mm;margin-top:2mm}
  .term-report-page .report-paper.has-few-subjects.has-many-skills .report-skills th,
  .term-report-page .report-paper.has-few-subjects.has-many-skills .report-skills td{padding:.65mm 1mm}
  .term-report-page .report-paper.has-few-subjects.has-many-skills .report-skills{gap:2mm}
- .term-report-page .report-paper.has-medium-subjects .report-brand{padding:3.2mm 3.8mm}
+ .term-report-page .report-paper.has-medium-subjects .report-brand{padding:2.6mm 3.5mm}
  .term-report-page .report-paper.has-medium-subjects .report-brand img.report-logo{max-width:23mm;max-height:20mm}
  .term-report-page .report-paper.has-medium-subjects .student-photo,
  .term-report-page .report-paper.has-medium-subjects .report-brand .student-photo{width:19mm;height:22mm}
- .term-report-page .report-paper.has-medium-subjects .student-name{font-size:13.5pt;padding:2mm 2.5mm}
- .term-report-page .report-paper.has-medium-subjects .report-meta{margin-bottom:2.8mm}
- .term-report-page .report-paper.has-medium-subjects .report-meta div{padding:1.9mm 2.4mm;font-size:8.4pt}
- .term-report-page .report-paper.has-medium-subjects .report-table tbody tr td{font-size:7.9pt;padding:2mm 2.5px}
- .term-report-page .report-paper.has-medium-subjects .report-table td.numeric{padding:2mm 1.8px}
- .term-report-page .report-paper.has-medium-subjects .report-table td.remark-cell{font-size:7.2pt;padding:2mm 2.2px}
+ .term-report-page .report-paper.has-medium-subjects .student-name{font-size:13.5pt;padding:1.8mm 2.5mm}
+ .term-report-page .report-paper.has-medium-subjects .report-meta{margin-bottom:2.2mm}
+ .term-report-page .report-paper.has-medium-subjects .report-meta div{padding:1.6mm 2.4mm;font-size:8.4pt}
+ .term-report-page .report-paper.has-medium-subjects .report-table tbody tr td{font-size:7.9pt;padding:1.6mm 2.5px}
+ .term-report-page .report-paper.has-medium-subjects .report-table td.numeric{padding:1.6mm 1.8px}
+ .term-report-page .report-paper.has-medium-subjects .report-table td.remark-cell{font-size:7.2pt;padding:1.6mm 2.2px}
  .term-report-page .report-paper.has-medium-subjects .grade-badge{font-size:7.9pt}
  .term-report-page .report-paper.has-medium-subjects .report-table thead th.vertical-header{padding:2.2mm .8px 1.2mm!important}
  .term-report-page .report-paper.has-medium-subjects .report-table th.vertical-header .vertical-th-inner{font-size:6.2pt}
@@ -391,8 +391,8 @@ if ($reportEmbed) {
  .term-report-page .report-paper.has-medium-subjects .report-skills table.grade-scale-table{font-size:5.8pt}
  .term-report-page .report-paper.has-medium-subjects .rating-indices{font-size:5.5pt;line-height:1.32}
  .term-report-page .report-paper.has-medium-subjects .rating-indices h5{font-size:6.1pt}
- .term-report-page .report-paper.has-medium-subjects .report-stamp-box{width:56mm}
- .term-report-page .report-paper.has-medium-subjects .report-stamp-date{font-size:9pt}
+ .term-report-page .report-paper.has-medium-subjects .report-stamp-box{width:50mm}
+ .term-report-page .report-paper.has-medium-subjects .report-stamp-date{font-size:8pt}
  .term-report-page .report-paper.has-medium-subjects .report-footer{font-size:6.8pt;padding:1.7mm 2.5mm;margin-top:2.2mm}
  body.print-one .term-report-page .report-paper:not(.print-active){display:none!important}
 }

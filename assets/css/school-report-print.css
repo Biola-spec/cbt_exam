@@ -40,7 +40,7 @@
         width: 100% !important;
         min-width: 0 !important;
         max-width: none !important;
-        height: 285mm !important;
+        height: auto !important;
         min-height: 285mm !important;
         max-height: none !important;
         margin: 0 !important;
