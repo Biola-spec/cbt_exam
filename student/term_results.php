@@ -188,10 +188,12 @@ if ($reportEmbed) {
 .term-report-page .report-comment{min-height:38px;margin-top:.75rem;padding:.48rem .75rem;background:rgba(247,251,255,.6);border:1px solid var(--rc-sky-border);border-left:4px solid var(--rc-sky);border-radius:7px;font-size:.76rem;line-height:1.32;color:var(--rc-ink)}
 .term-report-page .report-comment>strong{color:var(--rc-navy-deep);font-family:"Plus Jakarta Sans","Segoe UI",sans-serif;font-size:.68rem;text-transform:uppercase;letter-spacing:.04em;margin-right:.35rem}
 .term-report-page .report-comment.report-authority-remark{border-left-color:var(--rc-navy);background:rgba(242,248,253,.62)}
-.term-report-page .report-approval-assets{clear:both;display:flex;justify-content:flex-end;align-items:flex-end;gap:1rem;min-height:74px;margin-top:.65rem}
+.term-report-page .report-approval-assets{clear:both;display:flex;justify-content:flex-end;align-items:flex-end;gap:1rem;min-height:0;margin-top:.75rem}
 .term-report-page .report-approval-assets.is-empty{min-height:0;margin-top:0}
-.term-report-page .report-approval-assets img{display:block;max-width:74px;max-height:70px;object-fit:contain}
-.term-report-page .report-approval-assets img.report-stamp{max-width:74px;max-height:70px}
+.term-report-page .report-stamp-box{position:relative;display:inline-block;width:250px;max-width:100%;line-height:0;flex:0 0 auto}
+.term-report-page .report-approval-assets .report-stamp-box img.report-stamp{display:block;width:100%;height:auto;max-width:none;max-height:none;object-fit:contain}
+.term-report-page .report-stamp-date{position:absolute;left:22%;right:7%;bottom:29.8%;font-family:"Plus Jakarta Sans","Segoe UI",Arial,sans-serif;font-size:14px;font-weight:800;line-height:1;letter-spacing:.025em;color:#234b7d;white-space:nowrap;overflow:hidden;text-overflow:clip;pointer-events:none;z-index:2}
+.term-report-page .report-approval-assets .report-stamp-box img.report-stamp-signature{position:absolute;left:23%;bottom:12%;width:50%;height:16%;max-width:none;max-height:none;object-fit:contain;object-position:left center;mix-blend-mode:multiply;pointer-events:none;z-index:3}
 .term-report-page .report-approval-label{font-size:.66rem;font-weight:700;color:var(--rc-navy);white-space:nowrap}
 .term-report-page .report-authority-signature{display:flex;align-items:center;gap:.55rem;margin-top:.45rem;padding-top:.38rem;border-top:1px dashed var(--rc-sky-border)}
 .term-report-page .report-authority-signature img{display:block;max-width:96px;max-height:42px;object-fit:contain}
@@ -253,10 +255,12 @@ if ($reportEmbed) {
  .term-report-page .report-summary .summary-sub{font-size:5.6pt;margin-left:.6mm}
  .term-report-page .report-comment{min-height:6mm;margin-top:1.8mm;padding:1.3mm 2.2mm;border-radius:4px;border-left-width:3px;font-size:6.4pt;line-height:1.18}
  .term-report-page .report-comment>strong{font-size:5.8pt}
- .term-report-page .report-approval-assets{min-height:16mm;margin-top:1.5mm;gap:4mm}
+ .term-report-page .report-approval-assets{min-height:0;margin-top:1.8mm;gap:4mm}
  .term-report-page .report-approval-assets.is-empty{min-height:0;margin-top:0}
- .term-report-page .report-approval-assets img{max-width:19mm;max-height:16mm}
- .term-report-page .report-approval-assets img.report-stamp{max-width:19mm;max-height:16mm}
+ .term-report-page .report-stamp-box{width:50mm}
+ .term-report-page .report-approval-assets .report-stamp-box img.report-stamp{width:100%;height:auto;max-width:none;max-height:none}
+ .term-report-page .report-stamp-date{font-size:8pt}
+ .term-report-page .report-approval-assets .report-stamp-box img.report-stamp-signature{width:50%;height:16%;max-width:none;max-height:none}
  .term-report-page .report-approval-label{font-size:5.5pt}
  .term-report-page .report-authority-signature{gap:2mm;margin-top:1mm;padding-top:.8mm}
  .term-report-page .report-authority-signature img{max-width:24mm;max-height:11mm}
@@ -295,11 +299,15 @@ if ($reportEmbed) {
  .term-report-page .report-paper.has-many-subjects .report-table th,
  .term-report-page .report-paper.has-many-subjects .report-table td{padding-top:.8px;padding-bottom:.8px}
  .term-report-page .report-paper.has-many-subjects .report-skills{display:flex;flex-direction:column}
+ .term-report-page .report-paper.has-many-subjects .report-stamp-box{width:44mm}
+ .term-report-page .report-paper.has-many-subjects .report-stamp-date{font-size:7pt}
  .term-report-page .report-paper.has-very-many-subjects .report-table td,
  .term-report-page .report-paper.has-very-many-subjects .report-table th{padding-top:.3px;padding-bottom:.3px}
  .term-report-page .report-paper.has-very-many-subjects .report-skills td{padding-top:.25mm;padding-bottom:.25mm}
  .term-report-page .report-paper.has-very-many-subjects .report-meta div{padding-top:.8mm;padding-bottom:.8mm}
  .term-report-page .report-paper.has-very-many-subjects .report-approval-assets.is-empty{display:none}
+ .term-report-page .report-paper.has-very-many-subjects .report-stamp-box{width:38mm}
+ .term-report-page .report-paper.has-very-many-subjects .report-stamp-date{font-size:6pt}
  /* Adaptive full-page A4 vertical scaling when there are fewer or medium subjects */
  .term-report-page .report-paper.has-few-subjects .report-brand{grid-template-columns:25mm minmax(0,1fr) 25mm;padding:4mm 4.5mm;gap:3.5mm}
  .term-report-page .report-paper.has-few-subjects .report-brand img.report-logo{max-width:25mm;max-height:22mm}
@@ -344,8 +352,8 @@ if ($reportEmbed) {
  .term-report-page .report-paper.has-few-subjects .rating-indices{margin-top:1.2mm;font-size:6pt;line-height:1.38}
  .term-report-page .report-paper.has-few-subjects .rating-indices h5{font-size:6.8pt;margin-bottom:.8mm}
  .term-report-page .report-paper.has-few-subjects .rating-indices p{margin-bottom:.65mm}
- .term-report-page .report-paper.has-few-subjects .report-approval-assets img,
- .term-report-page .report-paper.has-few-subjects .report-approval-assets img.report-stamp{max-width:24mm;max-height:22mm}
+ .term-report-page .report-paper.has-few-subjects .report-stamp-box{width:66mm}
+ .term-report-page .report-paper.has-few-subjects .report-stamp-date{font-size:10.5pt}
  .term-report-page .report-paper.has-few-subjects .report-footer{font-size:7.2pt;padding:2mm 3mm;margin-top:2.5mm}
  .term-report-page .report-paper.has-few-subjects.has-many-skills .report-skills th,
  .term-report-page .report-paper.has-few-subjects.has-many-skills .report-skills td{padding:.65mm 1mm}
@@ -383,6 +391,8 @@ if ($reportEmbed) {
  .term-report-page .report-paper.has-medium-subjects .report-skills table.grade-scale-table{font-size:5.8pt}
  .term-report-page .report-paper.has-medium-subjects .rating-indices{font-size:5.5pt;line-height:1.32}
  .term-report-page .report-paper.has-medium-subjects .rating-indices h5{font-size:6.1pt}
+ .term-report-page .report-paper.has-medium-subjects .report-stamp-box{width:56mm}
+ .term-report-page .report-paper.has-medium-subjects .report-stamp-date{font-size:9pt}
  .term-report-page .report-paper.has-medium-subjects .report-footer{font-size:6.8pt;padding:1.7mm 2.5mm;margin-top:2.2mm}
  body.print-one .term-report-page .report-paper:not(.print-active){display:none!important}
 }
@@ -509,15 +519,22 @@ html,body{margin:0!important;padding:0!important;min-width:794px!important;backg
                 <div><strong>Days absent</strong><?php echo $report['attendance']['days_absent'] === null ? 'Not entered' : $report['attendance']['days_absent']; ?></div>
             </section><?php endif; ?>
             <?php if (trim($report['class_teacher_remark']) !== ''): ?><div class="report-comment"><strong>Class teacher's remark:</strong> <?php echo nl2br(htmlspecialchars($report['class_teacher_remark'])); ?></div><?php endif; ?>
-            <?php $signature = $assetUrl($report['school']['signatory_signature_path']); $stamp = $assetUrl($report['school']['stamp_path']); ?>
-            <?php if (trim($report['authority_remark']) !== '' || $signature !== ''): ?><div class="report-comment report-authority-remark">
+            <?php
+                $signature = $assetUrl($report['school']['signatory_signature_path']);
+                $principalSignature = $assetUrl($report['school']['principal_signature_path'] ?? '');
+                $stamp = $assetUrl($report['school']['stamp_path']);
+                $stampSignature = $principalSignature !== '' ? $principalSignature : $signature;
+                $stampDate = date('M j, Y');
+                $showSeparateSignature = $signature !== '' && ($stamp === '' || $signature !== $stampSignature);
+            ?>
+            <?php if (trim($report['authority_remark']) !== '' || $showSeparateSignature): ?><div class="report-comment report-authority-remark">
                 <?php if (trim($report['authority_remark']) !== ''): ?><strong><?php echo htmlspecialchars($report['signatory']['title']); ?>'s remark:</strong> <?php echo nl2br(htmlspecialchars($report['authority_remark'])); ?><?php endif; ?>
-                <?php if ($signature !== ''): ?><div class="report-authority-signature"><span class="report-approval-label"><?php echo htmlspecialchars($report['signatory']['title']); ?> signature:</span><img src="<?php echo htmlspecialchars($signature); ?>" alt="<?php echo htmlspecialchars($report['signatory']['title']); ?> signature"></div><?php endif; ?>
+                <?php if ($showSeparateSignature): ?><div class="report-authority-signature"><span class="report-approval-label"><?php echo htmlspecialchars($report['signatory']['title']); ?> signature:</span><img src="<?php echo htmlspecialchars($signature); ?>" alt="<?php echo htmlspecialchars($report['signatory']['title']); ?> signature"></div><?php endif; ?>
             </div><?php endif; ?>
             </div>
             <div class="report-bottom">
             <div class="report-approval-assets<?php echo $stamp === '' ? ' is-empty' : ''; ?>" aria-label="School stamp">
-                <?php if ($stamp !== ''): ?><img class="report-stamp" src="<?php echo htmlspecialchars($stamp); ?>" alt="School stamp"><?php endif; ?>
+                <?php if ($stamp !== ''): ?><div class="report-stamp-box"><img class="report-stamp" src="<?php echo htmlspecialchars($stamp); ?>" alt="School stamp"><span class="report-stamp-date"><?php echo htmlspecialchars($stampDate); ?></span><?php if ($stampSignature !== ''): ?><img class="report-stamp-signature" src="<?php echo htmlspecialchars($stampSignature); ?>" alt="Principal signature"><?php endif; ?></div><?php endif; ?>
             </div>
             <div class="report-footer"><?php echo htmlspecialchars($report['school']['name']); ?><span class="footer-dot">&bull;</span><?php echo htmlspecialchars($report['session']); ?><span class="footer-dot">&bull;</span><?php echo htmlspecialchars(termLabel($report['term'])); ?></div>
             </div>

@@ -248,6 +248,7 @@ function termResultSheetLoad(mysqli $mysqli, int $studentId, int $periodId, bool
             'phone' => $report['school_phone'] ?? '',
             'logo_path' => $report['logo_path'],
             'signatory_signature_path' => $signatoryStaffSignature ?: ($signatoryName ? '' : $signatorySchoolSignature),
+            'principal_signature_path' => ($report['principal_staff_signature_path'] ?? '') ?: ($report['principal_signature_path'] ?? ''),
             'stamp_path' => $report['school_stamp_path'],
         ],
         'signatory' => ['position' => $signatoryPosition, 'title' => $signatoryTitle, 'name' => $signatoryName],
