@@ -4,7 +4,9 @@ $currentAdminTab = (string)($_GET['tab'] ?? 'home');
 $adminNavigationItems = [
     ['add_teacher.php', '', 'Add Teacher', 'fa-user-plus'],
     ['dashboard.php', 'performance_summary', 'Class Performance Summary', 'fa-chart-line'],
+    ['promote_students.php', '', 'Bulk Promote Class', 'fa-level-up-alt'],
     ['dashboard.php', 'classes', 'Classes', 'fa-book'],
+    ['cumulative_results.php', '', 'Cumulative Results', 'fa-layer-group'],
     ['early_years.php', '', 'Early Years Reports', 'fa-child'],
     ['entrance_admissions.php', '', 'Entrance admissions', 'fa-user-check'],
     ['dashboard.php', 'exams', 'Exam Management', 'fa-file-alt'],

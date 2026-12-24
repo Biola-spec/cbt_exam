@@ -19,7 +19,11 @@ try {
     if(!$selectedSession && $periodId) foreach($periodOptions as $p) if((int)$p['id']===$periodId){$selectedSession=(int)$p['session_id'];$selectedTerm=(int)$p['term'];$selectedClass=(int)$p['class_id'];break;}
     if(!$selectedSession && $sessions) $selectedSession=(int)$sessions[0]['id'];
     foreach($periodOptions as $p) if((int)$p['session_id']===$selectedSession && (!$selectedTerm || (int)$p['term']===$selectedTerm) && (!$selectedClass || (int)$p['class_id']===$selectedClass)) { $classes[(int)$p['class_id']]=$p['class_name']; }
-    if($selectedClass){$stmt=$mysqli->prepare("SELECT id,full_name FROM users WHERE role='student' AND class_id=? ORDER BY full_name");$stmt->bind_param('i',$selectedClass);$stmt->execute();$rs=$stmt->get_result();while($r=$rs->fetch_assoc())$students[]=$r;$stmt->close();}
+    if($selectedClass){
+        $stmt=$mysqli->prepare("SELECT DISTINCT u.id,u.full_name FROM users u WHERE u.role='student' AND (u.class_id=? OR EXISTS (SELECT 1 FROM term_scores ts JOIN result_periods rp ON rp.id=ts.period_id WHERE ts.student_id=u.id AND rp.class_id=? AND (?=0 OR rp.session_id=?) AND (?=0 OR rp.term=?))) ORDER BY u.full_name");
+        $stmt->bind_param('iiiiii',$selectedClass,$selectedClass,$selectedSession,$selectedSession,$selectedTerm,$selectedTerm);
+        $stmt->execute();$rs=$stmt->get_result();while($r=$rs->fetch_assoc())$students[]=$r;$stmt->close();
+    }
     if(isset($_GET['session_id']) || isset($_GET['term']) || isset($_GET['class_id'])) {
         foreach($periodOptions as $p) if((int)$p['session_id']===$selectedSession && (!$selectedTerm || (int)$p['term']===$selectedTerm) && (!$selectedClass || (int)$p['class_id']===$selectedClass)) { $periodId=(int)$p['id']; break; }
     }
