@@ -395,6 +395,7 @@ document.getElementById('cu-switch-form')?.addEventListener('submit', function (
     if (checked < 2) {
         e.preventDefault();
         err?.classList.remove('d-none');
+        window.AppNotifications?.show('Select at least 2 terms to display the cumulative result sheet.', { type: 'warning', title: 'Please check' });
     } else {
         err?.classList.add('d-none');
     }

@@ -255,6 +255,7 @@ document.getElementById('cumulative-filter-form')?.addEventListener('submit', fu
     if (checked < 2) {
         e.preventDefault();
         err?.classList.remove('d-none');
+        window.AppNotifications?.show('Please select at least 2 terms to generate a cumulative session result.', { type: 'warning', title: 'Please check' });
     } else {
         err?.classList.add('d-none');
     }

@@ -337,29 +337,47 @@ document.addEventListener('change', function (e) {
     if (e.target.classList?.contains('student-checkbox')) updateSelectedCount();
 });
 
-function submitBulkPromote(action) {
+async function submitBulkPromote(action) {
     const form = document.getElementById('bulk-promote-form');
     const checked = studentBoxes().filter(b => b.checked).length;
     if (checked === 0) {
-        alert('Select at least one student first.');
+        if (window.AppNotifications?.show) {
+            window.AppNotifications.show('Select at least one student first.', { type: 'warning', title: 'Please check' });
+        }
         return;
     }
     if (action === 'promote') {
         const target = document.getElementById('target_class_id');
         const targetId = target ? parseInt(target.value, 10) : 0;
         if (!targetId) {
-            alert('Choose a destination class first.');
+            if (window.AppNotifications?.show) {
+                window.AppNotifications.show('Choose a destination class first.', { type: 'warning', title: 'Please check' });
+            }
             target?.focus();
             return;
         }
         const targetName = target.options[target.selectedIndex].text.trim();
-        if (!confirm(`Promote ${checked} selected student(s) to ${targetName}? All past term and cumulative results will remain preserved.`)) {
-            return;
-        }
+        const message = `Promote ${checked} selected student${checked === 1 ? '' : 's'} to ${targetName}? All past term and cumulative results will remain preserved.`;
+        const confirmed = window.AppNotifications?.confirm
+            ? await window.AppNotifications.confirm(message, {
+                type: 'warning',
+                title: 'Confirm class promotion',
+                confirmText: 'Promote students',
+                cancelText: 'Cancel',
+            })
+            : false;
+        if (!confirmed) return;
     } else if (action === 'graduate') {
-        if (!confirm(`Mark ${checked} selected student(s) as graduated / inactive? Their past term and cumulative results will NOT be deleted.`)) {
-            return;
-        }
+        const message = `Mark ${checked} selected student${checked === 1 ? '' : 's'} as graduated / inactive? Their past term and cumulative results will NOT be deleted.`;
+        const confirmed = window.AppNotifications?.confirm
+            ? await window.AppNotifications.confirm(message, {
+                type: 'danger',
+                title: 'Confirm graduation',
+                confirmText: 'Mark graduated',
+                cancelText: 'Cancel',
+            })
+            : false;
+        if (!confirmed) return;
     }
     document.getElementById('promote-action-input').value = action;
     form.submit();
