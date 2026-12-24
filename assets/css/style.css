@@ -478,7 +478,6 @@ small, .small { letter-spacing: 0; }
     .admin-dashboard-page > .container > .row > :first-child,
     .teacher-dashboard-page > .container > .row > :first-child,
     .student-dashboard-page > .container > .row > :first-child { position: static; max-height: none; overflow: visible; }
-    .admin-dashboard-page > .container > .row > :first-child > .card > .list-group,
     .teacher-dashboard-page > .container > .row > :first-child > .card > .list-group,
     .student-dashboard-page > .container > .row > :first-child > .card > .list-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .dashboard-header { min-height: 128px; margin: 0 -.75rem 1.1rem; padding: 1.4rem .9rem; border-radius: 0 0 16px 16px; }
@@ -496,9 +495,133 @@ small, .small { letter-spacing: 0; }
     .teacher-exams-table .teacher-exam-actions .btn { width: 100%; }
 }
 @media (max-width: 420px) {
-    .admin-dashboard-page .list-group-item,
     .teacher-dashboard-page .list-group-item,
     .student-dashboard-page .list-group-item { font-size: .81rem; padding: .6rem .48rem; }
+}
+
+/* Unified admin navigation sidebar: hide/show toggle + consistent 3-column mobile grid */
+.admin-navigation-card .admin-sidebar-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    min-height: 28px;
+    padding: .2rem .55rem;
+    font-size: .75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    border-radius: 6px;
+    white-space: nowrap;
+}
+.admin-navigation-card .list-group-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+.admin-navigation-card .list-group-item i {
+    flex: 0 0 1.15rem;
+    width: 1.15rem;
+    text-align: center;
+}
+.admin-navigation-card .admin-nav-label {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.admin-navigation-card .admin-nav-badge {
+    margin-left: auto;
+    flex: 0 0 auto;
+    font-size: .68rem;
+}
+.admin-navigation-card.is-collapsed .list-group {
+    display: none !important;
+}
+.admin-shared-layout.admin-sidebar-hidden {
+    display: block;
+}
+.admin-shared-layout.admin-sidebar-hidden .admin-shared-sidebar {
+    position: static;
+    width: auto;
+    max-width: 280px;
+    margin-bottom: .9rem;
+}
+.admin-dashboard-page .row.admin-sidebar-hidden {
+    display: block !important;
+}
+.admin-dashboard-page .row.admin-sidebar-hidden > .col-md-3 {
+    position: static;
+    width: auto;
+    max-width: 280px;
+    max-height: none;
+    overflow: visible;
+    margin-bottom: .9rem;
+}
+.admin-dashboard-page .row.admin-sidebar-hidden > .col-md-9 {
+    width: 100%;
+    max-width: 100%;
+}
+.admin-navigation-card.is-collapsed .card-header {
+    border-bottom: 0;
+}
+@media (max-width: 767.98px) {
+    .admin-shared-layout.admin-sidebar-hidden .admin-shared-sidebar,
+    .admin-dashboard-page .row.admin-sidebar-hidden > .col-md-3 {
+        max-width: none;
+    }
+    .admin-navigation-card .card-header h5 {
+        font-size: .95rem;
+    }
+    .admin-navigation-card .list-group {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: .35rem;
+        padding: .45rem !important;
+    }
+    .admin-navigation-card .list-group-item {
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        gap: .25rem;
+        min-height: 58px;
+        margin: 0 !important;
+        padding: .48rem .26rem !important;
+        font-size: .71rem !important;
+        font-weight: 600;
+        line-height: 1.18 !important;
+        border: 1px solid #e4edf5 !important;
+        border-radius: 8px !important;
+        background: #f9fcff;
+        overflow-wrap: break-word;
+        word-break: break-word;
+    }
+    .admin-navigation-card .list-group-item.active {
+        border-color: var(--brand-navy) !important;
+    }
+    .admin-navigation-card .list-group-item i {
+        flex: 0 0 auto;
+        width: auto;
+        font-size: .95rem;
+        margin: 0 !important;
+    }
+    .admin-navigation-card .admin-nav-label {
+        flex: 0 1 auto;
+        width: 100%;
+    }
+    .admin-navigation-card .admin-nav-badge {
+        position: absolute;
+        top: 3px;
+        right: 3px;
+        margin-left: 0;
+        padding: .18em .42em;
+        font-size: .62rem !important;
+        line-height: 1;
+    }
+}
+@media print {
+    .admin-navigation-card,
+    .admin-sidebar-toggle {
+        display: none !important;
+    }
 }
 
 .admin-overview { position: relative; }

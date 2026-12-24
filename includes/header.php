@@ -60,7 +60,6 @@
         .admin-navigation-card .list-group-item.active i{color:var(--brand-sky-bright)}
         .admin-navigation-card .list-group-item .badge{font-size:.72rem}
         @media(max-width:767.98px){.admin-shared-layout{display:block;padding:.75rem}.admin-shared-sidebar{position:static;width:auto;margin-bottom:1rem}.admin-shared-content>.container{max-width:100%}}
-        @media(max-width:420px){.admin-navigation-card .list-group-item{padding:.6rem .48rem;font-size:.81rem}}
     </style>
     <?php endif; ?>
 </head>
