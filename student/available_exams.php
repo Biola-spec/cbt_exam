@@ -54,9 +54,9 @@ if ($public_exam_access && groupExamIsGroupCodeSession()) {
                     <a href="group_exam_review.php?group_attempt_id=<?php echo (int)$grp['group_attempt_id']; ?>" class="btn btn-outline-primary btn-lg"><i class="fas fa-list-check me-1"></i>View Q&amp;A</a>
                 </div>
             <?php elseif ($uiStatus === 'in_progress'): ?>
-                <a href="take_group_exam.php?group_id=<?php echo (int)$grp['id']; ?>" class="btn btn-warning btn-lg fw-semibold"><i class="fas fa-play me-1"></i>Continue Group Exam</a>
+                <a href="take_group_exam.php?group_id=<?php echo (int)$grp['id']; ?>" class="btn btn-warning btn-lg fw-semibold"><i class="fas fa-play me-1"></i>Continue your Exam</a>
             <?php elseif ($uiStatus === 'available'): ?>
-                <a href="take_group_exam.php?group_id=<?php echo (int)$grp['id']; ?>" class="btn btn-primary btn-lg fw-semibold"><i class="fas fa-play me-1"></i>Start Group Exam</a>
+                <a href="take_group_exam.php?group_id=<?php echo (int)$grp['id']; ?>" class="btn btn-primary btn-lg fw-semibold"><i class="fas fa-play me-1"></i>Start your Exam</a>
             <?php elseif ($uiStatus === 'upcoming'): ?>
                 <button type="button" class="btn btn-outline-secondary btn-lg" disabled><i class="fas fa-lock me-1"></i>Opens <?php echo htmlspecialchars(formatExamSchedule($grp['availability_start'])); ?> WAT</button>
             <?php elseif ($uiStatus === 'preparing'): ?>
@@ -64,7 +64,7 @@ if ($public_exam_access && groupExamIsGroupCodeSession()) {
             <?php elseif ($uiStatus === 'paused'): ?>
                 <button type="button" class="btn btn-outline-secondary btn-lg" disabled><i class="fas fa-pause me-1"></i>Paused by administrator</button>
             <?php else: ?>
-                <button type="button" class="btn btn-outline-secondary btn-lg" disabled><i class="fas fa-lock me-1"></i>Group exam window closed</button>
+                <button type="button" class="btn btn-outline-secondary btn-lg" disabled><i class="fas fa-lock me-1"></i>Exam window closed</button>
             <?php endif; ?>
         </div>
     </div>
@@ -98,7 +98,7 @@ if (!$public_exam_access) {
     $student_groups = groupExamTablesReady($db) ? groupExamListForStudent($db, $candidateId) : [];
     if ($student_groups): ?>
         <div class="mb-4">
-            <h5 class="mb-3"><i class="fas fa-layer-group me-2 text-primary"></i>Group Exams</h5>
+            <h5 class="mb-3"><i class="fas fa-layer-group me-2 text-primary"></i>Exams</h5>
             <div class="row g-3">
                 <?php foreach ($student_groups as $grp):
                     $uiStatus = $grp['ui_status'];
@@ -155,11 +155,11 @@ if (!$public_exam_access) {
                                     </div>
                                 <?php elseif ($uiStatus === 'in_progress'): ?>
                                     <a href="take_group_exam.php?group_id=<?php echo (int)$grp['id']; ?>" class="btn btn-warning w-100 fw-semibold">
-                                        <i class="fas fa-play me-1"></i>Continue Group Exam
+                                        <i class="fas fa-play me-1"></i>Continue your Exam
                                     </a>
                                 <?php elseif ($uiStatus === 'available'): ?>
                                     <a href="take_group_exam.php?group_id=<?php echo (int)$grp['id']; ?>" class="btn btn-primary w-100 fw-semibold">
-                                        <i class="fas fa-play me-1"></i>Start Group Exam
+                                        <i class="fas fa-play me-1"></i>Start your Exam
                                     </a>
                                 <?php elseif ($uiStatus === 'upcoming'): ?>
                                     <button type="button" class="btn btn-outline-secondary w-100" disabled>
@@ -175,7 +175,7 @@ if (!$public_exam_access) {
                                     </button>
                                 <?php else: ?>
                                     <button type="button" class="btn btn-outline-secondary w-100" disabled>
-                                        <i class="fas fa-lock me-1"></i>Group exam window closed
+                                        <i class="fas fa-lock me-1"></i>Exam window closed
                                     </button>
                                 <?php endif; ?>
                             </div>

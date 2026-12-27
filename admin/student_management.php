@@ -575,6 +575,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'recal
     }
 }
 
+// Revoke a group retake permission before the student uses it.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'recall_group_override') {
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+        $message = 'Invalid session token. Please refresh and try again.';
+    } else {
+        $overrideId = (int)($_POST['override_id'] ?? 0);
+        $stmt = $mysqli->prepare('UPDATE exam_group_retake_overrides SET revoked_at=NOW() WHERE id=? AND revoked_at IS NULL AND consumed_at IS NULL');
+        if ($stmt) {
+            $stmt->bind_param('i', $overrideId);
+            $stmt->execute();
+            $message = $stmt->affected_rows ? 'Group exam override recalled.' : 'This override has already been used or recalled.';
+            $stmt->close();
+        } else {
+            $message = 'Could not recall the group override.';
+        }
+    }
+}
+
 // Handle granting or recalling exam overrides
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['retake_exam', 'recall_exam'], true)) {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
@@ -583,11 +601,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         $student_ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['student_ids'] ?? [])))));
         $class_ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['class_ids'] ?? [])))));
         $exam_subject_ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['exam_subject_ids'] ?? [])))));
+        $group_ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['group_ids'] ?? [])))));
+        $selected_exam_id = (int)($_POST['exam_id'] ?? 0);
         $reason = trim($_POST['reason'] ?? '');
         $action = $_POST['action'];
         
-        if (!$student_ids || !$class_ids || !$exam_subject_ids) {
-            $message = 'Select at least one class, student, examination subject, and examination.';
+        if (!$student_ids || !$class_ids || (!$exam_subject_ids && !$group_ids)) {
+            $message = 'Select at least one class, student, and examination subject or group.';
         } elseif ($action === 'retake_exam' && $reason === '') {
             $message = 'Please provide a reason for allowing retake.';
         } else {
@@ -616,19 +636,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                 if (count($studentsById) !== count($student_ids)) throw new RuntimeException('One or more selected students are invalid.');
                 foreach ($studentsById as $studentClassId) if (!isset($classesById[$studentClassId])) throw new RuntimeException('Every selected student must belong to one of the selected classes.');
 
-                $subjectPlaceholders = implode(',', array_fill(0, count($exam_subject_ids), '?'));
-                $subjectTypes = str_repeat('i', count($exam_subject_ids));
-                $subjectQuery = $mysqli->prepare("SELECT es.id,es.class_id,e.title AS exam_title,s.name AS subject_name FROM exam_subjects es JOIN exams e ON e.id=es.exam_id JOIN subjects s ON s.id=es.subject_id WHERE es.id IN ($subjectPlaceholders) AND es.class_id IN ($classPlaceholders) AND e.is_published=1 AND es.is_published=1");
-                $subjectParams = array_merge($exam_subject_ids, $class_ids);
-                $subjectQuery->bind_param($subjectTypes . $classTypes, ...$subjectParams);
-                $subjectQuery->execute();
                 $subjectsByClass = [];
-                $subjectResult = $subjectQuery->get_result();
-                while ($row = $subjectResult->fetch_assoc()) $subjectsByClass[(int)$row['class_id']][(int)$row['id']] = $row;
-                $subjectQuery->close();
-                $validSubjectCount = array_sum(array_map('count', $subjectsByClass));
-                if ($validSubjectCount !== count($exam_subject_ids)) throw new RuntimeException('One or more selected subjects are unavailable for the selected classes.');
-                foreach ($studentsById as $studentClassId) if (empty($subjectsByClass[$studentClassId])) throw new RuntimeException('Select at least one matching exam subject for each selected student’s class.');
+                if ($exam_subject_ids) {
+                    $subjectPlaceholders = implode(',', array_fill(0, count($exam_subject_ids), '?'));
+                    $subjectTypes = str_repeat('i', count($exam_subject_ids));
+                    $subjectQuery = $mysqli->prepare("SELECT es.id,es.class_id,e.title AS exam_title,s.name AS subject_name FROM exam_subjects es JOIN exams e ON e.id=es.exam_id JOIN subjects s ON s.id=es.subject_id WHERE es.id IN ($subjectPlaceholders) AND es.class_id IN ($classPlaceholders) AND e.is_published=1 AND es.is_published=1");
+                    $subjectParams = array_merge($exam_subject_ids, $class_ids);
+                    $subjectQuery->bind_param($subjectTypes . $classTypes, ...$subjectParams);
+                    $subjectQuery->execute();
+                    $subjectResult = $subjectQuery->get_result();
+                    while ($row = $subjectResult->fetch_assoc()) $subjectsByClass[(int)$row['class_id']][(int)$row['id']] = $row;
+                    $subjectQuery->close();
+                    $validSubjectCount = array_sum(array_map('count', $subjectsByClass));
+                    if ($validSubjectCount !== count($exam_subject_ids)) throw new RuntimeException('One or more selected subjects are unavailable for the selected classes.');
+                }
+                $groupsByClass = [];
+                if ($group_ids) {
+                    if ($selected_exam_id <= 0) throw new RuntimeException('Choose an examination for the selected group retake.');
+                    $groupPlaceholders = implode(',', array_fill(0, count($group_ids), '?'));
+                    $groupQuery = $mysqli->prepare("SELECT eg.id,eg.class_id,eg.title,e.title AS exam_title,COUNT(DISTINCT es.id) AS subject_count FROM exam_groups eg JOIN exam_group_items egi ON egi.group_id=eg.id JOIN exam_subjects es ON es.id=egi.exam_subject_id JOIN exams e ON e.id=es.exam_id WHERE eg.id IN ($groupPlaceholders) AND eg.class_id IN ($classPlaceholders) AND es.exam_id=? AND e.is_published=1 GROUP BY eg.id,eg.class_id,eg.title,e.title HAVING subject_count>=2");
+                    $groupParams = array_merge($group_ids, $class_ids, [$selected_exam_id]);
+                    $groupQuery->bind_param(str_repeat('i', count($groupParams)), ...$groupParams);
+                    $groupQuery->execute();
+                    $groupResult = $groupQuery->get_result();
+                    while ($row = $groupResult->fetch_assoc()) $groupsByClass[(int)$row['class_id']][(int)$row['id']] = $row;
+                    $groupQuery->close();
+                    $validGroupCount = array_sum(array_map('count', $groupsByClass));
+                    if ($validGroupCount !== count($group_ids)) throw new RuntimeException('One or more selected exam groups are unavailable for the selected classes and examination.');
+                }
+                foreach ($studentsById as $studentClassId) {
+                    if (empty($subjectsByClass[$studentClassId]) && empty($groupsByClass[$studentClassId])) {
+                        throw new RuntimeException('Select at least one matching subject or group for each selected student’s class.');
+                    }
+                }
 
                 $mysqli->begin_transaction();
                 $overrideTransactionStarted = true;
@@ -637,7 +677,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                     $activeOverrideStmt = $mysqli->prepare('SELECT id FROM exam_republish_log erl WHERE student_id=? AND exam_subject_id=? AND revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM exam_attempts used WHERE used.student_id=erl.student_id AND used.exam_subject_id=erl.exam_subject_id AND used.submitted_at >= erl.republished_at) LIMIT 1 FOR UPDATE');
                     foreach ($student_ids as $studentId) {
                         $studentClassId = $studentsById[$studentId];
-                        foreach ($subjectsByClass[$studentClassId] as $examSubjectId => $subject) {
+                        foreach ($subjectsByClass[$studentClassId] ?? [] as $examSubjectId => $subject) {
                             $activeOverrideStmt->bind_param('ii', $studentId, $examSubjectId);
                             $activeOverrideStmt->execute();
                             if ($activeOverrideStmt->get_result()->fetch_assoc()) {
@@ -649,20 +689,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                     $stmt = $mysqli->prepare('INSERT INTO exam_republish_log (student_id, exam_id, exam_subject_id, republished_by, reason, revoked_at) SELECT ?, es.exam_id, es.id, ?, ?, NULL FROM exam_subjects es WHERE es.id=? AND es.class_id=?');
                     foreach ($student_ids as $studentId) {
                         $studentClassId = $studentsById[$studentId];
-                        foreach ($subjectsByClass[$studentClassId] as $examSubjectId => $subject) {
+                        foreach ($subjectsByClass[$studentClassId] ?? [] as $examSubjectId => $subject) {
                             $stmt->bind_param('iisii', $studentId, $adminId, $reason, $examSubjectId, $studentClassId);
                             $stmt->execute();
                         }
                     }
                     $stmt->close();
-                    $message = count($student_ids) . ' student' . (count($student_ids) === 1 ? ' is' : 's are') . ' authorized for the selected examination subjects.';
+                    $groupOverrideCount = 0;
+                    if ($group_ids) {
+                        $activeGroupOverride = $mysqli->prepare('SELECT id FROM exam_group_retake_overrides WHERE student_id=? AND group_id=? AND revoked_at IS NULL AND consumed_at IS NULL LIMIT 1 FOR UPDATE');
+                        $latestGroupAttempt = $mysqli->prepare('SELECT status FROM exam_group_attempts WHERE student_id=? AND group_id=? ORDER BY id DESC LIMIT 1');
+                        $insertGroupOverride = $mysqli->prepare('INSERT INTO exam_group_retake_overrides (group_id,student_id,granted_by,reason) VALUES (?,?,?,?)');
+                        foreach ($student_ids as $studentId) {
+                            $studentClassId = $studentsById[$studentId];
+                            foreach ($groupsByClass[$studentClassId] ?? [] as $groupId => $group) {
+                                $activeGroupOverride->bind_param('ii', $studentId, $groupId);
+                                $activeGroupOverride->execute();
+                                if ($activeGroupOverride->get_result()->fetch_row()) {
+                                    throw new RuntimeException($group['title'] . ' already has an unused override for a selected student. Recall it before granting another.');
+                                }
+                                $latestGroupAttempt->bind_param('ii', $studentId, $groupId);
+                                $latestGroupAttempt->execute();
+                                $attempt = $latestGroupAttempt->get_result()->fetch_assoc();
+                                if (!$attempt || !in_array($attempt['status'], ['submitted', 'auto_submitted'], true)) {
+                                    throw new RuntimeException($group['title'] . ' can be overridden after the student has submitted that exam.');
+                                }
+                                $insertGroupOverride->bind_param('iiis', $groupId, $studentId, $adminId, $reason);
+                                $insertGroupOverride->execute();
+                                $groupOverrideCount++;
+                            }
+                        }
+                        $activeGroupOverride->close();
+                        $latestGroupAttempt->close();
+                        $insertGroupOverride->close();
+                    }
+                    $message = count($student_ids) . ' student' . (count($student_ids) === 1 ? ' is' : 's are') . ' authorized for the selected examination subjects and ' . $groupOverrideCount . ' group retake' . ($groupOverrideCount === 1 ? '' : 's') . '.';
                 } else {
                     $activeOverrideStmt = $mysqli->prepare('SELECT id,republished_at FROM exam_republish_log erl WHERE student_id=? AND exam_subject_id=? AND revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM exam_attempts used WHERE used.student_id=erl.student_id AND used.exam_subject_id=erl.exam_subject_id AND used.submitted_at >= erl.republished_at) FOR UPDATE');
                     $startedAttemptStmt = $mysqli->prepare('SELECT id FROM exam_attempts WHERE student_id=? AND exam_subject_id=? AND (submitted_at IS NULL OR started_at >= ?) LIMIT 1');
                     $revokeOverrideStmt = $mysqli->prepare('UPDATE exam_republish_log SET revoked_at=NOW() WHERE id=? AND revoked_at IS NULL');
                     foreach ($student_ids as $studentId) {
                         $studentClassId = $studentsById[$studentId];
-                        foreach ($subjectsByClass[$studentClassId] as $examSubjectId => $subject) {
+                        foreach ($subjectsByClass[$studentClassId] ?? [] as $examSubjectId => $subject) {
                             $activeOverrideStmt->bind_param('ii', $studentId, $examSubjectId);
                             $activeOverrideStmt->execute();
                             $activeOverrides = $activeOverrideStmt->get_result();
@@ -682,7 +750,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                     $activeOverrideStmt->close();
                     $startedAttemptStmt->close();
                     $revokeOverrideStmt->close();
-                    $message = 'Overrides recalled for the selected students and subjects.';
+                    $groupOverrideCount = 0;
+                    if ($group_ids) {
+                        $revokeGroupOverride = $mysqli->prepare('UPDATE exam_group_retake_overrides SET revoked_at=NOW() WHERE student_id=? AND group_id=? AND revoked_at IS NULL AND consumed_at IS NULL');
+                        foreach ($student_ids as $studentId) {
+                            $studentClassId = $studentsById[$studentId];
+                            foreach ($groupsByClass[$studentClassId] ?? [] as $groupId => $group) {
+                                $revokeGroupOverride->bind_param('ii', $studentId, $groupId);
+                                $revokeGroupOverride->execute();
+                                $groupOverrideCount += $revokeGroupOverride->affected_rows;
+                            }
+                        }
+                        $revokeGroupOverride->close();
+                    }
+                    $message = 'Overrides recalled for the selected students, subjects, and ' . $groupOverrideCount . ' group retake' . ($groupOverrideCount === 1 ? '' : 's') . '.';
                 }
                 $mysqli->commit();
                 $overrideTransactionStarted = false;
@@ -1487,10 +1568,31 @@ try {
 } catch (Exception $e) {
     $message = 'Could not load active overrides: ' . $e->getMessage();
 }
+try {
+    $groupOverrideQuery = $mysqli->query("SELECT gro.id AS override_id, gro.student_id, gro.group_id, gro.granted_at, gro.reason,
+            u.full_name, u.email, c.name AS class_name, e.title AS exam_title, eg.title AS group_title,
+            CASE WHEN gro.consumed_at IS NOT NULL THEN 'completed' ELSE 'not_started' END AS attempt_status
+        FROM exam_group_retake_overrides gro
+        JOIN users u ON u.id=gro.student_id
+        JOIN exam_groups eg ON eg.id=gro.group_id
+        LEFT JOIN classes c ON c.id=eg.class_id
+        LEFT JOIN exams e ON e.id=(SELECT es.exam_id FROM exam_group_items egi JOIN exam_subjects es ON es.id=egi.exam_subject_id WHERE egi.group_id=eg.id ORDER BY egi.tab_order ASC LIMIT 1)
+        WHERE gro.revoked_at IS NULL AND gro.consumed_at IS NULL
+        ORDER BY gro.granted_at DESC, u.full_name");
+    if ($groupOverrideQuery) {
+        while ($row = $groupOverrideQuery->fetch_assoc()) {
+            $row['is_group_override'] = true;
+            $current_overrides[] = $row;
+        }
+        $groupOverrideQuery->close();
+    }
+} catch (Exception $e) {
+    // The migration may not have been applied yet; regular overrides remain available.
+}
 ?>
 
 <div class="tab-pane fade <?php echo $active_student_tab === 'override' ? 'show active' : ''; ?> student-tab-panel" id="examination-override-panel" role="tabpanel" aria-labelledby="examination-override-tab" tabindex="0">
-    <div class="student-tab-heading"><span class="student-tab-heading-icon"><i class="fas fa-rotate"></i></span><div><h2>Examination Override</h2><p>Authorize a student to retake a specific examination subject.</p></div></div>
+    <div class="student-tab-heading"><span class="student-tab-heading-icon"><i class="fas fa-rotate"></i></span><div><h2>Examination Override</h2><p>Authorize a student to retake selected exam subjects or a complete group exam.</p></div></div>
 <?php if ($message): ?><div class="alert alert-info alert-dismissible fade show" role="alert"><?php echo htmlspecialchars($message); ?><button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div><?php endif; ?>
 <div class="card mb-4">
     <div class="card-header bg-white d-flex justify-content-between align-items-center"><h5 class="mb-0">Current Student Overrides</h5><span class="badge bg-warning text-dark"><?php echo count($current_overrides); ?> active</span></div>
@@ -1500,19 +1602,19 @@ try {
         <?php else: ?>
             <div class="table-responsive"><table class="table table-sm table-striped align-middle mb-0">
                 <thead><tr><th>Student</th><th>Class</th><th>Examination</th><th>Subject</th><th>Granted</th><th>Paper status</th><th>Action</th></tr></thead>
-                <tbody><?php foreach ($current_overrides as $override): $paperStarted = !empty($override['attempt_status']); ?>
+                <tbody><?php foreach ($current_overrides as $override): $paperStarted = !empty($override['attempt_status']); $isGroupOverride = !empty($override['is_group_override']); ?>
                     <tr>
                         <td><?php echo htmlspecialchars($override['full_name'] . ' (' . $override['email'] . ')'); ?><div class="small text-muted"><?php echo htmlspecialchars($override['reason'] ?? ''); ?></div></td>
                         <td><?php echo htmlspecialchars($override['class_name'] ?? 'Unassigned'); ?></td>
                         <td><?php echo htmlspecialchars($override['exam_title'] ?? 'Exam removed'); ?></td>
-                        <td><?php echo htmlspecialchars($override['subject_name'] ?? 'Subject removed'); ?></td>
-                        <td><?php echo htmlspecialchars(date('d M Y, h:i A', strtotime($override['republished_at']))); ?></td>
-                        <td><?php echo $paperStarted ? ($override['attempt_status'] === 'completed' ? '<span class="badge bg-success">Submitted</span>' : '<span class="badge bg-primary">Started</span>') : '<span class="badge bg-secondary">Not started</span>'; ?></td>
+                        <td><?php echo htmlspecialchars($isGroupOverride ? ('Group: ' . ($override['group_title'] ?? 'Group removed')) : ($override['subject_name'] ?? 'Subject removed')); ?></td>
+                        <td><?php echo htmlspecialchars(date('d M Y, h:i A', strtotime($isGroupOverride ? $override['granted_at'] : $override['republished_at']))); ?></td>
+                        <td><?php echo $paperStarted ? ($isGroupOverride ? '<span class="badge bg-secondary">Not started</span>' : ($override['attempt_status'] === 'completed' ? '<span class="badge bg-success">Submitted</span>' : '<span class="badge bg-primary">Started</span>')) : '<span class="badge bg-secondary">Not started</span>'; ?></td>
                         <td><?php if (!$paperStarted): ?>
                             <form method="POST" class="d-inline" data-confirm="Recall this override? The student will no longer be able to start this paper.">
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                 <input type="hidden" name="student_tab" value="override">
-                                <input type="hidden" name="action" value="recall_single_override">
+                                <input type="hidden" name="action" value="<?php echo $isGroupOverride ? 'recall_group_override' : 'recall_single_override'; ?>">
                                 <input type="hidden" name="override_id" value="<?php echo (int)$override['override_id']; ?>">
                                 <button type="submit" class="btn btn-sm btn-outline-danger">Recall</button>
                             </form>
@@ -1558,13 +1660,17 @@ try {
                         <div class="col-md-4">
                             <div class="mb-3">
                                 <label class="form-label">Examination</label>
-                                <select class="form-select" id="retake_exam_id" required disabled>
+                                <select class="form-select" id="retake_exam_id" name="exam_id" required disabled>
                                     <option value="">Choose class first...</option>
                                 </select>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label">Exam Subjects</label>
                                 <div id="retake_subject_list" class="retake-subject-list border rounded p-2" aria-live="polite"><span class="text-muted small">Choose class and examination first.</span></div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Group Exams</label>
+                                <div id="retake_group_list" class="retake-subject-list border rounded p-2" aria-live="polite"><span class="text-muted small">Choose classes and an examination first.</span></div>
                             </div>
                         </div>
                     </div>
@@ -1606,7 +1712,9 @@ try {
 var studentList = document.getElementById('retake_student_list');
 var examSelect = document.getElementById('retake_exam_id');
 var subjectList = document.getElementById('retake_subject_list');
+var groupList = document.getElementById('retake_group_list');
 var loadedSubjects = [];
+var selectedClassesForGroups = [];
 
 function renderOverrideStudents(classes, studentsByClass) {
     studentList.innerHTML = '';
@@ -1672,6 +1780,7 @@ function renderOverrideStudents(classes, studentsByClass) {
 function renderOverrideSubjects() {
     subjectList.innerHTML = '';
     var examId = examSelect.value;
+    loadOverrideGroups();
     var subjects = loadedSubjects.filter(function(subject) { return subject.exam_id.toString() === examId; });
     if (!examId || !subjects.length) {
         subjectList.innerHTML = '<span class="text-muted small">Choose an examination to load subjects.</span>';
@@ -1702,6 +1811,66 @@ function renderOverrideSubjects() {
     subjectList.appendChild(choices);
 }
 
+function renderOverrideGroups(groupsByClass) {
+    groupList.innerHTML = '';
+    var examId = examSelect.value;
+    var groups = [];
+    selectedClassesForGroups.forEach(function(classBox) {
+        (groupsByClass[classBox.value] || []).forEach(function(group) {
+            groups.push(group);
+        });
+    });
+    if (!examId) {
+        groupList.innerHTML = '<span class="text-muted small">Choose an examination to load groups.</span>';
+        return;
+    }
+    if (!groups.length) {
+        groupList.innerHTML = '<span class="text-muted small">No group exams are available for this examination and class selection.</span>';
+        return;
+    }
+    groups.forEach(function(group) {
+        var label = document.createElement('label');
+        label.className = 'form-check retake-student-choice';
+        var checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'form-check-input retake-group-checkbox';
+        checkbox.name = 'group_ids[]';
+        checkbox.value = group.id;
+        checkbox.dataset.classId = group.class_id;
+        var details = document.createElement('span');
+        var name = document.createElement('span');
+        name.className = 'form-check-label';
+        name.textContent = group.title;
+        var className = document.createElement('span');
+        className.className = 'retake-student-class';
+        className.textContent = group.class_name + ' · ' + group.subject_count + ' subjects';
+        details.append(name, className);
+        label.append(checkbox, details);
+        groupList.appendChild(label);
+    });
+}
+
+function loadOverrideGroups() {
+    var examId = examSelect.value;
+    if (!examId || !selectedClassesForGroups.length) {
+        renderOverrideGroups({});
+        return;
+    }
+    groupList.innerHTML = '<span class="text-muted small">Loading groups...</span>';
+    Promise.all(selectedClassesForGroups.map(function(classBox) {
+        var url = 'get_exam_groups.php?class_id=' + encodeURIComponent(classBox.value) + '&exam_id=' + encodeURIComponent(examId);
+        return fetch(url).then(function(response) { return response.json(); }).then(function(groups) {
+            return {classId: classBox.value, groups: groups};
+        });
+    })).then(function(results) {
+        var groupsByClass = {};
+        results.forEach(function(result) { groupsByClass[result.classId] = result.groups; });
+        renderOverrideGroups(groupsByClass);
+    }).catch(function() {
+        groupList.innerHTML = '<span class="text-danger small">Could not load group exams.</span>';
+    });
+}
+
 function loadOverrideSelections() {
     var selectedClasses = Array.from(document.querySelectorAll('.retake-class-checkbox:checked'));
     studentList.innerHTML = '<span class="text-muted small">Loading students...</span>';
@@ -1709,8 +1878,10 @@ function loadOverrideSelections() {
     examSelect.innerHTML = '<option value="">Loading examinations...</option>';
     examSelect.disabled = true;
     if (!selectedClasses.length) {
+        selectedClassesForGroups = [];
         studentList.innerHTML = '<span class="text-muted small">Choose one or more classes to load students.</span>';
         subjectList.innerHTML = '<span class="text-muted small">Choose classes and an examination first.</span>';
+        groupList.innerHTML = '<span class="text-muted small">Choose classes and an examination first.</span>';
         examSelect.innerHTML = '<option value="">Choose classes first...</option>';
         return;
     }
@@ -1721,6 +1892,7 @@ function loadOverrideSelections() {
             fetch('get_exam_subjects.php?class_id=' + classId).then(function(response) { return response.json(); })
         ]).then(function(results) { return {classBox: classBox, students: results[0], subjects: results[1]}; });
     })).then(function(results) {
+        selectedClassesForGroups = selectedClasses;
         var studentsByClass = {};
         loadedSubjects = [];
         results.forEach(function(result) {
@@ -1744,6 +1916,7 @@ function loadOverrideSelections() {
         console.error('Error loading override choices:', error);
         studentList.innerHTML = '<span class="text-danger small">Could not load class choices.</span>';
         subjectList.innerHTML = '<span class="text-danger small">Could not load exam subjects.</span>';
+        groupList.innerHTML = '<span class="text-danger small">Could not load group exams.</span>';
         examSelect.innerHTML = '<option value="">Could not load examinations</option>';
     });
 }
@@ -1759,9 +1932,9 @@ document.getElementById('retakeForm').addEventListener('submit', function(event)
         alert('Select at least one student.');
         return;
     }
-    if (!this.querySelector('.retake-subject-checkbox:checked')) {
+    if (!this.querySelector('.retake-subject-checkbox:checked') && !this.querySelector('.retake-group-checkbox:checked')) {
         event.preventDefault();
-        alert('Select at least one exam subject.');
+        alert('Select at least one exam subject or group exam.');
         return;
     }
     if (event.submitter && event.submitter.value === 'retake_exam' && !document.getElementById('reason').value.trim()) {

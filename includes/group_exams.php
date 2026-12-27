@@ -29,6 +29,18 @@ function groupExamTablesReady(mysqli $mysqli): bool {
     return $ready;
 }
 
+/** Retake permissions are an optional upgrade and must not hide existing group exams. */
+function groupExamRetakeOverridesReady(mysqli $mysqli): bool {
+    static $ready = null;
+    if ($ready !== null) return $ready;
+    $stmt = $mysqli->prepare("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='exam_group_retake_overrides'");
+    if (!$stmt) return $ready = false;
+    $stmt->execute();
+    $ready = (int)($stmt->get_result()->fetch_assoc()['cnt'] ?? 0) === 1;
+    $stmt->close();
+    return $ready;
+}
+
 function groupExamNowString(): string {
     return examScheduleNow()->format('Y-m-d H:i:s');
 }
@@ -402,6 +414,24 @@ function groupExamEnsureAccess(mysqli $mysqli, int $groupId, int $studentId): ?a
     return $row;
 }
 
+/** Teachers can view a group's result when allocated to at least one subject in that class. */
+function groupExamTeacherCanViewAttempt(mysqli $mysqli, int $groupAttemptId, int $teacherId): bool {
+    if ($groupAttemptId <= 0 || $teacherId <= 0 || !groupExamTablesReady($mysqli)) return false;
+    $stmt = $mysqli->prepare("SELECT 1
+        FROM exam_group_attempts ga
+        JOIN exam_groups eg ON eg.id=ga.group_id
+        JOIN exam_group_items egi ON egi.group_id=eg.id
+        JOIN exam_subjects es ON es.id=egi.exam_subject_id AND es.class_id=eg.class_id
+        JOIN teacher_allocations ta ON ta.class_id=es.class_id AND ta.subject_id=es.subject_id
+        WHERE ga.id=? AND ta.teacher_id=? LIMIT 1");
+    if (!$stmt) return false;
+    $stmt->bind_param('ii', $groupAttemptId, $teacherId);
+    $stmt->execute();
+    $allowed = (bool)$stmt->get_result()->fetch_row();
+    $stmt->close();
+    return $allowed;
+}
+
 /**
  * Fetch group items (existing moved exam_subjects) along with parent exam title and bank counts.
  */
@@ -452,6 +482,9 @@ function groupExamListForStudent(mysqli $mysqli, int $studentId): array {
         return [];
     }
 
+    $overrideSelect = groupExamRetakeOverridesReady($mysqli)
+        ? '(SELECT 1 FROM exam_group_retake_overrides gro WHERE gro.group_id=eg.id AND gro.student_id=? AND gro.revoked_at IS NULL AND gro.consumed_at IS NULL LIMIT 1) AS has_retake_override'
+        : '0 AS has_retake_override';
     $stmt = $mysqli->prepare(
         "SELECT eg.*, c.name AS class_name,
                 (SELECT e.academic_session FROM exam_group_items egi
@@ -464,15 +497,19 @@ function groupExamListForStudent(mysqli $mysqli, int $studentId): array {
                  WHERE egi.group_id = eg.id ORDER BY egi.tab_order ASC LIMIT 1) AS result_term,
                 ga.id AS group_attempt_id, ga.status AS attempt_status,
                 ga.started_at AS attempt_started_at, ga.expires_at AS attempt_expires_at,
-                ga.submitted_at AS attempt_submitted_at
+                ga.submitted_at AS attempt_submitted_at,
+                $overrideSelect
          FROM exam_groups eg
          JOIN classes c ON c.id = eg.class_id
-         LEFT JOIN exam_group_attempts ga ON ga.group_id = eg.id AND ga.student_id = ?
+         LEFT JOIN exam_group_attempts ga ON ga.id = (
+             SELECT MAX(latest.id) FROM exam_group_attempts latest WHERE latest.group_id=eg.id AND latest.student_id=?
+         )
          WHERE eg.class_id = ?
            AND (eg.is_enabled = 1 OR ga.id IS NOT NULL)
          ORDER BY eg.availability_start DESC, eg.id DESC"
     );
-    $stmt->bind_param('ii', $studentId, $classId);
+    if (groupExamRetakeOverridesReady($mysqli)) $stmt->bind_param('iii', $studentId, $studentId, $classId);
+    else $stmt->bind_param('ii', $studentId, $classId);
     $stmt->execute();
     $groups = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmt->close();
@@ -494,7 +531,9 @@ function groupExamListForStudent(mysqli $mysqli, int $studentId): array {
         }
         $group['schedule_state'] = groupExamScheduleState($group, $now);
 
-        if (!empty($group['attempt_status']) && in_array($group['attempt_status'], ['submitted', 'auto_submitted'], true)) {
+        if (!empty($group['has_retake_override'])) {
+            $group['ui_status'] = 'available';
+        } elseif (!empty($group['attempt_status']) && in_array($group['attempt_status'], ['submitted', 'auto_submitted'], true)) {
             $group['ui_status'] = 'completed';
         } elseif (!empty($group['attempt_status']) && $group['attempt_status'] === 'in_progress') {
             $group['ui_status'] = 'in_progress';
@@ -596,26 +635,38 @@ function groupExamStartOrLoadAttempt(mysqli $mysqli, int $groupId, int $studentI
     // Finalize any expired attempt for this student/group first.
     groupExamFinalizeExpired($mysqli, $studentId, $groupId);
 
-    // Return existing attempt if already started or completed.
-    $stmt = $mysqli->prepare('SELECT * FROM exam_group_attempts WHERE group_id = ? AND student_id = ? LIMIT 1');
+    // Keep an active sitting. A completed sitting is reused until an admin
+    // grants a fresh, unused group retake override.
+    $stmt = $mysqli->prepare('SELECT * FROM exam_group_attempts WHERE group_id = ? AND student_id = ? ORDER BY id DESC LIMIT 1');
     $stmt->bind_param('ii', $groupId, $studentId);
     $stmt->execute();
     $existing = $stmt->get_result()->fetch_assoc() ?: null;
     $stmt->close();
-    if ($existing) {
+    if ($existing && $existing['status'] === 'in_progress') {
+        return ['ok' => true, 'error' => '', 'attempt' => $existing, 'group' => $group];
+    }
+    $retakeOverride = null;
+    if (groupExamRetakeOverridesReady($mysqli)) {
+        $overrideStmt = $mysqli->prepare('SELECT id, granted_at FROM exam_group_retake_overrides WHERE group_id=? AND student_id=? AND revoked_at IS NULL AND consumed_at IS NULL ORDER BY id DESC LIMIT 1');
+        $overrideStmt->bind_param('ii', $groupId, $studentId);
+        $overrideStmt->execute();
+        $retakeOverride = $overrideStmt->get_result()->fetch_assoc() ?: null;
+        $overrideStmt->close();
+    }
+    if ($existing && !$retakeOverride) {
         return ['ok' => true, 'error' => '', 'attempt' => $existing, 'group' => $group];
     }
 
     // Check automatic schedule window for new starts.
     $now = examScheduleNow();
     $state = groupExamScheduleState($group, $now);
-    if ($state === 'paused') {
+    if (!$retakeOverride && $state === 'paused') {
         return ['ok' => false, 'error' => 'This group exam is currently paused by the administrator.', 'attempt' => null, 'group' => $group];
     }
-    if ($state === 'upcoming') {
+    if (!$retakeOverride && $state === 'upcoming') {
         return ['ok' => false, 'error' => 'This group exam has not opened yet. It opens on ' . formatExamSchedule($group['availability_start']) . ' WAT.', 'attempt' => null, 'group' => $group];
     }
-    if ($state === 'closed') {
+    if (!$retakeOverride && $state === 'closed') {
         return ['ok' => false, 'error' => 'This group exam has closed. The scheduled window ended on ' . formatExamSchedule($group['availability_end']) . ' WAT.', 'attempt' => null, 'group' => $group];
     }
 
@@ -634,7 +685,7 @@ function groupExamStartOrLoadAttempt(mysqli $mysqli, int $groupId, int $studentI
         }
     }
 
-    $endAt = examScheduleDateTime($group['availability_end']);
+    $endAt = $retakeOverride ? null : examScheduleDateTime($group['availability_end']);
     $durationEndTs = $now->getTimestamp() + ((int)$group['duration_minutes'] * 60);
     $expiresTs = $endAt ? min($durationEndTs, $endAt->getTimestamp()) : $durationEndTs;
     if ($expiresTs <= $now->getTimestamp()) {
@@ -645,6 +696,35 @@ function groupExamStartOrLoadAttempt(mysqli $mysqli, int $groupId, int $studentI
 
     $mysqli->begin_transaction();
     try {
+        $groupLock = $mysqli->prepare('SELECT id FROM exam_groups WHERE id=? FOR UPDATE');
+        $groupLock->bind_param('i', $groupId);
+        $groupLock->execute();
+        $groupLock->get_result()->fetch_row();
+        $groupLock->close();
+
+        $latestStmt = $mysqli->prepare('SELECT * FROM exam_group_attempts WHERE group_id=? AND student_id=? ORDER BY id DESC LIMIT 1');
+        $latestStmt->bind_param('ii', $groupId, $studentId);
+        $latestStmt->execute();
+        $latestAttempt = $latestStmt->get_result()->fetch_assoc() ?: null;
+        $latestStmt->close();
+        if ($latestAttempt && $latestAttempt['status'] === 'in_progress') {
+            $mysqli->commit();
+            return ['ok' => true, 'error' => '', 'attempt' => $latestAttempt, 'group' => $group];
+        }
+
+        $retakeOverride = null;
+        if (groupExamRetakeOverridesReady($mysqli)) {
+            $overrideStmt = $mysqli->prepare('SELECT id, granted_at FROM exam_group_retake_overrides WHERE group_id=? AND student_id=? AND revoked_at IS NULL AND consumed_at IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE');
+            $overrideStmt->bind_param('ii', $groupId, $studentId);
+            $overrideStmt->execute();
+            $retakeOverride = $overrideStmt->get_result()->fetch_assoc() ?: null;
+            $overrideStmt->close();
+        }
+        if ($latestAttempt && !$retakeOverride) {
+            $mysqli->commit();
+            return ['ok' => true, 'error' => '', 'attempt' => $latestAttempt, 'group' => $group];
+        }
+
         $stmt = $mysqli->prepare(
             "INSERT INTO exam_group_attempts (group_id, student_id, started_at, expires_at, status)
              VALUES (?, ?, ?, ?, 'in_progress')"
@@ -653,6 +733,15 @@ function groupExamStartOrLoadAttempt(mysqli $mysqli, int $groupId, int $studentI
         $stmt->execute();
         $groupAttemptId = (int)$mysqli->insert_id;
         $stmt->close();
+        if ($retakeOverride) {
+            $consume = $mysqli->prepare('UPDATE exam_group_retake_overrides SET consumed_at=NOW() WHERE id=? AND consumed_at IS NULL AND revoked_at IS NULL');
+            $overrideId = (int)$retakeOverride['id'];
+            $consume->bind_param('i', $overrideId);
+            $consume->execute();
+            $consumed = $consume->affected_rows === 1;
+            $consume->close();
+            if (!$consumed) throw new RuntimeException('This retake permission was already used. Refresh the exam list.');
+        }
 
         $insertSubjectAttempt = $mysqli->prepare(
             'INSERT INTO exam_attempts (student_id, exam_id, exam_subject_id, group_attempt_id, started_at, total_questions)
@@ -769,7 +858,7 @@ function groupExamStartOrLoadAttempt(mysqli $mysqli, int $groupId, int $studentI
     } catch (Throwable $e) {
         $mysqli->rollback();
         // Handle concurrent duplicate start gracefully.
-        $stmt = $mysqli->prepare('SELECT * FROM exam_group_attempts WHERE group_id = ? AND student_id = ? LIMIT 1');
+        $stmt = $mysqli->prepare('SELECT * FROM exam_group_attempts WHERE group_id = ? AND student_id = ? ORDER BY id DESC LIMIT 1');
         if ($stmt) {
             $stmt->bind_param('ii', $groupId, $studentId);
             $stmt->execute();

@@ -18,6 +18,11 @@ $mysqli = getDBConnection();
 $groupAttemptId = (int)($_GET['group_attempt_id'] ?? 0);
 $timeUp = isset($_GET['time_up']) && $_GET['time_up'] === '1';
 
+if ($role === 'teacher' && (!$mysqli || !groupExamTeacherCanViewAttempt($mysqli, $groupAttemptId, (int)getUserId()))) {
+    http_response_code(403);
+    exit('You are not allocated to this group exam.');
+}
+
 $data = ($mysqli && $groupAttemptId > 0)
     ? groupExamLoadCompletionSummary($mysqli, $groupAttemptId, (int)getUserId(), in_array($role, ['admin', 'teacher'], true))
     : null;
@@ -53,7 +58,7 @@ $usedFormatted = sprintf('%dh %02dm %02ds', intdiv($usedSeconds, 3600), intdiv($
 $avgPct = max(0, min(100, (float)$sum['average_percentage']));
 $ringCircumference = 2 * M_PI * 52;
 $ringOffset = $ringCircumference * (1 - ($avgPct / 100));
-$backUrl = $isGroupCodeSession ? 'public_exams.php' : ($role === 'student' ? 'dashboard.php?tab=available' : '../admin/dashboard.php?tab=results');
+$backUrl = $isGroupCodeSession ? 'public_exams.php' : ($role === 'student' ? 'dashboard.php?tab=available' : ($role === 'teacher' ? '../teacher/dashboard.php?tab=results' : '../admin/dashboard.php?tab=results'));
 $overallGradeLetter = (string)($sum['overall_grade']['grade_letter'] ?? '-');
 $overallRemark = (string)($sum['overall_grade']['remark'] ?? ($overallPassed ? 'Passed' : 'Needs Improvement'));
 $isAutoSubmitted = $timeUp || $ga['status'] === 'auto_submitted';
@@ -513,7 +518,7 @@ $isAutoSubmitted = $timeUp || $ga['status'] === 'auto_submitted';
             <?php if ($isAutoSubmitted): ?>
                 <div class="alert alert-warning rounded-4 border-0 d-flex align-items-center gap-2 mb-4 no-print">
                     <i class="fas fa-clock fa-lg"></i>
-                    <span>Your exam time ended and all saved answers across your subjects were automatically submitted and graded by the server.</span>
+                    <span>Time is up. Your exam has been submitted.</span>
                 </div>
             <?php endif; ?>
 

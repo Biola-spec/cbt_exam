@@ -89,7 +89,12 @@ if ($action === 'sync_time') {
     $now = examScheduleNow();
     $expiresAt = examScheduleDateTime($ga['expires_at']);
     if ($ga['status'] === 'in_progress' && (!$expiresAt || $now >= $expiresAt)) {
-        groupExamFinalizeAttempt($mysqli, $groupAttemptId, true);
+        $final = groupExamFinalizeAttempt($mysqli, $groupAttemptId, true);
+        if (!$final || $final['status'] === 'in_progress') {
+            http_response_code(500);
+            echo json_encode(['ok' => false, 'code' => 'submit_failed', 'error' => 'Time is up, but the result could not be finalized yet. Please keep this page open while it retries.']);
+            exit();
+        }
         echo json_encode([
             'ok' => true,
             'expired' => true,
@@ -142,7 +147,7 @@ if ($action === 'submit') {
 
     $isAuto = isset($_POST['auto']) && $_POST['auto'] === '1';
     $final = groupExamFinalizeAttempt($mysqli, $groupAttemptId, $isAuto);
-    if (!$final) {
+    if (!$final || $final['status'] === 'in_progress') {
         http_response_code(500);
         echo json_encode(['ok' => false, 'code' => 'submit_failed', 'error' => 'Could not submit exam. Please try again.']);
         exit();

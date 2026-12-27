@@ -1387,12 +1387,22 @@ $clientState = [
             if (auto) fd.append('auto', '1');
             const resp = await fetch(STATE.api_url, { method: 'POST', body: fd, credentials: 'same-origin' });
             const data = await resp.json().catch(() => ({}));
-            window.location.replace(data.redirect || (STATE.completion_url + (auto ? '&time_up=1' : '')));
+            if (!resp.ok || !data.ok || !data.redirect) {
+                throw new Error(data.error || 'Submission is still being processed.');
+            }
+            window.location.replace(data.redirect);
         } catch (err) {
             isSubmitting = false;
-            confirmSubmitBtn.disabled = false;
-            confirmSubmitBtn.innerHTML = '<i class="fas fa-paper-plane me-1"></i>Yes, Submit Exam';
-            alert('Network error while submitting. Please try again.');
+            if (auto) {
+                setSaveStatus('Submitting result… please keep this page open', 'error');
+                confirmSubmitBtn.disabled = true;
+                confirmSubmitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Submitting…';
+                window.setTimeout(() => submitAll(true), 2000);
+            } else {
+                confirmSubmitBtn.disabled = false;
+                confirmSubmitBtn.innerHTML = '<i class="fas fa-paper-plane me-1"></i>Yes, Submit Exam';
+                alert(err.message || 'Network error while submitting. Please try again.');
+            }
         }
     }
 

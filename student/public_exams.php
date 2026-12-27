@@ -14,8 +14,8 @@ $body_class = 'student-dashboard-page';
 <div class="container py-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
-            <h1 class="h3 mb-1"><?php echo groupExamIsGroupCodeSession() ? 'Group Exam' : 'Published Subject Exams'; ?></h1>
-            <p class="text-muted mb-0">Signed in as <?php echo htmlspecialchars(getUserName()); ?>. <?php echo groupExamIsGroupCodeSession() ? 'This access is limited to the group exam for your group code.' : 'This access is limited to exams for your subject code.'; ?></p>
+            <h1 class="h3 mb-1">Published Exams</h1>
+            <p class="text-muted mb-0">Signed in as <?php echo htmlspecialchars(getUserName()); ?>. Choose an available exam to continue.</p>
         </div>
         <a class="btn btn-outline-secondary" href="../logout.php">Exit</a>
     </div>

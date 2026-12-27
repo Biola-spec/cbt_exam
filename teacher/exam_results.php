@@ -14,6 +14,7 @@ if (!isset($included_from_dashboard)) {
 
 $message = '';
 $results = [];
+$group_results = [];
 $classes = [];
 $selected_class_id = isset($_GET['class_id']) ? (int)$_GET['class_id'] : 0;
 
@@ -70,6 +71,38 @@ try {
     $result = $stmt->get_result();
     while ($row = $result->fetch_assoc()) {
         $results[] = $row;
+    }
+
+    if (groupExamTablesReady($mysqli)) {
+        $groupSql = "SELECT ga.id AS group_attempt_id, ga.status, ga.submitted_at,
+                eg.title AS group_title, c.name AS class_name, u.full_name AS student_name,
+                COUNT(DISTINCT es.id) AS subject_count,
+                COALESCE(SUM(ea.score),0) AS total_score,
+                COALESCE(SUM(ea.total_questions),0) AS total_questions,
+                COALESCE(SUM(ea.total_questions * c.marks_per_question),0) AS max_score
+            FROM exam_group_attempts ga
+            JOIN exam_groups eg ON eg.id=ga.group_id
+            JOIN classes c ON c.id=eg.class_id
+            JOIN users u ON u.id=ga.student_id
+            JOIN exam_group_items egi ON egi.group_id=eg.id
+            JOIN exam_subjects es ON es.id=egi.exam_subject_id
+            JOIN teacher_allocations ta ON ta.class_id=es.class_id AND ta.subject_id=es.subject_id
+            JOIN exam_attempts ea ON ea.group_attempt_id=ga.id AND ea.exam_subject_id=es.id
+            WHERE ta.teacher_id=? AND ga.status IN ('submitted','auto_submitted') AND ga.submitted_at IS NOT NULL";
+        $groupParams = [$current_user_id];
+        $groupTypes = 'i';
+        if ($selected_class_id > 0) {
+            $groupSql .= ' AND c.id=?';
+            $groupParams[] = $selected_class_id;
+            $groupTypes .= 'i';
+        }
+        $groupSql .= ' GROUP BY ga.id,ga.status,ga.submitted_at,eg.title,c.name,u.full_name ORDER BY ga.submitted_at DESC';
+        $groupStmt = $mysqli->prepare($groupSql);
+        $groupStmt->bind_param($groupTypes, ...$groupParams);
+        $groupStmt->execute();
+        $groupResult = $groupStmt->get_result();
+        while ($row = $groupResult->fetch_assoc()) $group_results[] = $row;
+        $groupStmt->close();
     }
 } catch (Exception $e) {
     $message = 'Error loading results: ' . $e->getMessage();
@@ -170,9 +203,39 @@ try {
             </tbody>
         </table>
     </div>
-<?php else: ?>
+<?php elseif (!$group_results): ?>
     <div class="alert alert-info">
         <p>No exam results available yet.</p>
         <p>Students need to complete exams before results will appear here.</p>
     </div>
+<?php endif; ?>
+
+<?php if ($group_results): ?>
+    <section class="mt-4">
+        <h5><i class="fas fa-layer-group text-primary me-2"></i>Group Exam Results</h5>
+        <div class="table-responsive">
+            <table class="table table-striped align-middle">
+                <thead><tr><th>Student</th><th>Exam</th><th>Class</th><th>Subjects</th><th>Score</th><th>Percentage</th><th>Submitted At</th><th>Result</th></tr></thead>
+                <tbody>
+                <?php foreach ($group_results as $groupResult):
+                    $groupPct = (float)$groupResult['max_score'] > 0 ? (float)$groupResult['total_score'] * 100 / (float)$groupResult['max_score'] : 0;
+                ?>
+                    <tr>
+                        <td><?php echo htmlspecialchars($groupResult['student_name']); ?></td>
+                        <td><?php echo htmlspecialchars($groupResult['group_title']); ?><?php if ($groupResult['status'] === 'auto_submitted'): ?> <span class="badge bg-warning text-dark">Time expired</span><?php endif; ?></td>
+                        <td><?php echo htmlspecialchars($groupResult['class_name']); ?></td>
+                        <td><?php echo (int)$groupResult['subject_count']; ?></td>
+                        <td><?php echo number_format((float)$groupResult['total_score'], 2); ?> / <?php echo number_format((float)$groupResult['max_score'], 2); ?></td>
+                        <td><strong class="<?php echo $groupPct >= 50 ? 'text-success' : 'text-danger'; ?>"><?php echo number_format($groupPct, 2); ?>%</strong></td>
+                        <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($groupResult['submitted_at']))); ?></td>
+                        <td class="text-nowrap">
+                            <a class="btn btn-sm btn-outline-primary" target="_blank" href="../student/group_exam_completion.php?group_attempt_id=<?php echo (int)$groupResult['group_attempt_id']; ?>">View result</a>
+                            <a class="btn btn-sm btn-outline-secondary" target="_blank" href="../student/group_exam_review.php?group_attempt_id=<?php echo (int)$groupResult['group_attempt_id']; ?>">Review</a>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
 <?php endif; ?>

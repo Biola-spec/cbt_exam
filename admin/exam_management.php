@@ -30,68 +30,6 @@ if ($mysqli) {
     if ($sessionResult) while ($sessionRow = $sessionResult->fetch_assoc()) $resultSessions[] = $sessionRow;
 }
 
-if (isset($_GET['action']) && $_GET['action'] === 'get_result_components') {
-    header('Content-Type: application/json');
-    $sessionId = (int)($_GET['session_id'] ?? 0);
-    $classId = (int)($_GET['class_id'] ?? 0);
-    $components = [];
-    if ($mysqli && $sessionId > 0) {
-        if ($classId > 0) {
-            $stmt = $mysqli->prepare('SELECT ca_count, exam_count FROM class_result_settings WHERE class_id=? AND session_id=?');
-            $stmt->bind_param('ii', $classId, $sessionId);
-            $stmt->execute();
-            $settings = $stmt->get_result()->fetch_assoc();
-            $stmt->close();
-            if (!$settings) $settings = ['ca_count' => 3, 'exam_count' => 1];
-            $customLabels = [];
-            $stmt = $mysqli->prepare('SELECT component_type, component_number, label FROM class_result_component_names WHERE class_id=? AND session_id=?');
-            $stmt->bind_param('ii', $classId, $sessionId);
-            $stmt->execute();
-            $labelRows = $stmt->get_result();
-            while ($labelRow = $labelRows->fetch_assoc()) $customLabels[$labelRow['component_type']][(int)$labelRow['component_number']] = $labelRow['label'];
-            $stmt->close();
-        } else {
-            $stmt = $mysqli->prepare('SELECT MAX(crs.ca_count) AS ca_count, MAX(crs.exam_count) AS exam_count FROM academic_sessions a LEFT JOIN class_result_settings crs ON crs.session_id=a.id WHERE a.id=? GROUP BY a.id');
-            $stmt->bind_param('i', $sessionId);
-            $stmt->execute();
-            $settings = $stmt->get_result()->fetch_assoc();
-            $stmt->close();
-            $customLabels = [];
-        }
-        if ($settings) {
-            $counts = ['ca' => $settings['ca_count'] === null ? 3 : (int)$settings['ca_count'], 'exam' => $settings['exam_count'] === null ? 1 : (int)$settings['exam_count']];
-            foreach ($counts as $type => $count) {
-                for ($number = 1; $number <= $count; $number++) {
-                    $defaultLabel = ($type === 'ca' ? 'CA ' : 'Exam ') . $number;
-                    $components[] = [
-                        'value' => $type . ':' . $number,
-                        'label' => $customLabels[$type][$number] ?? $defaultLabel,
-                    ];
-                }
-            }
-        }
-    }
-    echo json_encode($components);
-    exit();
-}
-
-function examResultComponentAvailableForClass(mysqli $mysqli, int $classId, int $sessionId, string $type, int $number): bool {
-    if ($classId < 1 || $sessionId < 1 || !in_array($type, ['ca', 'exam'], true)) return false;
-    $stmt = $mysqli->prepare('SELECT ca_count, exam_count FROM class_result_settings WHERE class_id=? AND session_id=?');
-    $stmt->bind_param('ii', $classId, $sessionId);
-    $stmt->execute();
-    $settings = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-    $default = $type === 'ca' ? 3 : 1;
-    $count = $settings ? (int)$settings[$type . '_count'] : $default;
-    return $number >= 1 && $number <= $count;
-}
-
-function parseExamResultComponent($value): array {
-    $parts = explode(':', (string)$value, 2);
-    return [isset($parts[0]) ? (string)$parts[0] : '', isset($parts[1]) ? (int)$parts[1] : 0];
-}
-
 // Handle AJAX request for subjects based on class
 if (isset($_GET['action']) && $_GET['action'] == 'get_subjects' && isset($_GET['class_id'])) {
     header('Content-Type: application/json');
@@ -285,44 +223,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
         }
     } else {
         $message = 'Please select a class, at least one subject, and a valid access window.';
-    }
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'link_class_result_component' && !isset($_POST['clear_class_result_component'])) {
-    $examId = (int)($_POST['exam_id'] ?? 0);
-    $classId = (int)($_POST['class_id'] ?? 0);
-    $sessionId = (int)($_POST['result_session_id'] ?? 0);
-    $termValue = (int)($_POST['result_term'] ?? 0);
-    [$componentType, $componentNumber] = parseExamResultComponent($_POST['result_component'] ?? '');
-    if ($mysqli && $examId > 0 && $classId > 0 && $termValue >= 1 && $termValue <= 3 && examResultComponentAvailableForClass($mysqli, $classId, $sessionId, $componentType, $componentNumber)) {
-        $stmt = $mysqli->prepare('SELECT 1 FROM exam_subjects WHERE exam_id=? AND class_id=? LIMIT 1');
-        $stmt->bind_param('ii', $examId, $classId);
-        $stmt->execute();
-        $classIsInExam = (bool)$stmt->get_result()->fetch_assoc();
-        $stmt->close();
-        if ($classIsInExam) {
-            $stmt = $mysqli->prepare('INSERT INTO exam_class_result_links (exam_id,class_id,result_session_id,result_term,result_component_type,result_component_number) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE result_session_id=VALUES(result_session_id),result_term=VALUES(result_term),result_component_type=VALUES(result_component_type),result_component_number=VALUES(result_component_number)');
-            $stmt->bind_param('iiiisi', $examId, $classId, $sessionId, $termValue, $componentType, $componentNumber);
-            $stmt->execute();
-            $stmt->close();
-            $message = 'Report-card component link saved. Teachers enter term scores manually on the term score sheet.';
-        } else {
-            $message = 'Add a subject for this class to the exam before setting a class-specific component.';
-        }
-    } else {
-        $message = 'That component is not configured for the selected class and session.';
-    }
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['clear_class_result_component'] ?? '') === '1') {
-    $examId = (int)($_POST['exam_id'] ?? 0);
-    $classId = (int)($_POST['class_id'] ?? 0);
-    if ($mysqli && $examId > 0 && $classId > 0) {
-        $stmt = $mysqli->prepare('DELETE FROM exam_class_result_links WHERE exam_id=? AND class_id=?');
-        $stmt->bind_param('ii', $examId, $classId);
-        $stmt->execute();
-        $stmt->close();
-        $message = 'The class report-card link was cleared. Term scores remain manually entered by teachers.';
     }
 }
 
@@ -805,6 +705,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
     }
 }
 ?>
+<style>
+.exam-groups-panel{border:1px solid #d8e5f7;border-radius:14px;overflow:hidden;background:#fff}
+.exam-groups-panel>.card-header{padding:.9rem 1rem;background:#f7faff!important;border-bottom:1px solid #e8eef7}
+.exam-groups-panel>.card-header .group-panel-title{font-size:.92rem;font-weight:750;color:#164b91}
+.exam-groups-panel>.card-header .group-panel-help{display:block;margin:.2rem 0 0 1.5rem;color:#68788f;font-size:.78rem}
+.exam-class-row{padding:.85rem;border:1px solid #e3eaf3;border-radius:12px;background:#fff}
+.exam-class-heading{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding-bottom:.65rem;border-bottom:1px solid #eef2f7}
+.exam-class-name{font-size:1rem;font-weight:750;color:#142d4f}
+.exam-class-counts{display:inline-flex;flex-wrap:wrap;gap:.35rem;margin-left:.5rem;vertical-align:middle}
+.exam-class-action{margin-left:auto}
+.exam-group-card{margin-top:.7rem;padding:.85rem;border:1px solid #d6e4f7;border-radius:12px;background:linear-gradient(145deg,#f8fbff,#f3f7fd)}
+.exam-group-top{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+.exam-group-title-row{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+.exam-group-title{font-size:.94rem;font-weight:750;color:#164b91}
+.exam-group-meta{display:flex;align-items:center;gap:.35rem .85rem;flex-wrap:wrap;margin-top:.4rem;color:#68788f;font-size:.78rem}
+.exam-group-meta span{display:inline-flex;align-items:center;gap:.3rem}
+.exam-group-actions{display:flex;gap:.4rem;flex-wrap:wrap}
+.exam-group-actions .btn{border-radius:8px}
+.exam-group-subjects{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:.55rem;margin-top:.75rem}
+.exam-group-subject{display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap;padding:.55rem .65rem;border:1px solid #e2e8f0;border-radius:10px;background:#fff}
+.exam-group-subject-info{display:flex;align-items:baseline;gap:.4rem;flex-wrap:wrap;min-width:0}
+.exam-group-subject-actions{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
+.exam-group-subject-actions .btn{border-radius:7px}
+@media(max-width:575.98px){.exam-groups-panel>.card-body{padding:.55rem!important}.exam-class-row{padding:.65rem}.exam-group-card{padding:.65rem}.exam-class-action{margin-left:0}.exam-group-subject{align-items:flex-start}.exam-group-subject-actions{width:100%}.exam-group-subject-actions .btn{flex:1}}
+</style>
 <h5><i class="fas fa-file-alt me-2"></i>Exam Management</h5>
 
 <?php if ($message): ?>
@@ -822,9 +747,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
         <ol class="mb-0">
             <li>Create the exam</li>
             <li>Add class subjects and set their access windows individually</li>
-            <li>Link a report-card component for each class, then publish the subjects</li>
+            <li>Publish the class subjects after their schedules are ready</li>
         </ol>
-        <p class="mb-0 mt-2"><strong>Note:</strong> Each class and subject has its own student access window. Existing subjects without a schedule keep their current availability until an admin sets one. To let a class take multiple subjects together in tabs under one shared timer, expand an exam and click <strong>Create Group</strong> next to that class.</p>
+        <p class="mb-0 mt-2"><strong>Note:</strong> Teachers enter report-card scores manually. Each class and subject has its own student access window. To let a class take multiple subjects together in tabs under one shared timer, expand an exam and click <strong>Create Group</strong> next to that class.</p>
     </div>
 </div>
 
@@ -949,67 +874,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                     </div>
                                 </div>
 
-                                <?php
-                                $examClassMappings = [];
-                                $classMapStmt = $mysqli->prepare('SELECT DISTINCT c.id AS class_id, c.name AS class_name, ecl.result_session_id AS override_session_id, ecl.result_term AS override_term, ecl.result_component_type AS override_component_type, ecl.result_component_number AS override_component_number FROM exam_subjects es JOIN classes c ON c.id=es.class_id LEFT JOIN exam_class_result_links ecl ON ecl.exam_id=es.exam_id AND ecl.class_id=es.class_id WHERE es.exam_id=? ORDER BY c.name');
-                                $classMapStmt->bind_param('i', $exam['id']);
-                                $classMapStmt->execute();
-                                $classMapResult = $classMapStmt->get_result();
-                                while ($classMapRow = $classMapResult->fetch_assoc()) $examClassMappings[] = $classMapRow;
-                                $classMapStmt->close();
-                                ?>
-                                <?php if ($examClassMappings): ?>
-                                    <div class="mb-3">
-                                        <div class="fw-semibold mb-1">Report-card component by class</div>
-                                        <div class="form-text mb-2">Set the session, term and component separately for each class. A class link applies to all subjects in that class. Custom component names and maximum scores come from the class's result settings. Teachers enter term scores manually; CBT scores do not fill or replace them.</div>
-                                        <div class="row row-cols-1 row-cols-xl-2 g-2">
-                                            <?php foreach ($examClassMappings as $classMapping):
-                                                $classLinked = $classMapping['override_session_id'] !== null;
-                                                $classSession = $classLinked ? (int)$classMapping['override_session_id'] : 0;
-                                                $classTerm = $classLinked ? (int)$classMapping['override_term'] : 1;
-                                                $classComponent = $classLinked ? ($classMapping['override_component_type'] . ':' . $classMapping['override_component_number']) : '';
-                                            ?>
-                                                <div class="col">
-                                                    <form method="POST" class="result-component-form border rounded p-2 h-100" data-component-select="class_result_component_<?php echo (int)$exam['id']; ?>_<?php echo (int)$classMapping['class_id']; ?>" data-current-component="<?php echo htmlspecialchars($classComponent, ENT_QUOTES); ?>">
-                                                        <input type="hidden" name="action" value="link_class_result_component">
-                                                        <input type="hidden" name="exam_id" value="<?php echo (int)$exam['id']; ?>">
-                                                        <input type="hidden" name="class_id" value="<?php echo (int)$classMapping['class_id']; ?>">
-                                                        <div class="d-flex justify-content-between align-items-center mb-2">
-                                                            <strong><?php echo htmlspecialchars($classMapping['class_name']); ?></strong>
-                                                            <span class="badge bg-<?php echo $classLinked ? 'success' : 'secondary'; ?>"><?php echo $classLinked ? 'Linked' : 'Not linked'; ?></span>
-                                                        </div>
-                                                        <div class="row g-2">
-                                                            <div class="col-5">
-                                                                <label class="form-label small mb-1" for="class_result_session_<?php echo (int)$exam['id']; ?>_<?php echo (int)$classMapping['class_id']; ?>">Session</label>
-                                                                <select class="form-select form-select-sm result-session-select" id="class_result_session_<?php echo (int)$exam['id']; ?>_<?php echo (int)$classMapping['class_id']; ?>" name="result_session_id" required>
-                                                                    <option value="">Select session</option>
-                                                                    <?php foreach ($resultSessions as $resultSession): ?>
-                                                                        <option value="<?php echo (int)$resultSession['id']; ?>" <?php echo $classSession === (int)$resultSession['id'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($resultSession['name']); ?></option>
-                                                                    <?php endforeach; ?>
-                                                                </select>
-                                                            </div>
-                                                            <div class="col-3">
-                                                                <label class="form-label small mb-1" for="class_result_term_<?php echo (int)$exam['id']; ?>_<?php echo (int)$classMapping['class_id']; ?>">Term</label>
-                                                                <select class="form-select form-select-sm" id="class_result_term_<?php echo (int)$exam['id']; ?>_<?php echo (int)$classMapping['class_id']; ?>" name="result_term" required>
-                                                                    <?php for ($termOption = 1; $termOption <= 3; $termOption++): ?><option value="<?php echo $termOption; ?>" <?php echo $classTerm === $termOption ? 'selected' : ''; ?>><?php echo htmlspecialchars(termLabel($termOption)); ?></option><?php endfor; ?>
-                                                                </select>
-                                                            </div>
-                                                            <div class="col-4">
-                                                                <label class="form-label small mb-1" for="class_result_component_<?php echo (int)$exam['id']; ?>_<?php echo (int)$classMapping['class_id']; ?>">Component</label>
-                                                                <select class="form-select form-select-sm result-component-select" id="class_result_component_<?php echo (int)$exam['id']; ?>_<?php echo (int)$classMapping['class_id']; ?>" name="result_component" required disabled><option value="">Loading…</option></select>
-                                                            </div>
-                                                        </div>
-                                                        <div class="d-flex gap-2 mt-2">
-                                                            <button type="submit" class="btn btn-sm btn-outline-primary">Save class link</button>
-                                                            <?php if ($classLinked): ?><button type="submit" name="clear_class_result_component" value="1" formnovalidate class="btn btn-sm btn-outline-secondary">Clear class link</button><?php endif; ?>
-                                                        </div>
-                                                    </form>
-                                                </div>
-                                            <?php endforeach; ?>
-                                        </div>
-                                    </div>
-                                <?php endif; ?>
-                                
                                 <!-- Add Subject to Exam Form -->
                                 <div class="card mb-3">
                                     <div class="card-header">
@@ -1152,12 +1016,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                     }
                                     ?>
                                     <?php if ($groupReadyHere && !empty($examSubjectsByClass)): ?>
-                                        <div class="card border-primary-subtle mb-3">
-                                            <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
-                                                <span class="fw-semibold small text-primary">
-                                                    <i class="fas fa-layer-group me-1"></i>Subject Groups by Class (Students take grouped subjects together in tabs)
-                                                </span>
-                                                <span class="small text-muted">Ungrouped classes take their exams normally</span>
+                                        <div class="card exam-groups-panel mb-3">
+                                            <div class="card-header">
+                                                <div class="group-panel-title"><i class="fas fa-layer-group me-2"></i>Subject groups by class</div>
+                                                <span class="group-panel-help">Grouped subjects share one exam sitting. Other subjects remain individual exams.</span>
                                             </div>
                                             <div class="card-body p-2">
                                                 <?php foreach ($examSubjectsByClass as $cid => $cData):
@@ -1165,24 +1027,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                                     $ungroupedCount = count($cData['ungrouped']);
                                                     $modalId = 'createGroupModal_' . (int)$exam['id'] . '_' . (int)$cid;
                                                 ?>
-                                                    <div class="border rounded p-2 mb-2 bg-white">
-                                                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                                    <div class="exam-class-row mb-2">
+                                                        <div class="exam-class-heading">
                                                             <div>
-                                                                <strong><?php echo htmlspecialchars($cData['class_name']); ?></strong>
-                                                                <span class="badge bg-light text-dark border ms-1"><?php echo $ungroupedCount; ?> not grouped</span>
+                                                                <span class="exam-class-name"><?php echo htmlspecialchars($cData['class_name']); ?></span>
+                                                                <span class="exam-class-counts">
+                                                                    <span class="badge bg-light text-dark border"><?php echo $ungroupedCount; ?> ungrouped</span>
                                                                 <?php if (!empty($classGroupIds)): ?>
-                                                                    <span class="badge bg-info text-dark ms-1"><?php echo count($classGroupIds); ?> group<?php echo count($classGroupIds) === 1 ? '' : 's'; ?></span>
-                                                                    <span class="badge bg-primary ms-1"><?php echo count($cData['grouped']); ?> grouped</span>
+                                                                    <span class="badge bg-info text-dark"><?php echo count($classGroupIds); ?> group<?php echo count($classGroupIds) === 1 ? '' : 's'; ?></span>
+                                                                    <span class="badge bg-primary"><?php echo count($cData['grouped']); ?> subjects grouped</span>
                                                                 <?php endif; ?>
+                                                                </span>
                                                             </div>
                                                             <?php if (count($cData['ungrouped']) + count(array_unique(array_column($cData['grouped'], 'id'))) >= 2): ?>
-                                                                <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#<?php echo $modalId; ?>">
+                                                                <button type="button" class="btn btn-sm btn-primary exam-class-action" data-bs-toggle="modal" data-bs-target="#<?php echo $modalId; ?>">
                                                                     <i class="fas fa-folder-plus me-1"></i><?php echo !empty($classGroupIds) ? 'Create Another Group' : 'Create Group'; ?>
                                                                 </button>
                                                             <?php elseif ($ungroupedCount === 1 && empty($classGroupIds)): ?>
-                                                                <span class="small text-muted">Add 1 more subject to create a group</span>
+                                                                <span class="small text-muted exam-class-action">Add one more subject to create a group</span>
                                                             <?php elseif ($ungroupedCount === 1 && !empty($classGroupIds)): ?>
-                                                                <span class="small text-muted">1 ungrouped subject left (move into an existing group or add 1 more)</span>
+                                                                <span class="small text-muted exam-class-action">One ungrouped subject remains</span>
                                                             <?php endif; ?>
                                                         </div>
 
@@ -1199,21 +1063,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                                                 default => ['bg-warning text-dark', 'Paused'],
                                                             };
                                                         ?>
-                                                            <div class="border border-primary-subtle rounded bg-light p-2 mt-2">
-                                                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                                                                    <div class="small">
+                                                            <article class="exam-group-card">
+                                                                <div class="exam-group-top">
+                                                                    <div>
                                                                         <?php $dispCode = !empty($gm['group_code']) ? $gm['group_code'] : groupExamEnsureGroupCode($mysqli, $gid); ?>
-                                                                        <strong class="text-primary"><i class="fas fa-layer-group me-1"></i><?php echo htmlspecialchars($gm['title']); ?></strong>
-                                                                        <span class="badge <?php echo $stBadge[0]; ?> ms-1"><?php echo $stBadge[1]; ?></span>
-                                                                        <span class="badge bg-dark ms-1 user-select-all" title="Students enter this code in the Subject Code login box"><i class="fas fa-key me-1"></i>Code: <?php echo htmlspecialchars($dispCode); ?></span>
-                                                                        <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-decoration-none" title="Copy group code" onclick="navigator.clipboard?.writeText('<?php echo htmlspecialchars($dispCode, ENT_QUOTES); ?>');this.textContent='Copied!';setTimeout(()=>this.innerHTML='<i class=\'fas fa-copy\'></i>',1500);"><i class="fas fa-copy"></i></button>
-                                                                        <span class="text-muted ms-1">
-                                                                            <?php echo (int)$gm['duration_minutes']; ?> mins &middot;
-                                                                            <?php echo htmlspecialchars(formatExamSchedule($gm['availability_start']) . ' – ' . formatExamSchedule($gm['availability_end']) . ' WAT'); ?> &middot;
-                                                                            Calc: <?php echo !empty($gm['show_calculator']) ? 'ON' : 'OFF'; ?>
-                                                                        </span>
+                                                                        <div class="exam-group-title-row">
+                                                                            <strong class="exam-group-title"><i class="fas fa-layer-group me-1"></i><?php echo htmlspecialchars($gm['title']); ?></strong>
+                                                                            <span class="badge <?php echo $stBadge[0]; ?>"><?php echo $stBadge[1]; ?></span>
+                                                                            <span class="badge bg-dark user-select-all" title="Students enter this code in the Subject Code login box"><i class="fas fa-key me-1"></i><?php echo htmlspecialchars($dispCode); ?></span>
+                                                                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" aria-label="Copy group code" title="Copy group code" onclick="navigator.clipboard?.writeText('<?php echo htmlspecialchars($dispCode, ENT_QUOTES); ?>');this.innerHTML='<i class=\'fas fa-check\'></i>';setTimeout(()=>this.innerHTML='<i class=\'fas fa-copy\'></i>',1500);"><i class="fas fa-copy"></i></button>
+                                                                        </div>
+                                                                        <div class="exam-group-meta">
+                                                                            <span><i class="fas fa-clock"></i><?php echo (int)$gm['duration_minutes']; ?> minutes</span>
+                                                                            <span><i class="fas fa-calendar-alt"></i><?php echo htmlspecialchars(formatExamSchedule($gm['availability_start']) . ' – ' . formatExamSchedule($gm['availability_end']) . ' WAT'); ?></span>
+                                                                            <span><i class="fas fa-calculator"></i>Calculator <?php echo !empty($gm['show_calculator']) ? 'on' : 'off'; ?></span>
+                                                                        </div>
                                                                     </div>
-                                                                    <div class="d-flex gap-1 flex-wrap">
+                                                                    <div class="exam-group-actions">
                                                                         <form method="POST" class="d-inline">
                                                                             <input type="hidden" name="action" value="toggle_class_group_calc">
                                                                             <input type="hidden" name="group_id" value="<?php echo $gid; ?>">
@@ -1240,14 +1106,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                                                         <?php endif; ?>
                                                                     </div>
                                                                 </div>
-                                                                <div class="d-flex flex-wrap gap-2 align-items-center">
+                                                                <div class="exam-group-subjects">
                                                                     <?php foreach ($gSubjects as $gs): ?>
-                                                                        <div class="bg-white text-dark border rounded d-inline-flex align-items-center flex-wrap gap-2 py-1 px-2 small">
-                                                                            <strong><?php echo htmlspecialchars($gs['subject_name']); ?></strong>
-                                                                            <span class="text-muted">(<?php echo (int)$gs['group_question_count']; ?>Q)</span>
+                                                                        <div class="exam-group-subject">
+                                                                            <div class="exam-group-subject-info">
+                                                                                <strong><?php echo htmlspecialchars($gs['subject_name']); ?></strong>
+                                                                                <span class="text-muted small"><?php echo (int)$gs['group_question_count']; ?> questions</span>
+                                                                            </div>
                                                                             <?php $manageUrl = '../teacher/question_management.php?' . http_build_query(['exam_id'=>(int)$gs['exam_id'], 'class_id'=>(int)$gs['class_id'], 'subject_id'=>(int)$gs['subject_id']]); ?>
-                                                                            <a class="btn btn-sm btn-outline-primary py-0" href="<?php echo htmlspecialchars($manageUrl, ENT_QUOTES); ?>">View Questions</a>
-                                                                            <a class="btn btn-sm btn-primary py-0" href="<?php echo htmlspecialchars($manageUrl . '&tab=copy', ENT_QUOTES); ?>"><i class="fas fa-copy me-1"></i>Copy Questions</a>
+                                                                            <div class="exam-group-subject-actions">
+                                                                                <a class="btn btn-sm btn-outline-primary" href="<?php echo htmlspecialchars($manageUrl, ENT_QUOTES); ?>">Questions</a>
+                                                                                <a class="btn btn-sm btn-primary" href="<?php echo htmlspecialchars($manageUrl . '&tab=copy', ENT_QUOTES); ?>"><i class="fas fa-copy me-1"></i>Copy</a>
                                                                             <?php if (!$gLocked && count($gSubjects) > 2): ?>
                                                                                 <form method="POST" class="d-inline m-0 p-0">
                                                                                     <input type="hidden" name="action" value="ungroup_subject">
@@ -1256,10 +1125,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                                                                     <button type="submit" class="btn btn-link btn-sm text-danger p-0 ms-1" style="line-height:1;font-size:.75rem;text-decoration:none;" title="Move out of group">&times;</button>
                                                                                 </form>
                                                                             <?php endif; ?>
+                                                                            </div>
                                                                         </div>
                                                                     <?php endforeach; ?>
                                                                 </div>
-                                                            </div>
+                                                            </article>
                                                         <?php endforeach; ?>
                                                     </div>
                                                 <?php endforeach; ?>
@@ -1858,8 +1728,6 @@ document.addEventListener('DOMContentLoaded', function() {
                         console.error('Error loading subjects:', error);
                     });
             }
-            var form = this.closest('.result-component-form');
-            if (form) loadResultComponents(form);
         });
     });
 
@@ -1873,43 +1741,6 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    function loadResultComponents(form) {
-        var sessionSelect = form.querySelector('.result-session-select');
-        var componentSelect = document.getElementById(form.getAttribute('data-component-select'));
-        var sessionId = sessionSelect ? sessionSelect.value : '';
-        var currentComponent = form.getAttribute('data-current-component') || componentSelect.value || '';
-        componentSelect.innerHTML = '<option value="">Select result session first</option>';
-        componentSelect.disabled = true;
-        if (!sessionId) return;
-        var classSelect = form.querySelector('[name="class_id"]');
-        var classId = classSelect ? classSelect.value : '';
-        var url = 'exam_management.php?action=get_result_components&session_id=' + encodeURIComponent(sessionId);
-        if (classId) url += '&class_id=' + encodeURIComponent(classId);
-        fetch(url)
-            .then(function(response) { return response.json(); })
-            .then(function(components) {
-                componentSelect.innerHTML = '<option value="">Select component</option>';
-                components.forEach(function(component) {
-                    var option = document.createElement('option');
-                    option.value = component.value;
-                    option.textContent = component.label;
-                    componentSelect.appendChild(option);
-                });
-                if (currentComponent) componentSelect.value = currentComponent;
-                componentSelect.disabled = components.length === 0;
-                if (components.length === 0) componentSelect.innerHTML = '<option value="">No components configured</option>';
-                form.removeAttribute('data-current-component');
-            })
-            .catch(function() {
-                componentSelect.innerHTML = '<option value="">Could not load components</option>';
-            });
-    }
-
-    document.querySelectorAll('.result-component-form').forEach(function(form) {
-        var sessionSelect = form.querySelector('.result-session-select');
-        if (sessionSelect) sessionSelect.addEventListener('change', function() { loadResultComponents(form); });
-        loadResultComponents(form);
-    });
 });
 </script>
 

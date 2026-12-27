@@ -16,6 +16,10 @@ if (!in_array($role, ['student', 'admin', 'teacher'], true)) {
 
 $mysqli = getDBConnection();
 $groupAttemptId = (int)($_GET['group_attempt_id'] ?? 0);
+if ($role === 'teacher' && (!$mysqli || !groupExamTeacherCanViewAttempt($mysqli, $groupAttemptId, (int)getUserId()))) {
+    http_response_code(403);
+    exit('You are not allocated to this group exam.');
+}
 $data = ($mysqli && $groupAttemptId > 0)
     ? groupExamLoadReviewData($mysqli, $groupAttemptId, (int)getUserId(), in_array($role, ['admin', 'teacher'], true))
     : null;
