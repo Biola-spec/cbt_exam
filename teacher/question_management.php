@@ -2597,6 +2597,7 @@ MARKING SCHEME: Award 2 marks for each correct cause explained.</pre>
                                 </select>
                             </div>
                         </div>
+                        <div id="copyScopeNotice" class="alert alert-info small py-2" role="status" hidden></div>
 
                         <form method="POST" id="copyQuestionsForm" style="display:none;">
                             <input type="hidden" name="action" value="copy_questions">
@@ -2997,6 +2998,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const submitBtn = document.getElementById('copySubmitBtn');
     const selectAllBtn = document.getElementById('copySelectAllBtn');
     const clearAllBtn = document.getElementById('copyClearAllBtn');
+    const scopeNotice = document.getElementById('copyScopeNotice');
     if (!sourceSelect || !form) return;
 
     let loadedSources = false;
@@ -3032,7 +3034,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    async function fetchSources() {
+    async function fetchSources(allowFallback = true) {
         const request = ++listRequest;
         ++sourceRequest;
         currentQuestions = [];
@@ -3041,6 +3043,7 @@ document.addEventListener('DOMContentLoaded', function() {
         sourceSelect.innerHTML = '<option value="">Loading available exams…</option>';
         form.style.display = 'none';
         typeFilter.disabled = true;
+        scopeNotice.hidden = true;
         emptyState.style.display = 'block';
         emptyState.innerHTML = 'Choose a source exam above to preview and select questions.';
         try {
@@ -3048,15 +3051,29 @@ document.addEventListener('DOMContentLoaded', function() {
             const resp = await fetch(url, { credentials: 'same-origin' });
             const data = await resp.json();
             if (request !== listRequest) return;
-            const list = data.sources || [];
+            let list = data.sources || [];
+            if (!list.length && !includeOther.checked && allowFallback) {
+                const expandedResponse = await fetch(baseUrl + '&copy_action=list_sources&include_other_classes=1', { credentials: 'same-origin' });
+                const expandedData = await expandedResponse.json();
+                if (request !== listRequest) return;
+                list = expandedData.sources || [];
+                if (list.length) {
+                    includeOther.checked = true;
+                    scopeNotice.textContent = 'No other source exams were found in this class. Showing the same subject from other classes.';
+                    scopeNotice.hidden = false;
+                }
+            }
             if (!list.length) {
                 sourceSelect.innerHTML = '<option value="">No other exams found with questions for this subject</option>';
+                scopeNotice.textContent = 'No other question banks were found for this subject in the available classes.';
+                scopeNotice.hidden = false;
+                loadedSources = true;
                 return;
             }
             let opts = '<option value="">— Select source exam —</option>';
             list.forEach((s) => {
                 const count = Number(s.total_questions);
-                const label = s.exam_title + ' · ' + s.class_name + ' · ' + count + (count === 1 ? ' question' : ' questions');
+                const label = [s.exam_title, s.academic_session, s.class_name, count + (count === 1 ? ' question' : ' questions')].filter(Boolean).join(' · ');
                 opts += '<option value="' + s.exam_subject_id + '">' + esc(label) + '</option>';
             });
             sourceSelect.innerHTML = opts;
@@ -3140,7 +3157,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (copyTab) {
         copyTab.addEventListener('click', () => { if (!loadedSources) fetchSources(); });
     }
-    includeOther.addEventListener('change', () => { loadedSources = false; fetchSources(); });
+    includeOther.addEventListener('change', () => { loadedSources = false; fetchSources(false); });
     sourceSelect.addEventListener('change', () => loadSource(sourceSelect.value));
     typeFilter.addEventListener('change', renderRows);
     document.getElementById('copySkipDuplicates').addEventListener('change', () => {
