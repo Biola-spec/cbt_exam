@@ -20,6 +20,8 @@ $selected_class_id = isset($_GET['class_id']) ? (int)$_GET['class_id'] : 0;
 try {
     $mysqli = getDBConnection();
     ensureTheoryExamSchema($mysqli);
+    require_once __DIR__ . '/../includes/group_exams.php';
+    if (groupExamTablesReady($mysqli)) { groupExamFinalizeExpired($mysqli); }
     
     // Get current user ID and store in a variable to avoid pass by reference error
     $current_user_id = getUserId();
@@ -39,7 +41,7 @@ try {
     
     // Build the query based on whether a class is selected
     $sql = "SELECT ea.*, e.title as exam_title, c.name as class_name, c.marks_per_question, s.name as subject_name, u.full_name as student_name,
-            (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND COALESCE(q.question_type, 'objective') = 'objective') AS objective_questions,
+            CASE WHEN ea.group_attempt_id IS NOT NULL THEN ea.total_questions ELSE (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND COALESCE(q.question_type, 'objective') = 'objective') END AS objective_questions,
             (SELECT COALESCE(SUM(q.theory_marks), 0) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND q.question_type = 'theory') AS theory_total_marks,
             (SELECT COUNT(*) FROM student_answers sa JOIN questions q ON sa.question_id = q.id WHERE sa.attempt_id = ea.id AND q.question_type = 'theory' AND COALESCE(sa.answer_text, '') <> '' AND sa.marked_at IS NULL) AS unmarked_theory_count
             FROM exam_attempts ea

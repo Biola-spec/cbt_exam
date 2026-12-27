@@ -97,7 +97,7 @@ $stmt = $mysqli->prepare("SELECT SUM(CASE WHEN COALESCE(question_type, 'objectiv
 $stmt->bind_param("i", $exam_details['exam_subject_id']);
 $stmt->execute();
 $marks_summary = $stmt->get_result()->fetch_assoc();
-$objective_questions = (int)($marks_summary['objective_questions'] ?? $exam_details['total_questions']);
+$objective_questions = !empty($exam_details['group_attempt_id']) ? (int)$exam_details['total_questions'] : (int)($marks_summary['objective_questions'] ?? $exam_details['total_questions']);
 $theory_total_marks = (float)($marks_summary['theory_total_marks'] ?? 0);
 $max_possible_score = ($objective_questions * (float)$exam_details['marks_per_question']) + $theory_total_marks;
 if ($max_possible_score <= 0) {

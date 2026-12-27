@@ -1,6 +1,7 @@
 <?php
 require_once '../config/database.php';
 require_once '../config/session.php';
+require_once '../includes/group_exams.php';
 
 // Check if user is logged in and is a teacher or admin
 requireLogin();
@@ -18,13 +19,20 @@ try {
     // Get the current user ID and store in a variable to avoid pass by reference error
     $current_user_id = getUserId();
     $resitTeacherAccess = getUserRole() === 'admin' ? '1=1' : 'ta.teacher_id IS NOT NULL';
+    $groupReady = groupExamTablesReady($mysqli);
+    $groupExamSelect = $groupReady
+        ? ", (SELECT eg.id FROM exam_groups eg WHERE eg.exam_id = e.id LIMIT 1) AS group_id,
+             (SELECT eg.availability_start FROM exam_groups eg WHERE eg.exam_id = e.id LIMIT 1) AS group_start,
+             (SELECT eg.availability_end FROM exam_groups eg WHERE eg.exam_id = e.id LIMIT 1) AS group_end,
+             (SELECT eg.duration_minutes FROM exam_groups eg WHERE eg.exam_id = e.id LIMIT 1) AS group_duration"
+        : ", NULL AS group_id, NULL AS group_start, NULL AS group_end, NULL AS group_duration";
     
     $exam_id = isset($_GET['exam_id']) ? (int)$_GET['exam_id'] : 0;
     
     // Get distinct exams allocated to this teacher
     // We need to group by exam ID to prevent duplicates
     // Show both published and unpublished exams so teachers can work on them
-    $query = "SELECT DISTINCT e.id, e.title, e.description, e.is_published, e.published_at, e.created_by, e.created_at
+    $query = "SELECT DISTINCT e.id, e.title, e.description, e.is_published, e.published_at, e.created_by, e.created_at{$groupExamSelect}
               FROM exams e
               JOIN exam_subjects es ON e.id = es.exam_id
               LEFT JOIN teacher_allocations ta ON es.class_id = ta.class_id AND es.subject_id = ta.subject_id AND ta.teacher_id = ?
@@ -53,8 +61,14 @@ try {
     
     // For each exam, get the associated classes and subjects
     foreach ($allocated_exams as &$exam) {
+        $groupItemSelect = $groupReady
+            ? ", (SELECT egi.group_id FROM exam_group_items egi WHERE egi.exam_subject_id = es.id LIMIT 1) AS item_group_id,
+                 (SELECT eg_i.title FROM exam_group_items egi JOIN exam_groups eg_i ON eg_i.id = egi.group_id WHERE egi.exam_subject_id = es.id LIMIT 1) AS item_group_title,
+                 (SELECT egi.question_count FROM exam_group_items egi WHERE egi.exam_subject_id = es.id LIMIT 1) AS group_question_count,
+                 (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id = es.id AND COALESCE(q.question_type, 'objective') = 'objective') AS bank_objective_count"
+            : ", NULL AS item_group_id, NULL AS item_group_title, NULL AS group_question_count, 0 AS bank_objective_count";
         $stmt = $mysqli->prepare("SELECT DISTINCT es.id as exam_subject_id, c.id as class_id, c.name as class_name, s.id as subject_id, s.name as subject_name,
-                              es.is_published as subject_published, es.published_at as subject_published_at, es.show_calculator
+                              es.is_published as subject_published, es.published_at as subject_published_at, es.show_calculator{$groupItemSelect}
                               FROM exam_subjects es
                               JOIN classes c ON es.class_id = c.id
                               JOIN subjects s ON es.subject_id = s.id
@@ -185,10 +199,20 @@ function getQuestionCount($exam_subject_id) {
                                     <div class="card-body">
                                         <h5 class="card-title">
                                             <?php echo htmlspecialchars($exam['title']); ?>
-                                            <?php if (!$exam['is_published']): ?>
+                                            <?php if (!empty($exam['group_id'])): ?>
+                                                <span class="badge bg-primary ms-1"><i class="fas fa-layer-group me-1"></i>Group Exam</span>
+                                                <?php if (!empty($exam['group_duration'])): ?>
+                                                    <span class="badge bg-light text-dark border ms-1"><?php echo (int)$exam['group_duration']; ?> mins</span>
+                                                <?php endif; ?>
+                                            <?php elseif (!$exam['is_published']): ?>
                                                 <span class="badge bg-warning">Draft</span>
                                             <?php endif; ?>
                                         </h5>
+                                        <?php if (!empty($exam['group_id']) && !empty($exam['group_start']) && !empty($exam['group_end'])): ?>
+                                            <p class="small text-muted mb-2">
+                                                <i class="fas fa-calendar-alt me-1"></i>Auto window: <?php echo htmlspecialchars(formatExamSchedule($exam['group_start']) . ' – ' . formatExamSchedule($exam['group_end']) . ' WAT'); ?>
+                                            </p>
+                                        <?php endif; ?>
                                         
                                         <?php if (!empty($exam['subjects'])): ?>
                                             <div class="mb-3">
@@ -199,11 +223,20 @@ function getQuestionCount($exam_subject_id) {
                                                             <div>
                                                                 <strong><?php echo htmlspecialchars($subject['class_name']); ?></strong> - 
                                                                 <?php echo htmlspecialchars($subject['subject_name']); ?>
-                                                                 <?php if (!$subject['subject_published']): ?>
+                                                                <?php if (!empty($subject['item_group_id']) && !empty($subject['group_question_count'])): 
+                                                                    $objCount = (int)($subject['bank_objective_count'] ?? 0);
+                                                                    $targetCount = (int)$subject['group_question_count'];
+                                                                ?>
+                                                                    <span class="badge bg-primary ms-1"><i class="fas fa-layer-group me-1"></i><?php echo htmlspecialchars($subject['item_group_title'] ?: 'Group Exam'); ?></span>
+                                                                    <span class="badge <?php echo $objCount >= $targetCount ? 'bg-success' : 'bg-warning text-dark'; ?> ms-1">
+                                                                        <?php echo $objCount; ?> / <?php echo $targetCount; ?> obj. questions
+                                                                    </span>
+                                                                <?php elseif (!$subject['subject_published']): ?>
                                                                     <span class="badge bg-secondary">Not Published</span>
                                                                 <?php endif; ?>
                                                             </div>
                                                             <div class="d-flex align-items-center gap-3">
+                                                                <?php if (empty($subject['item_group_id'])): ?>
                                                                 <form method="POST" class="m-0 d-flex align-items-center">
                                                                     <input type="hidden" name="exam_subject_id" value="<?php echo $subject['exam_subject_id']; ?>">
                                                                     <input type="hidden" name="show_calculator" value="<?php echo $subject['show_calculator'] ? '0' : '1'; ?>">
@@ -216,8 +249,9 @@ function getQuestionCount($exam_subject_id) {
                                                                         <small class="ms-1 <?php echo $subject['show_calculator'] ? 'text-success' : 'text-muted'; ?>">Calc</small>
                                                                     </button>
                                                                 </form>
+                                                                <?php endif; ?>
 
-                                                                <?php if ($subject['subject_published']): ?>
+                                                                <?php if ($subject['subject_published'] || !empty($subject['item_group_id'])): ?>
                                                                     <a href="question_management.php?exam_id=<?php echo $exam['id']; ?>&class_id=<?php echo $subject['class_id']; ?>&subject_id=<?php echo $subject['subject_id']; ?>" 
                                                                        class="btn btn-primary btn-sm">
                                                                         <i class="fas fa-question-circle"></i> Manage

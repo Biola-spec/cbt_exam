@@ -1,6 +1,7 @@
 <?php
 require_once '../config/database.php';
 require_once '../config/session.php';
+require_once '../includes/group_exams.php';
 
 // Check if user is logged in and is an admin
 requireLogin();
@@ -15,10 +16,11 @@ $selected_exam_id = isset($_GET['exam_id']) ? (int)$_GET['exam_id'] : 0;
 
 try {
     $mysqli = getDBConnection();
+    if ($mysqli && groupExamTablesReady($mysqli)) { groupExamFinalizeExpired($mysqli); }
     
     // Build the query based on filters
     $sql = "SELECT ea.*, e.title as exam_title, c.name as class_name, s.name as subject_name, u.full_name as student_name, COALESCE(c.marks_per_question, 1) as marks_per_question,
-            (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND COALESCE(q.question_type, 'objective') = 'objective') AS objective_questions,
+            CASE WHEN ea.group_attempt_id IS NOT NULL THEN ea.total_questions ELSE (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND COALESCE(q.question_type, 'objective') = 'objective') END AS objective_questions,
             (SELECT COALESCE(SUM(q.theory_marks), 0) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND q.question_type = 'theory') AS theory_total_marks
             FROM exam_attempts ea
             JOIN exams e ON ea.exam_id = e.id

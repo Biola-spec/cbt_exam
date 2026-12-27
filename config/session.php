@@ -54,12 +54,12 @@ function isPublicExamSession(): bool {
     if (empty($_SESSION['public_exam_access'])) return false;
     $expiresAt = (int)($_SESSION['public_exam_access_expires_at'] ?? 0);
     if ($expiresAt <= time()) {
-        unset($_SESSION['user_id'], $_SESSION['email'], $_SESSION['full_name'], $_SESSION['role'], $_SESSION['subject_code'], $_SESSION['public_exam_access'], $_SESSION['public_exam_access_expires_at']);
+        unset($_SESSION['user_id'], $_SESSION['email'], $_SESSION['full_name'], $_SESSION['role'], $_SESSION['subject_code'], $_SESSION['group_code'], $_SESSION['group_exam_id'], $_SESSION['public_exam_access'], $_SESSION['public_exam_access_expires_at']);
         return false;
     }
     return ($_SESSION['role'] ?? null) === 'student'
         && isset($_SESSION['user_id'])
-        && !empty($_SESSION['subject_code']);
+        && (!empty($_SESSION['subject_code']) || (!empty($_SESSION['group_code']) && !empty($_SESSION['group_exam_id'])));
 }
 
 function isLoggedIn() {

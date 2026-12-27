@@ -61,7 +61,7 @@ function resultSheetLoad(mysqli $mysqli, int $studentId, int $examId): ?array {
     if (!$exam) return null;
 
     $stmt = $mysqli->prepare("SELECT es.id AS exam_subject_id, s.name AS subject_name, es.class_id,
-                ea.id AS attempt_id, ea.score, ea.submitted_at, c.marks_per_question,
+                ea.id AS attempt_id, ea.group_attempt_id, ea.total_questions, ea.score, ea.submitted_at, c.marks_per_question,
                 stats.objective_count, stats.theory_total,
                 COALESCE(pending.pending_count, 0) AS pending_theory
             FROM exam_subjects es
@@ -98,7 +98,8 @@ function resultSheetLoad(mysqli $mysqli, int $studentId, int $examId): ?array {
     foreach ($subjects as &$subject) {
         $subject['status'] = 'No result';
         $subject['score_released'] = false;
-        $subject['max_score'] = ((int)($subject['objective_count'] ?? 0) * (float)$subject['marks_per_question']) + (float)($subject['theory_total'] ?? 0);
+        $effectiveObjCount = !empty($subject['group_attempt_id']) ? (int)($subject['total_questions'] ?? 0) : (int)($subject['objective_count'] ?? 0);
+        $subject['max_score'] = ($effectiveObjCount * (float)$subject['marks_per_question']) + (float)($subject['theory_total'] ?? 0);
         $subject['percentage'] = null; $subject['grade'] = null;
         if (empty($subject['attempt_id'])) { $allReleased = false; continue; }
         $taken++;

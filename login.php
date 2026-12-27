@@ -1,6 +1,7 @@
 <?php
 require_once 'config/session.php';
 require_once 'config/database.php';
+require_once 'includes/group_exams.php';
 
 // Prevent browser caching
 header("Cache-Control: no-cache, no-store, must-revalidate"); // HTTP 1.1
@@ -40,6 +41,22 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         } elseif ($subject_code !== '' && $password !== '') {
             $error = 'Choose one option: use a subject code for a published exam, or use your admin-issued password for the dashboard.';
         } elseif ($subject_code !== '') {
+            $groupAuth = ($mysqliLogin = getDBConnection()) ? groupExamAuthenticateByCode($mysqliLogin, $email, $subject_code) : null;
+            if ($groupAuth) {
+                $_SESSION = [];
+                session_regenerate_id(true);
+                $_SESSION['user_id'] = (int)$groupAuth['id'];
+                $_SESSION['email'] = $groupAuth['email'];
+                $_SESSION['full_name'] = $groupAuth['full_name'];
+                $_SESSION['role'] = 'student';
+                $_SESSION['group_code'] = $groupAuth['group_code'];
+                $_SESSION['group_exam_id'] = (int)$groupAuth['group_id'];
+                $_SESSION['public_exam_access'] = true;
+                $_SESSION['public_exam_access_expires_at'] = time() + (8 * 60 * 60);
+                unset($_SESSION['school_name'], $_SESSION['school_logo']);
+                header('Location: student/public_exams.php');
+                exit();
+            }
             $user = authenticateStudentWithSubjectCode($email, $subject_code);
             if ($user) {
                 // A shared browser may still contain the previous student's
@@ -57,7 +74,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 header('Location: student/public_exams.php');
                 exit();
             }
-            $error = 'We could not find a published exam for that Gmail address and subject code.';
+            if (isStudentSubjectCodeGrouped($email, $subject_code)) {
+                $error = 'This subject is part of a group exam for your class. Sign in with your Gmail address and password to take it together in tabs on your dashboard.';
+            } else {
+                $error = 'We could not find a published exam for that Gmail address and subject code.';
+            }
         } elseif ($password !== '') {
             $user = authenticateStudentWithPassword($email, $password);
             if ($user) {
@@ -139,6 +160,7 @@ function authenticateStudentWithSubjectCode($email, $subject_code) {
         JOIN exams e ON e.id = es.exam_id AND e.is_published = 1
         WHERE u.email = ? AND u.role = 'student' AND u.is_active=1 AND u.class_id IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM entrance_exams ee WHERE ee.exam_subject_id=es.id)
+          AND NOT EXISTS (SELECT 1 FROM exam_group_items egi_block WHERE egi_block.exam_subject_id=es.id)
         LIMIT 1");
     if (!$stmt) return false;
     $stmt->bind_param('ss', $subject_code, $email);
@@ -146,6 +168,25 @@ function authenticateStudentWithSubjectCode($email, $subject_code) {
     $user = $stmt->get_result()->fetch_assoc() ?: false;
     $stmt->close();
     return $user;
+}
+
+function isStudentSubjectCodeGrouped(string $email, string $subject_code): bool {
+    $email = strtolower(trim($email));
+    $mysqli = getDBConnection();
+    if (!$mysqli || !groupExamTablesReady($mysqli)) return false;
+    $stmt = $mysqli->prepare("SELECT 1
+        FROM users u
+        JOIN subjects s ON s.subject_code = ?
+        JOIN exam_subjects es ON es.subject_id = s.id AND es.class_id = u.class_id
+        JOIN exam_group_items egi ON egi.exam_subject_id = es.id
+        WHERE u.email = ? AND u.role = 'student' AND u.is_active = 1
+        LIMIT 1");
+    if (!$stmt) return false;
+    $stmt->bind_param('ss', $subject_code, $email);
+    $stmt->execute();
+    $exists = (bool)$stmt->get_result()->fetch_row();
+    $stmt->close();
+    return $exists;
 }
 
 function authenticateStudentWithPassword(string $email, string $password) {
@@ -269,10 +310,10 @@ $body_class = 'login-page-bg';
                                 </div>
                             </div>
                             <div class="mb-3">
-                                <label for="subject_code" class="form-label">Subject Code (exam access only)</label>
+                                <label for="subject_code" class="form-label">Subject Code or Group Code (exam access only)</label>
                                 <div class="input-group">
                                     <span class="input-group-text"><i class="fas fa-book"></i></span>
-                                    <input type="text" class="form-control" id="subject_code" name="subject_code" placeholder="Optional: enter subject code" autocomplete="off" readonly>
+                                    <input type="text" class="form-control" id="subject_code" name="subject_code" placeholder="Optional: enter subject or group code" autocomplete="off" readonly>
                                 </div>
                                 <div class="form-text"><?php echo $student_exam_access_mode ? 'This opens only the published exam assigned to your class for this subject.' : 'Use a subject code to access its published exam. Leave it blank and enter your admin-issued password to open your dashboard.'; ?></div>
                             </div>

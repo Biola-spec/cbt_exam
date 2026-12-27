@@ -2,6 +2,7 @@
 require_once '../config/database.php';
 require_once '../config/session.php'; // Added this to ensure session functions are available
 require_once '../includes/exam_schedule.php';
+require_once '../includes/group_exams.php';
 
 $public_exam_access = isPublicExamSession();
 if ((!$public_exam_access && !isLoggedIn()) || getUserRole() !== 'student') {
@@ -117,6 +118,12 @@ try {
     $exam_subject_id = isset($_GET['exam_subject_id']) ? (int)$_GET['exam_subject_id'] : 0;
     if (!$exam_subject_id) {
         header('Location: ' . ($public_exam_access ? 'public_exams.php' : 'dashboard.php?tab=available'));
+        exit();
+    }
+
+    if (groupExamIsSubjectGrouped($mysqli, $exam_subject_id)) {
+        http_response_code(403);
+        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Group Exam Required</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head><body class="bg-light"><main class="container py-5"><div class="card mx-auto shadow-sm" style="max-width:560px"><div class="card-body p-4"><h1 class="h4 mb-3">Grouped Exam Subject</h1><div class="alert alert-warning mb-4">This subject belongs to a group exam and cannot be taken individually. Please open it from your Student Dashboard under <strong>Group Exams</strong>.</div><a class="btn btn-primary" href="dashboard.php?tab=available">Go to Available Exams</a></div></div></main></body></html>';
         exit();
     }
     

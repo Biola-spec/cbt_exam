@@ -42,7 +42,7 @@ function sanitizeHtml($text) {
 // Function to get detailed exam results for printing
 function getExamDetails($mysqli, $attempt_id, $user_id, $user_role) {
     if ($user_role === 'student') {
-        $stmt = $mysqli->prepare("SELECT ea.score, ea.total_questions, ea.submitted_at, ea.exam_subject_id,
+        $stmt = $mysqli->prepare("SELECT ea.score, ea.total_questions, ea.group_attempt_id, ea.submitted_at, ea.exam_subject_id,
                               e.title as exam_title, e.is_published AS exam_published, es.is_published AS subject_published,
                               c.name as class_name, s.name as subject_name,
                               es.time_limit, c.marks_per_question, u.passport, u.full_name as student_name,
@@ -56,7 +56,7 @@ function getExamDetails($mysqli, $attempt_id, $user_id, $user_role) {
                               WHERE ea.id = ? AND ea.student_id = ?");
         $stmt->bind_param("ii", $attempt_id, $user_id);
     } else {
-        $stmt = $mysqli->prepare("SELECT ea.score, ea.total_questions, ea.submitted_at, ea.exam_subject_id,
+        $stmt = $mysqli->prepare("SELECT ea.score, ea.total_questions, ea.group_attempt_id, ea.submitted_at, ea.exam_subject_id,
                               e.title as exam_title, e.is_published AS exam_published, es.is_published AS subject_published,
                               c.name as class_name, s.name as subject_name,
                               es.time_limit, c.marks_per_question, u.passport, u.full_name as student_name,
@@ -117,7 +117,7 @@ $stmt = $mysqli->prepare("SELECT SUM(CASE WHEN COALESCE(question_type, 'objectiv
 $stmt->bind_param("i", $exam_details['exam_subject_id']);
 $stmt->execute();
 $marks_summary = $stmt->get_result()->fetch_assoc();
-$objective_questions = (int)($marks_summary['objective_questions'] ?? $exam_details['total_questions']);
+$objective_questions = !empty($exam_details['group_attempt_id']) ? (int)$exam_details['total_questions'] : (int)($marks_summary['objective_questions'] ?? $exam_details['total_questions']);
 $theory_total_marks = (float)($marks_summary['theory_total_marks'] ?? 0);
 $max_possible_score = ($objective_questions * (float)$exam_details['marks_per_question']) + $theory_total_marks;
 

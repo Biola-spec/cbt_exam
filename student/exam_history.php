@@ -1,6 +1,7 @@
 <?php
 require_once '../config/database.php';
 require_once '../config/session.php';
+require_once '../includes/group_exams.php';
 
 $message = '';
 $exam_history = [];
@@ -8,6 +9,7 @@ $exam_history = [];
 try {
     $mysqli = getDBConnection();
     ensureTheoryExamSchema($mysqli);
+    if (groupExamTablesReady($mysqli)) { groupExamFinalizeExpired($mysqli, (int)getUserId()); }
     
     // Get current user ID and store in a variable to avoid pass by reference error
     $current_user_id = getUserId();
@@ -17,7 +19,7 @@ try {
     $stmt = $mysqli->prepare("SELECT ea.id as attempt_id, ea.score, ea.total_questions, ea.submitted_at, 
                           e.title as exam_title, e.is_published AS exam_published, es.is_published AS subject_published,
                           c.name as class_name, s.name as subject_name, es.time_limit, c.marks_per_question,
-                          (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND COALESCE(q.question_type, 'objective') = 'objective') AS objective_questions,
+                          CASE WHEN ea.group_attempt_id IS NOT NULL THEN ea.total_questions ELSE (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND COALESCE(q.question_type, 'objective') = 'objective') END AS objective_questions,
                           (SELECT COALESCE(SUM(q.theory_marks), 0) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND q.question_type = 'theory') AS theory_total_marks,
                           (SELECT COUNT(*) FROM student_answers sa JOIN questions q ON sa.question_id = q.id WHERE sa.attempt_id = ea.id AND q.question_type = 'theory' AND COALESCE(sa.answer_text, '') <> '' AND sa.marked_at IS NULL) AS pending_theory
                           FROM exam_attempts ea

@@ -1,10 +1,12 @@
 <?php
 require_once '../includes/results_sheet.php';
+require_once '../includes/group_exams.php';
 $result_exams = [];
 $results_error = '';
 try {
     $mysqli = getDBConnection();
     if (!$mysqli) throw new RuntimeException('Database connection failed.');
+    if (groupExamTablesReady($mysqli)) { groupExamFinalizeExpired($mysqli, (int)getUserId()); }
     $result_exams = resultSheetExamList($mysqli, (int)getUserId());
 } catch (Throwable $e) {
     $results_error = 'Results are temporarily unavailable.';

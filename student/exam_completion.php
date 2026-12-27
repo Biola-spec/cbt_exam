@@ -73,8 +73,8 @@ try {
     $stmt->execute();
     $result = $stmt->get_result();
     $question_stats = $result->fetch_assoc();
-    $total_questions = $question_stats['total'];
-    $objective_questions = (int)($question_stats['objective_total'] ?? $total_questions);
+    $total_questions = !empty($attempt['group_attempt_id']) ? (int)$attempt['total_questions'] : $question_stats['total'];
+    $objective_questions = !empty($attempt['group_attempt_id']) ? (int)$attempt['total_questions'] : (int)($question_stats['objective_total'] ?? $total_questions);
     $theory_total_marks = (float)($question_stats['theory_total_marks'] ?? 0);
 
     // Get student answer statistics

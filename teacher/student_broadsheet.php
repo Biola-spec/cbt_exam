@@ -1,6 +1,7 @@
 <?php
 require_once '../config/database.php';
 require_once '../config/session.php';
+require_once '../includes/group_exams.php';
 
 requireLogin();
 if (!in_array(getUserRole(), ['teacher', 'admin'])) {
@@ -9,6 +10,7 @@ if (!in_array(getUserRole(), ['teacher', 'admin'])) {
 }
 
 $mysqli = getDBConnection();
+if ($mysqli && groupExamTablesReady($mysqli)) { groupExamFinalizeExpired($mysqli); }
 $current_user_id = (int)getUserId();
 $user_role = getUserRole();
 $resit_table_check = $mysqli->query("SHOW TABLES LIKE 'resit_requests'");
@@ -262,9 +264,9 @@ try {
                                               ELSE ea.score END AS score,
                                          ea.total_questions, ea.submitted_at,
                                          c.marks_per_question,
-                                         (SELECT COUNT(*) FROM questions q
+                                         CASE WHEN ea.group_attempt_id IS NOT NULL THEN ea.total_questions ELSE (SELECT COUNT(*) FROM questions q
                                           WHERE q.exam_subject_id = ea.exam_subject_id
-                                            AND COALESCE(q.question_type, 'objective') = 'objective') AS objective_questions,
+                                            AND COALESCE(q.question_type, 'objective') = 'objective') END AS objective_questions,
                                          (SELECT COALESCE(SUM(q.theory_marks), 0) FROM questions q
                                           WHERE q.exam_subject_id = ea.exam_subject_id
                                             AND q.question_type = 'theory') AS theory_total_marks
@@ -312,9 +314,9 @@ try {
 
             $stmt = $mysqli->prepare("SELECT rr.id AS request_id, ea.id AS attempt_id, ea.student_id, ea.score AS stored_score,
                                              ea.total_questions, ea.submitted_at, c.marks_per_question,
-                                             (SELECT COUNT(*) FROM questions q
+                                             CASE WHEN ea.group_attempt_id IS NOT NULL THEN ea.total_questions ELSE (SELECT COUNT(*) FROM questions q
                                               WHERE q.exam_subject_id=ea.exam_subject_id
-                                                AND COALESCE(q.question_type,'objective')='objective') AS objective_questions,
+                                                AND COALESCE(q.question_type,'objective')='objective') END AS objective_questions,
                                              (SELECT COALESCE(SUM(q.theory_marks),0) FROM questions q
                                               WHERE q.exam_subject_id=ea.exam_subject_id
                                                 AND q.question_type='theory') AS theory_total_marks,

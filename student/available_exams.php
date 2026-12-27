@@ -2,11 +2,74 @@
 require_once '../config/database.php';
 require_once '../config/session.php'; // Added this to ensure session functions are available
 require_once '../includes/exam_schedule.php';
+require_once '../includes/group_exams.php';
 
 $public_exam_access = isPublicExamSession();
 if ((!$public_exam_access && !isLoggedIn()) || getUserRole() !== 'student') {
     header('Location: ../login.php');
     exit();
+}
+
+if ($public_exam_access && groupExamIsGroupCodeSession()) {
+    $db = getDBConnection();
+    $studentId = (int)getUserId();
+    $scopedGroupId = groupExamSessionGroupId();
+    $allGroups = ($db && groupExamTablesReady($db)) ? groupExamListForStudent($db, $studentId) : [];
+    $scopedGroups = array_values(array_filter($allGroups, static fn($g) => (int)$g['id'] === $scopedGroupId));
+    if (!$scopedGroups) {
+        echo '<div class="alert alert-warning">This group exam is not available for your account or class.</div>';
+        return;
+    }
+    foreach ($scopedGroups as $grp):
+        $uiStatus = $grp['ui_status'];
+        $statusBadge = match ($uiStatus) {
+            'completed' => ['bg-success', ($grp['attempt_status'] === 'auto_submitted' ? 'Auto-submitted' : 'Completed')],
+            'in_progress' => ['bg-warning text-dark', 'In Progress'],
+            'available' => ['bg-primary', 'Open Now'],
+            'upcoming' => ['bg-info text-dark', 'Upcoming'],
+            'closed' => ['bg-secondary', 'Closed'],
+            'preparing' => ['bg-warning text-dark', 'Preparing Questions'],
+            default => ['bg-secondary', 'Paused'],
+        };
+        $subjectNames = array_map(static fn($it) => $it['subject_name'] . ' (' . (int)$it['question_count'] . 'Q)', $grp['items']);
+    ?>
+    <div class="card shadow-sm <?php echo $uiStatus === 'completed' ? 'border-success' : ($uiStatus === 'in_progress' ? 'border-warning' : 'border-primary'); ?>">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                <h4 class="card-title mb-0 fw-bold"><?php echo htmlspecialchars($grp['title']); ?></h4>
+                <span class="badge <?php echo $statusBadge[0]; ?>"><?php echo htmlspecialchars($statusBadge[1]); ?></span>
+            </div>
+            <p class="text-muted mb-2">
+                <i class="fas fa-users me-1"></i><?php echo htmlspecialchars($grp['class_name']); ?>
+                &middot; <i class="fas fa-clock ms-1 me-1"></i><?php echo (int)$grp['duration_minutes']; ?> minutes shared timer
+                <?php if (!empty($grp['show_calculator'])): ?>&middot; <i class="fas fa-calculator ms-1 me-1 text-primary"></i>Scientific Calculator<?php endif; ?>
+            </p>
+            <div class="d-flex flex-wrap gap-1 mb-3">
+                <?php foreach ($subjectNames as $sn): ?><span class="badge bg-light text-dark border"><?php echo htmlspecialchars($sn); ?></span><?php endforeach; ?>
+            </div>
+            <p class="small text-muted mb-3"><i class="fas fa-calendar-alt me-1"></i><?php echo htmlspecialchars(formatExamSchedule($grp['availability_start']) . ' – ' . formatExamSchedule($grp['availability_end']) . ' WAT'); ?></p>
+            <?php if ($uiStatus === 'completed'): ?>
+                <div class="d-flex gap-2 flex-wrap">
+                    <a href="group_exam_completion.php?group_attempt_id=<?php echo (int)$grp['group_attempt_id']; ?>" class="btn btn-success btn-lg"><i class="fas fa-poll me-1"></i>View Score &amp; PDF</a>
+                    <a href="group_exam_review.php?group_attempt_id=<?php echo (int)$grp['group_attempt_id']; ?>" class="btn btn-outline-primary btn-lg"><i class="fas fa-list-check me-1"></i>View Q&amp;A</a>
+                </div>
+            <?php elseif ($uiStatus === 'in_progress'): ?>
+                <a href="take_group_exam.php?group_id=<?php echo (int)$grp['id']; ?>" class="btn btn-warning btn-lg fw-semibold"><i class="fas fa-play me-1"></i>Continue Group Exam</a>
+            <?php elseif ($uiStatus === 'available'): ?>
+                <a href="take_group_exam.php?group_id=<?php echo (int)$grp['id']; ?>" class="btn btn-primary btn-lg fw-semibold"><i class="fas fa-play me-1"></i>Start Group Exam</a>
+            <?php elseif ($uiStatus === 'upcoming'): ?>
+                <button type="button" class="btn btn-outline-secondary btn-lg" disabled><i class="fas fa-lock me-1"></i>Opens <?php echo htmlspecialchars(formatExamSchedule($grp['availability_start'])); ?> WAT</button>
+            <?php elseif ($uiStatus === 'preparing'): ?>
+                <button type="button" class="btn btn-outline-warning text-dark btn-lg" disabled><i class="fas fa-hourglass-half me-1"></i>Preparing questions (<?php echo htmlspecialchars(implode(', ', $grp['unready_subjects'])); ?>)</button>
+            <?php elseif ($uiStatus === 'paused'): ?>
+                <button type="button" class="btn btn-outline-secondary btn-lg" disabled><i class="fas fa-pause me-1"></i>Paused by administrator</button>
+            <?php else: ?>
+                <button type="button" class="btn btn-outline-secondary btn-lg" disabled><i class="fas fa-lock me-1"></i>Group exam window closed</button>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php endforeach;
+    return;
 }
 
 if (!$public_exam_access) {
@@ -32,10 +95,100 @@ if (!$public_exam_access) {
         echo '<a class="btn btn-outline-primary" href="dashboard.php?tab=results">View examination results</a>';
         return;
     }
-    ?>
+    $student_groups = groupExamTablesReady($db) ? groupExamListForStudent($db, $candidateId) : [];
+    if ($student_groups): ?>
+        <div class="mb-4">
+            <h5 class="mb-3"><i class="fas fa-layer-group me-2 text-primary"></i>Group Exams</h5>
+            <div class="row g-3">
+                <?php foreach ($student_groups as $grp):
+                    $uiStatus = $grp['ui_status'];
+                    $statusBadge = match ($uiStatus) {
+                        'completed' => ['bg-success', ($grp['attempt_status'] === 'auto_submitted' ? 'Auto-submitted' : 'Completed')],
+                        'in_progress' => ['bg-warning text-dark', 'In Progress'],
+                        'available' => ['bg-primary', 'Open Now'],
+                        'upcoming' => ['bg-info text-dark', 'Upcoming'],
+                        'closed' => ['bg-secondary', 'Closed'],
+                        'preparing' => ['bg-warning text-dark', 'Preparing Questions'],
+                        default => ['bg-secondary', 'Paused'],
+                    };
+                    $subjectNames = array_map(static fn($it) => $it['subject_name'] . ' (' . (int)$it['question_count'] . 'Q)', $grp['items']);
+                ?>
+                <div class="col-md-6">
+                    <div class="card h-100 shadow-sm <?php echo $uiStatus === 'completed' ? 'border-success' : ($uiStatus === 'in_progress' ? 'border-warning' : 'border-primary'); ?>">
+                        <div class="card-body d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <h5 class="card-title mb-0 fw-bold"><?php echo htmlspecialchars($grp['title']); ?></h5>
+                                <span class="badge <?php echo $statusBadge[0]; ?>"><?php echo htmlspecialchars($statusBadge[1]); ?></span>
+                            </div>
+                            <p class="small text-muted mb-2">
+                                <i class="fas fa-users me-1"></i><?php echo htmlspecialchars($grp['class_name']); ?>
+                                &middot; <i class="fas fa-clock ms-1 me-1"></i><?php echo (int)$grp['duration_minutes']; ?> minutes shared timer
+                                <?php if (!empty($grp['show_calculator'])): ?>
+                                    &middot; <i class="fas fa-calculator ms-1 me-1 text-primary" title="Scientific calculator enabled"></i>Calc
+                                <?php endif; ?>
+                            </p>
+                            <div class="mb-2">
+                                <span class="small fw-semibold text-secondary d-block mb-1">
+                                    <?php echo (int)$grp['subject_count']; ?> subjects &middot; <?php echo (int)$grp['total_questions']; ?> total questions:
+                                </span>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <?php foreach ($subjectNames as $sn): ?>
+                                        <span class="badge bg-light text-dark border"><?php echo htmlspecialchars($sn); ?></span>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                            <p class="small text-muted mb-3">
+                                <i class="fas fa-calendar-alt me-1"></i><?php echo htmlspecialchars(formatExamSchedule($grp['availability_start']) . ' – ' . formatExamSchedule($grp['availability_end']) . ' WAT'); ?>
+                            </p>
+                            <?php if (!empty($grp['description'])): ?>
+                                <p class="small mb-3"><?php echo htmlspecialchars($grp['description']); ?></p>
+                            <?php endif; ?>
+                            <div class="mt-auto">
+                                <?php if ($uiStatus === 'completed'): ?>
+                                    <div class="d-flex gap-2">
+                                        <a href="group_exam_completion.php?group_attempt_id=<?php echo (int)$grp['group_attempt_id']; ?>" class="btn btn-success flex-grow-1">
+                                            <i class="fas fa-poll me-1"></i>View Score &amp; PDF
+                                        </a>
+                                        <a href="group_exam_review.php?group_attempt_id=<?php echo (int)$grp['group_attempt_id']; ?>" class="btn btn-outline-primary">
+                                            <i class="fas fa-list-check me-1"></i>Q&amp;A
+                                        </a>
+                                    </div>
+                                <?php elseif ($uiStatus === 'in_progress'): ?>
+                                    <a href="take_group_exam.php?group_id=<?php echo (int)$grp['id']; ?>" class="btn btn-warning w-100 fw-semibold">
+                                        <i class="fas fa-play me-1"></i>Continue Group Exam
+                                    </a>
+                                <?php elseif ($uiStatus === 'available'): ?>
+                                    <a href="take_group_exam.php?group_id=<?php echo (int)$grp['id']; ?>" class="btn btn-primary w-100 fw-semibold">
+                                        <i class="fas fa-play me-1"></i>Start Group Exam
+                                    </a>
+                                <?php elseif ($uiStatus === 'upcoming'): ?>
+                                    <button type="button" class="btn btn-outline-secondary w-100" disabled>
+                                        <i class="fas fa-lock me-1"></i>Opens <?php echo htmlspecialchars(formatExamSchedule($grp['availability_start'])); ?> WAT
+                                    </button>
+                                <?php elseif ($uiStatus === 'preparing'): ?>
+                                    <button type="button" class="btn btn-outline-warning text-dark w-100" disabled>
+                                        <i class="fas fa-hourglass-half me-1"></i>Preparing questions (<?php echo htmlspecialchars(implode(', ', $grp['unready_subjects'])); ?>)
+                                    </button>
+                                <?php elseif ($uiStatus === 'paused'): ?>
+                                    <button type="button" class="btn btn-outline-secondary w-100" disabled>
+                                        <i class="fas fa-pause me-1"></i>Paused by administrator
+                                    </button>
+                                <?php else: ?>
+                                    <button type="button" class="btn btn-outline-secondary w-100" disabled>
+                                        <i class="fas fa-lock me-1"></i>Group exam window closed
+                                    </button>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    <?php endif; ?>
     <div class="alert alert-primary border-0 shadow-sm p-4">
-        <h5 class="alert-heading"><i class="fas fa-lock me-2"></i>No subject exam selected</h5>
-        <p class="mb-3">Your dashboard is open. To start an exam, enter the subject code provided for that published subject.</p>
+        <h5 class="alert-heading"><i class="fas fa-lock me-2"></i>Individual subject exam</h5>
+        <p class="mb-3">To start a single (non-grouped) subject exam, enter the subject code provided for that published subject.</p>
         <a class="btn btn-primary" href="../login.php?exam_access=1"><i class="fas fa-key me-2"></i>Enter Subject Code</a>
     </div>
     <?php
@@ -124,6 +277,7 @@ try {
                AND es.class_id = ?
                " . $student_subject_filter . "
                AND NOT EXISTS (SELECT 1 FROM entrance_exams entrance_filter WHERE entrance_filter.exam_subject_id=es.id)
+               AND NOT EXISTS (SELECT 1 FROM exam_group_items group_filter WHERE group_filter.exam_subject_id=es.id)
                ORDER BY e.published_at DESC";
 
     $stmt = $mysqli->prepare($query);

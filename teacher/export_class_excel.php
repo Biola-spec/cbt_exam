@@ -1,6 +1,7 @@
 <?php
 require_once '../config/database.php';
 require_once '../config/session.php';
+require_once '../includes/group_exams.php';
 
 // Check if user is logged in and is a teacher or admin
 requireLogin();
@@ -25,6 +26,7 @@ try {
         die("Error: Database connection failed.");
     }
     ensureTheoryExamSchema($mysqli);
+    if (groupExamTablesReady($mysqli)) { groupExamFinalizeExpired($mysqli); }
     
     $current_user_id = getUserId();
     
@@ -122,7 +124,7 @@ try {
             
             if ($exam_id > 0) {
                 $sql_att = "SELECT ea.score, ea.total_questions, c.marks_per_question, ea.submitted_at, ea.exam_subject_id,
-                                  (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND COALESCE(q.question_type, 'objective') = 'objective') AS objective_questions,
+                                  CASE WHEN ea.group_attempt_id IS NOT NULL THEN ea.total_questions ELSE (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND COALESCE(q.question_type, 'objective') = 'objective') END AS objective_questions,
                                   (SELECT COALESCE(SUM(q.theory_marks), 0) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND q.question_type = 'theory') AS theory_total_marks
                             FROM exam_attempts ea
                             JOIN exam_subjects es ON ea.exam_subject_id = es.id
@@ -133,7 +135,7 @@ try {
                 $stmt->bind_param("iiii", $stu_id, $class_id, $sub_id, $exam_id);
             } else {
                 $sql_att = "SELECT ea.score, ea.total_questions, c.marks_per_question, ea.submitted_at, ea.exam_subject_id,
-                                  (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND COALESCE(q.question_type, 'objective') = 'objective') AS objective_questions,
+                                  CASE WHEN ea.group_attempt_id IS NOT NULL THEN ea.total_questions ELSE (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND COALESCE(q.question_type, 'objective') = 'objective') END AS objective_questions,
                                   (SELECT COALESCE(SUM(q.theory_marks), 0) FROM questions q WHERE q.exam_subject_id = ea.exam_subject_id AND q.question_type = 'theory') AS theory_total_marks
                             FROM exam_attempts ea
                             JOIN exam_subjects es ON ea.exam_subject_id = es.id
