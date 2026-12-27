@@ -739,10 +739,10 @@ $clientState = [
             right: 20px;
             bottom: 86px;
             z-index: 1050;
-            width: min(352px, calc(100vw - 24px));
-            max-height: calc(100dvh - 104px);
-            overflow-y: auto;
-            border-radius: 22px;
+            width: min(320px, calc(100vw - 24px));
+            max-height: calc(100dvh - 96px);
+            overflow: hidden;
+            border-radius: 18px;
             background: linear-gradient(180deg, #131b2e 0%, #0d1321 100%);
             border: 1px solid rgba(255, 255, 255, 0.14);
             box-shadow: var(--shadow-lg);
@@ -762,7 +762,7 @@ $clientState = [
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 0.72rem 1rem;
+            padding: 0.5rem 0.75rem;
             background: rgba(255, 255, 255, 0.05);
             border-bottom: 1px solid rgba(255, 255, 255, 0.08);
             cursor: grab;
@@ -771,9 +771,9 @@ $clientState = [
         }
         .calc-handle:active { cursor: grabbing; }
         .calc-screen {
-            margin: 0.85rem 0.9rem 0.7rem;
-            padding: 0.7rem 0.95rem;
-            border-radius: 14px;
+            margin: 0.55rem 0.7rem 0.45rem;
+            padding: 0.42rem 0.7rem;
+            border-radius: 11px;
             background: #070b14;
             border: 1px solid rgba(148, 163, 184, 0.22);
             box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.45);
@@ -789,7 +789,7 @@ $clientState = [
         }
         .calc-main-val {
             font-family: 'JetBrains Mono', monospace;
-            font-size: clamp(1.35rem, 5vw, 1.75rem);
+            font-size: clamp(1.2rem, 4vw, 1.5rem);
             font-weight: 700;
             color: #5eead4;
             text-align: right;
@@ -801,7 +801,7 @@ $clientState = [
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 0 0.9rem 0.65rem;
+            padding: 0 0.7rem 0.45rem;
         }
         .calc-mode-pill {
             border: 1px solid rgba(96, 165, 250, 0.45);
@@ -813,19 +813,19 @@ $clientState = [
             padding: 0.18rem 0.62rem;
             cursor: pointer;
         }
-        .calc-status { font-size: 0.72rem; color: #94a3b8; }
+        .calc-status { font-size: 0.67rem; color: #94a3b8; }
         .calc-grid {
             display: grid;
             grid-template-columns: repeat(5, 1fr);
-            gap: 0.42rem;
-            padding: 0 0.9rem 0.95rem;
+            gap: 0.32rem;
+            padding: 0 0.7rem 0.65rem;
         }
         .calc-key {
-            height: clamp(40px, 6.2vh, 46px);
+            height: clamp(34px, 4.8vh, 40px);
             border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 12px;
+            border-radius: 9px;
             font-family: 'Plus Jakarta Sans', sans-serif;
-            font-size: clamp(0.8rem, 2.6vw, 0.92rem);
+            font-size: clamp(0.74rem, 2.2vw, 0.84rem);
             font-weight: 700;
             color: #f1f5f9;
             background: rgba(255, 255, 255, 0.08);
@@ -866,20 +866,28 @@ $clientState = [
             .opt-card { padding: 0.8rem 0.85rem; gap: 0.7rem; }
             .opt-key { flex: 0 0 34px; width: 34px; height: 34px; }
             .q-footer { display: none; }
-            /* Mobile bottom-sheet calculator */
+            /* Compact floating calculator */
             #calcPanel {
-                left: 8px;
-                right: 8px;
-                bottom: 8px;
-                width: auto;
-                max-height: 86dvh;
-                transform: translateY(100%);
-                border-radius: 22px;
+                left: auto;
+                right: 10px;
+                bottom: calc(76px + env(safe-area-inset-bottom));
+                width: min(310px, calc(100vw - 20px));
+                max-height: calc(100dvh - 92px);
+                transform: translateY(10px) scale(0.96);
+                border-radius: 16px;
             }
-            .calc-handle { cursor: default; }
-            #calcBackdrop.open { display: block; }
-            .calc-grid { gap: 0.35rem; padding: 0 0.65rem 0.75rem; }
-            .calc-key { height: 42px; border-radius: 10px; }
+            .calc-handle { padding: 0.42rem 0.65rem; }
+            #calcBackdrop.open { display: none; }
+            .calc-screen { margin: 0.45rem 0.55rem 0.35rem; padding: 0.36rem 0.55rem; }
+            .calc-expr { min-height: .9rem; font-size: .68rem; }
+            .calc-main-val { font-size: 1.18rem; }
+            .calc-meta-row { padding: 0 0.6rem 0.35rem; }
+            .calc-status { display: none; }
+            .calc-grid { gap: 0.25rem; padding: 0 0.55rem 0.55rem; }
+            .calc-key { height: 31px; border-radius: 8px; font-size: .75rem; }
+            .calc-key.fn, .calc-key.danger { font-size: .68rem; }
+            .calc-key.op { font-size: .9rem; }
+            .calc-key.eq { font-size: 1rem; }
         }
     </style>
     <link rel="stylesheet" href="../assets/css/exam-workspace.css?v=<?php echo filemtime(__DIR__ . '/../assets/css/exam-workspace.css'); ?>">
