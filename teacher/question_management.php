@@ -1,6 +1,7 @@
 <?php
 require_once '../config/database.php';
 require_once '../config/session.php'; // Added this to ensure session functions are available
+require_once '../includes/question_copy.php';
 
 // Check if user is logged in and is a teacher or admin
 requireLogin();
@@ -141,6 +142,101 @@ try {
         }
     }
     
+    if (empty($_SESSION['question_copy_csrf'])) {
+        $_SESSION['question_copy_csrf'] = bin2hex(random_bytes(32));
+    }
+    $dest_es_id = (int)$exam_subject['exam_subject_id'];
+    $dest_attempt_count = 0;
+    $attCntStmt = $mysqli->prepare('SELECT COUNT(*) AS cnt FROM exam_attempts WHERE exam_subject_id = ? AND submitted_at IS NOT NULL');
+    if ($attCntStmt) {
+        $attCntStmt->bind_param('i', $dest_es_id);
+        $attCntStmt->execute();
+        $dest_attempt_count = (int)($attCntStmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+        $attCntStmt->close();
+    }
+
+    // AJAX: List source exams of the same subject
+    if (isset($_GET['copy_action']) && $_GET['copy_action'] === 'list_sources') {
+        header('Content-Type: application/json; charset=utf-8');
+        $includeOther = isset($_GET['include_other_classes']) && $_GET['include_other_classes'] === '1';
+        $sources = questionCopyListSources(
+            $mysqli,
+            $dest_es_id,
+            (int)$exam_subject['subject_id'],
+            (int)$exam_subject['class_id'],
+            (int)getUserId(),
+            (string)getUserRole(),
+            $includeOther
+        );
+        echo json_encode(['ok' => true, 'sources' => $sources]);
+        exit();
+    }
+
+    // AJAX: Preview questions from a chosen source exam_subject
+    if (isset($_GET['copy_action']) && $_GET['copy_action'] === 'load_source') {
+        header('Content-Type: application/json; charset=utf-8');
+        $sourceEsId = (int)($_GET['source_es_id'] ?? 0);
+        $srcAccess = questionCopyCanAccessExamSubject($mysqli, $sourceEsId, (int)getUserId(), (string)getUserRole());
+        if (!$srcAccess || (int)$srcAccess['subject_id'] !== (int)$exam_subject['subject_id'] || (int)$srcAccess['id'] === $dest_es_id) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Selected source exam is not accessible or is a different subject.']);
+            exit();
+        }
+        $loaded = questionCopyLoadSourceQuestions($mysqli, $sourceEsId, $dest_es_id);
+        echo json_encode([
+            'ok' => true,
+            'source' => $srcAccess,
+            'questions' => $loaded['questions'],
+            'passage_count' => count($loaded['passages']),
+        ]);
+        exit();
+    }
+
+    // POST: Copy selected questions into this exam_subject (PRG pattern)
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'copy_questions') {
+        $csrf = (string)($_POST['csrf_token'] ?? '');
+        if (!hash_equals($_SESSION['question_copy_csrf'], $csrf)) {
+            $message = 'Invalid security token. Please refresh and try again.';
+        } else {
+            $sourceEsId = (int)($_POST['source_es_id'] ?? 0);
+            $selectedQids = (array)($_POST['question_ids'] ?? []);
+            $skipDups = isset($_POST['skip_duplicates']);
+            $includePassages = isset($_POST['include_passages']);
+            $copyRes = questionCopyExecute(
+                $mysqli,
+                $sourceEsId,
+                $dest_es_id,
+                $selectedQids,
+                (int)getUserId(),
+                (string)getUserRole(),
+                $skipDups,
+                $includePassages
+            );
+            if ($copyRes['ok']) {
+                $parts = [$copyRes['copied'] . ' question' . ($copyRes['copied'] === 1 ? '' : 's') . ' copied from ' . $copyRes['source_label']];
+                if ($copyRes['skipped'] > 0) {
+                    $parts[] = $copyRes['skipped'] . ' duplicate' . ($copyRes['skipped'] === 1 ? '' : 's') . ' skipped';
+                }
+                if ($copyRes['passages_copied'] > 0) {
+                    $parts[] = $copyRes['passages_copied'] . ' comprehension passage' . ($copyRes['passages_copied'] === 1 ? '' : 's') . ' copied & remapped';
+                }
+                $_SESSION['question_import_flash'] = [
+                    'message' => implode(' · ', $parts) . '.',
+                    'report' => null,
+                ];
+                $redirectParams = http_build_query([
+                    'exam_id' => $exam_id,
+                    'class_id' => $class_id,
+                    'subject_id' => $subject_id,
+                ] + ($entrance_editor ? ['entrance' => '1'] : []));
+                header('Location: question_management.php?' . $redirectParams);
+                exit();
+            } else {
+                $message = $copyRes['error'];
+            }
+        }
+    }
+
     // Get all comprehension passages for this exam subject
     $stmt = $mysqli->prepare("SELECT id, passage_title, passage_content, start_question_number, end_question_number FROM comprehension_passages WHERE exam_subject_id = ? ORDER BY start_question_number");
     $stmt->bind_param("i", $exam_subject['exam_subject_id']);
@@ -2019,7 +2115,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     if ($posted_action === 'import') $active_tab = 'import';
     elseif (in_array($posted_action, ['save_passage', 'delete_passage'], true)) $active_tab = 'passages';
     elseif (in_array($posted_action, ['add', 'edit'], true)) $active_tab = 'add';
+    elseif ($posted_action === 'copy_questions') $active_tab = 'copy';
 }
+if (($_GET['tab'] ?? '') === 'copy') $active_tab = 'copy';
 
 
 ?>
@@ -2121,6 +2219,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             </li>
             <li class="nav-item">
                 <a class="nav-link <?php echo $active_tab === 'import' ? 'active' : ''; ?>" id="import-tab" href="#import" role="tab" aria-selected="<?php echo $active_tab === 'import' ? 'true' : 'false'; ?>">Import Questions</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link <?php echo $active_tab === 'copy' ? 'active' : ''; ?>" id="copy-tab" href="#copy" role="tab" aria-selected="<?php echo $active_tab === 'copy' ? 'true' : 'false'; ?>"><i class="fas fa-copy me-1"></i>Copy from Another Exam</a>
             </li>
         </ul>
 
@@ -2483,7 +2584,98 @@ MARKING SCHEME: Award 2 marks for each correct cause explained.</pre>
                     <i class="fas fa-check me-1"></i> Insert Image
                 </button>
             </div>
-        </div>
+                    <!-- Copy from Another Exam Tab -->
+            <div class="tab-pane <?php echo $active_tab === 'copy' ? 'active' : ''; ?>" id="copy" role="tabpanel" style="display:<?php echo $active_tab === 'copy' ? 'block' : 'none'; ?>">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <h5 class="mb-0"><i class="fas fa-copy text-primary me-2"></i>Copy Questions from Another Exam</h5>
+                            <small class="text-muted">Only exams for <strong><?php echo htmlspecialchars($exam_subject['subject_name']); ?></strong> are shown.</small>
+                        </div>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" id="copyIncludeOtherClasses">
+                            <label class="form-check-label small fw-semibold" for="copyIncludeOtherClasses">Include other classes</label>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <?php if (!empty($dest_attempt_count)): ?>
+                            <div class="alert alert-warning small">
+                                <i class="fas fa-exclamation-triangle me-1"></i>
+                                This exam subject already has <strong><?php echo (int)$dest_attempt_count; ?></strong> submitted attempt(s). Copying adds new questions to the end of the bank.
+                            </div>
+                        <?php endif; ?>
+
+                        <div class="row g-3 align-items-end mb-3">
+                            <div class="col-md-8">
+                                <label class="form-label fw-semibold" for="copySourceSelect">Source Exam (<?php echo htmlspecialchars($exam_subject['subject_name']); ?>)</label>
+                                <select class="form-select" id="copySourceSelect">
+                                    <option value="">Loading available exams…</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="copyTypeFilter">Filter Type</label>
+                                <select class="form-select" id="copyTypeFilter" disabled>
+                                    <option value="all">All Questions</option>
+                                    <option value="objective">Objective Only</option>
+                                    <option value="theory">Theory Only</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <form method="POST" id="copyQuestionsForm" style="display:none;">
+                            <input type="hidden" name="action" value="copy_questions">
+                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['question_copy_csrf'] ?? ''); ?>">
+                            <input type="hidden" name="source_es_id" id="copySourceEsIdInput" value="">
+                            <div id="copySelectedInputs" hidden></div>
+
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 bg-light border rounded p-2 mb-3">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" id="copySelectAllBtn">Select All Visible</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="copyClearAllBtn">Deselect All Visible</button>
+                                    <span class="badge bg-primary" id="copySelectedCount">0 selected</span>
+                                </div>
+                                <div class="d-flex align-items-center gap-3 flex-wrap">
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input" type="checkbox" name="skip_duplicates" id="copySkipDuplicates" value="1" checked>
+                                        <label class="form-check-label small" for="copySkipDuplicates">Skip duplicates</label>
+                                    </div>
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input" type="checkbox" name="include_passages" id="copyIncludePassages" value="1" checked>
+                                        <label class="form-check-label small" for="copyIncludePassages">Include linked passages</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="table-responsive border rounded" style="max-height:460px;overflow-y:auto;">
+                                <table class="table table-sm table-hover align-middle mb-0" id="copyQuestionsTable">
+                                    <thead class="table-light sticky-top">
+                                        <tr>
+                                            <th style="width:42px;" class="text-center">#</th>
+                                            <th style="width:52px;" class="text-center">Copy</th>
+                                            <th>Question Preview</th>
+                                            <th style="width:95px;" class="text-center">Type</th>
+                                            <th style="width:95px;" class="text-center">Answer</th>
+                                            <th style="width:120px;" class="text-center">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
+
+                            <div class="mt-3 d-flex justify-content-end">
+                                <button type="submit" class="btn btn-success px-4 fw-semibold" id="copySubmitBtn" disabled>
+                                    <i class="fas fa-copy me-1"></i>Copy Selected Questions
+                                </button>
+                            </div>
+                        </form>
+
+                        <div id="copyEmptyState" class="text-muted small py-3">
+                            Choose a source exam above to preview and select questions to copy into <strong><?php echo htmlspecialchars($exam_subject['exam_title']); ?></strong>.
+                        </div>
+                    </div>
+                </div>
+            </div>
+</div>
     </div>
 </div>
 
@@ -2791,4 +2983,197 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
+<script>
+(() => {
+    const copyTab = document.getElementById('copy-tab');
+    const sourceSelect = document.getElementById('copySourceSelect');
+    const includeOther = document.getElementById('copyIncludeOtherClasses');
+    const typeFilter = document.getElementById('copyTypeFilter');
+    const form = document.getElementById('copyQuestionsForm');
+    const sourceEsInput = document.getElementById('copySourceEsIdInput');
+    const tbody = document.querySelector('#copyQuestionsTable tbody');
+    const emptyState = document.getElementById('copyEmptyState');
+    const selectedBadge = document.getElementById('copySelectedCount');
+    const submitBtn = document.getElementById('copySubmitBtn');
+    const selectAllBtn = document.getElementById('copySelectAllBtn');
+    const clearAllBtn = document.getElementById('copyClearAllBtn');
+    if (!sourceSelect || !form) return;
+
+    let loadedSources = false;
+    let currentQuestions = [];
+    let selectedIds = new Set();
+    let sourceRequest = 0;
+    let listRequest = 0;
+    const baseUrl = window.location.pathname + '?' + new URLSearchParams({
+        exam_id: <?php echo json_encode((string)$exam_id); ?>,
+        class_id: <?php echo json_encode((string)$class_id); ?>,
+        subject_id: <?php echo json_encode((string)$subject_id); ?>,
+        entrance: <?php echo json_encode($entrance_editor ? '1' : '0'); ?>
+    }).toString();
+
+    function esc(s) {
+        const d = document.createElement('div');
+        d.textContent = s ?? '';
+        return d.innerHTML;
+    }
+
+    function updateCount() {
+        const checked = selectedIds.size;
+        selectedBadge.textContent = checked + ' selected';
+        submitBtn.disabled = checked === 0;
+        const inputs = document.getElementById('copySelectedInputs');
+        inputs.replaceChildren();
+        selectedIds.forEach(id => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'question_ids[]';
+            input.value = id;
+            inputs.appendChild(input);
+        });
+    }
+
+    async function fetchSources() {
+        const request = ++listRequest;
+        ++sourceRequest;
+        currentQuestions = [];
+        selectedIds.clear();
+        updateCount();
+        sourceSelect.innerHTML = '<option value="">Loading available exams…</option>';
+        form.style.display = 'none';
+        typeFilter.disabled = true;
+        emptyState.style.display = 'block';
+        emptyState.innerHTML = 'Choose a source exam above to preview and select questions.';
+        try {
+            const url = baseUrl + '&copy_action=list_sources&include_other_classes=' + (includeOther.checked ? '1' : '0');
+            const resp = await fetch(url, { credentials: 'same-origin' });
+            const data = await resp.json();
+            if (request !== listRequest) return;
+            const list = data.sources || [];
+            if (!list.length) {
+                sourceSelect.innerHTML = '<option value="">No other exams found with questions for this subject</option>';
+                return;
+            }
+            let opts = '<option value="">— Select source exam —</option>';
+            list.forEach((s) => {
+                const count = Number(s.total_questions);
+                const label = s.exam_title + ' · ' + s.class_name + ' · ' + count + (count === 1 ? ' question' : ' questions');
+                opts += '<option value="' + s.exam_subject_id + '">' + esc(label) + '</option>';
+            });
+            sourceSelect.innerHTML = opts;
+            loadedSources = true;
+        } catch (err) {
+            if (request !== listRequest) return;
+            sourceSelect.innerHTML = '<option value="">Failed to load source exams</option>';
+        }
+    }
+
+    function renderRows() {
+        const filter = typeFilter.value;
+        const skipDups = document.getElementById('copySkipDuplicates').checked;
+        tbody.innerHTML = '';
+        let visible = 0;
+        currentQuestions.forEach((q) => {
+            if (filter !== 'all' && q.type !== filter) return;
+            visible++;
+            const tr = document.createElement('tr');
+            tr.dataset.qtype = q.type;
+            if (q.is_duplicate) tr.classList.add('table-warning');
+            const ans = q.type === 'theory' ? (q.theory_marks !== null ? q.theory_marks + ' mks' : 'Theory') : (q.correct_answer || '-');
+            const passageTag = q.passage_title ? ' <span class="badge bg-info text-dark ms-1">' + esc(q.passage_title) + '</span>' : '';
+            const statusBadge = q.is_duplicate
+                ? '<span class="badge bg-warning text-dark">Already exists</span>'
+                : '<span class="badge bg-success-subtle text-success border border-success-subtle">New</span>';
+            const shouldCheck = selectedIds.has(String(q.id));
+            tr.innerHTML =
+                '<td class="text-center small text-muted">' + q.number + '</td>' +
+                '<td class="text-center"><input type="checkbox" class="form-check-input copy-q-chk" value="' + q.id + '" ' + (shouldCheck ? 'checked' : '') + '></td>' +
+                '<td class="small">' + esc(q.preview) + passageTag + '</td>' +
+                '<td class="text-center"><span class="badge ' + (q.type === 'theory' ? 'bg-secondary' : 'bg-primary-subtle text-primary') + '">' + esc(q.type) + '</span></td>' +
+                '<td class="text-center small fw-semibold">' + esc(ans) + '</td>' +
+                '<td class="text-center">' + statusBadge + '</td>';
+            tbody.appendChild(tr);
+        });
+        tbody.querySelectorAll('input.copy-q-chk').forEach(chk => chk.addEventListener('change', () => {
+            if (chk.checked) selectedIds.add(chk.value);
+            else selectedIds.delete(chk.value);
+            updateCount();
+        }));
+        if (visible === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No questions match this filter.</td></tr>';
+        }
+        updateCount();
+    }
+
+    async function loadSource(sourceEsId) {
+        const request = ++sourceRequest;
+        currentQuestions = [];
+        selectedIds.clear();
+        updateCount();
+        if (!sourceEsId) {
+            form.style.display = 'none';
+            typeFilter.disabled = true;
+            emptyState.style.display = 'block';
+            return;
+        }
+        emptyState.style.display = 'block';
+        emptyState.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Loading questions…';
+        form.style.display = 'none';
+        try {
+            const resp = await fetch(baseUrl + '&copy_action=load_source&source_es_id=' + encodeURIComponent(sourceEsId), { credentials: 'same-origin' });
+            const data = await resp.json();
+            if (request !== sourceRequest) return;
+            if (!data.ok) throw new Error(data.error || 'Could not load source exam');
+            currentQuestions = data.questions || [];
+            selectedIds = new Set(currentQuestions.filter(q => !q.is_duplicate).map(q => String(q.id)));
+            sourceEsInput.value = sourceEsId;
+            typeFilter.value = 'all';
+            typeFilter.disabled = false;
+            emptyState.style.display = 'none';
+            form.style.display = 'block';
+            renderRows();
+        } catch (err) {
+            if (request !== sourceRequest) return;
+            emptyState.innerHTML = '<div class="alert alert-danger mb-0 small">' + esc(err.message) + '</div>';
+        }
+    }
+
+    if (copyTab) {
+        copyTab.addEventListener('click', () => { if (!loadedSources) fetchSources(); });
+    }
+    includeOther.addEventListener('change', () => { loadedSources = false; fetchSources(); });
+    sourceSelect.addEventListener('change', () => loadSource(sourceSelect.value));
+    typeFilter.addEventListener('change', renderRows);
+    document.getElementById('copySkipDuplicates').addEventListener('change', () => {
+        const skip = document.getElementById('copySkipDuplicates').checked;
+        if (skip) {
+            currentQuestions.filter(q => q.is_duplicate).forEach(q => selectedIds.delete(String(q.id)));
+        }
+        renderRows();
+    });
+    selectAllBtn.addEventListener('click', () => {
+        const skip = document.getElementById('copySkipDuplicates').checked;
+        const filter = typeFilter.value;
+        currentQuestions.filter(q => (filter === 'all' || q.type === filter) && !(skip && q.is_duplicate))
+            .forEach(q => selectedIds.add(String(q.id)));
+        renderRows();
+    });
+    clearAllBtn.addEventListener('click', () => {
+        const filter = typeFilter.value;
+        currentQuestions.filter(q => filter === 'all' || q.type === filter)
+            .forEach(q => selectedIds.delete(String(q.id)));
+        renderRows();
+    });
+
+    form.addEventListener('submit', (e) => {
+        if (selectedIds.size === 0) {
+            e.preventDefault();
+            alert('Please select at least one question to copy.');
+        }
+    });
+
+    if (<?php echo json_encode($active_tab === 'copy'); ?>) {
+        fetchSources();
+    }
+})();
+</script>
 <?php include '../includes/footer.php'; ?>

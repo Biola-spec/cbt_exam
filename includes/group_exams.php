@@ -311,32 +311,20 @@ function groupExamSyncBackingExam(mysqli $mysqli, int $groupId): void {
     }
 
     $pubFlag = (int)$group['is_enabled'] === 1 ? 1 : 0;
-    $duration = (int)$group['duration_minutes'];
-    $start = (string)$group['availability_start'];
-    $end = (string)$group['availability_end'];
-    $showCalc = (int)$group['show_calculator'];
-
+    // A subject may belong to several groups. Group timing and calculator
+    // settings are read from exam_groups for each sitting.
     if ($pubFlag === 1) {
         $stmt = $mysqli->prepare(
             'UPDATE exam_subjects es
              JOIN exam_group_items egi ON egi.exam_subject_id = es.id
-             SET es.time_limit = ?, es.availability_start = ?, es.availability_end = ?,
-                 es.show_calculator = ?, es.is_published = 1, es.published_at = COALESCE(es.published_at, NOW())
+             SET es.is_published = 1, es.published_at = COALESCE(es.published_at, NOW())
              WHERE egi.group_id = ?'
         );
-    } else {
-        $stmt = $mysqli->prepare(
-            'UPDATE exam_subjects es
-             JOIN exam_group_items egi ON egi.exam_subject_id = es.id
-             SET es.time_limit = ?, es.availability_start = ?, es.availability_end = ?,
-                 es.show_calculator = ?, es.is_published = 0, es.published_at = NULL
-             WHERE egi.group_id = ?'
-        );
-    }
-    if ($stmt) {
-        $stmt->bind_param('issii', $duration, $start, $end, $showCalc, $groupId);
-        $stmt->execute();
-        $stmt->close();
+        if ($stmt) {
+            $stmt->bind_param('i', $groupId);
+            $stmt->execute();
+            $stmt->close();
+        }
     }
 
     // Ensure parent exam rows for moved subjects are published when group is enabled

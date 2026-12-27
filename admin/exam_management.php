@@ -563,10 +563,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                     $chk->close();
                     throw new InvalidArgumentException('One of the selected subjects does not belong to this exam and class.');
                 }
-                if (!empty($row['existing_group_id'])) {
-                    $chk->close();
-                    throw new InvalidArgumentException($row['subject_name'] . ' is already inside a group.');
-                }
                 $qCnt = max(1, min(500, (int)($postedCounts[$esId] ?? 1)));
                 $tOrd = max(1, (int)($postedOrders[$esId] ?? 1));
                 $specs[] = ['es_id' => $esId, 'name' => $row['subject_name'], 'q_count' => $qCnt, 'tab_order' => $tOrd];
@@ -618,7 +614,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
         $esId = (int)($_POST['exam_subject_id'] ?? 0);
         $qCount = max(1, min(500, (int)($_POST['question_count'] ?? 1)));
         try {
-            $gStmt = $mysqli->prepare('SELECT id, title, class_id, (SELECT COUNT(*) FROM exam_group_attempts ga WHERE ga.group_id = exam_groups.id) AS att_cnt FROM exam_groups WHERE id = ? LIMIT 1');
+            $gStmt = $mysqli->prepare('SELECT id, title, class_id, (SELECT COUNT(*) FROM exam_group_attempts ga WHERE ga.group_id = exam_groups.id) AS att_cnt, (SELECT es.exam_id FROM exam_group_items i JOIN exam_subjects es ON es.id=i.exam_subject_id WHERE i.group_id=exam_groups.id ORDER BY i.tab_order LIMIT 1) AS source_exam_id FROM exam_groups WHERE id = ? LIMIT 1');
             $gStmt->bind_param('i', $targetGroupId);
             $gStmt->execute();
             $grp = $gStmt->get_result()->fetch_assoc();
@@ -626,7 +622,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
             if (!$grp) throw new InvalidArgumentException('Group not found.');
             if ((int)$grp['att_cnt'] > 0) throw new InvalidArgumentException('Cannot move subjects into a group that students have already started.');
 
-            $sStmt = $mysqli->prepare('SELECT class_id FROM exam_subjects WHERE id = ? LIMIT 1');
+            $sStmt = $mysqli->prepare('SELECT class_id, exam_id FROM exam_subjects WHERE id = ? LIMIT 1');
             $sStmt->bind_param('i', $esId);
             $sStmt->execute();
             $sRow = $sStmt->get_result()->fetch_assoc();
@@ -634,31 +630,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
             if (!$sRow || (int)$sRow['class_id'] !== (int)$grp['class_id']) {
                 throw new InvalidArgumentException("Subject does not belong to this group's class.");
             }
-            if (groupExamIsSubjectGrouped($mysqli, $esId)) {
-                throw new InvalidArgumentException('This subject is already in a group.');
+            if (!empty($grp['source_exam_id']) && (int)$sRow['exam_id'] !== (int)$grp['source_exam_id']) {
+                throw new InvalidArgumentException("Subject does not belong to this group's examination.");
             }
+            $membership = $mysqli->prepare('SELECT 1 FROM exam_group_items WHERE group_id = ? AND exam_subject_id = ? LIMIT 1');
+            $membership->bind_param('ii', $targetGroupId, $esId);
+            $membership->execute();
+            $alreadyIncluded = (bool)$membership->get_result()->fetch_row();
+            $membership->close();
+            if ($alreadyIncluded) throw new InvalidArgumentException('This subject is already in the selected group.');
 
             $oStmt = $mysqli->prepare('SELECT COALESCE(MAX(tab_order), 0) AS mx FROM exam_group_items WHERE group_id = ?');
             $oStmt->bind_param('i', $targetGroupId);
             $oStmt->execute();
-            $maxOrd = (int)($oStmt->get_result()->fetch_assoc()['mx'] ?? 0);
+            $nextOrd = (int)($oStmt->get_result()->fetch_assoc()['mx'] ?? 0) + 1;
             $oStmt->close();
-            $nextOrd = $maxOrd + 1;
-
             $ins = $mysqli->prepare('INSERT INTO exam_group_items (group_id, exam_subject_id, question_count, tab_order) VALUES (?, ?, ?, ?)');
             $ins->bind_param('iiii', $targetGroupId, $esId, $qCount, $nextOrd);
             $ins->execute();
             $ins->close();
             groupExamSyncBackingExam($mysqli, $targetGroupId);
-            $message = "Subject moved into group '{$grp['title']}'.";
+            $message = "Subject added to group '{$grp['title']}'.";
         } catch (Throwable $e) {
-            $message = 'Error moving subject to group: ' . $e->getMessage();
+            $message = 'Error adding subject to group: ' . $e->getMessage();
         }
     } elseif ($gAction === 'ungroup_subject') {
         $esId = (int)($_POST['exam_subject_id'] ?? 0);
         try {
-            $fStmt = $mysqli->prepare('SELECT egi.id AS item_id, egi.group_id, (SELECT COUNT(*) FROM exam_group_attempts ga WHERE ga.group_id = egi.group_id) AS att_cnt, (SELECT COUNT(*) FROM exam_group_items x WHERE x.group_id = egi.group_id) AS item_cnt FROM exam_group_items egi WHERE egi.exam_subject_id = ? LIMIT 1');
-            $fStmt->bind_param('i', $esId);
+            $groupId = (int)($_POST['group_id'] ?? 0);
+            $fStmt = $mysqli->prepare('SELECT egi.id AS item_id, egi.group_id, (SELECT COUNT(*) FROM exam_group_attempts ga WHERE ga.group_id = egi.group_id) AS att_cnt, (SELECT COUNT(*) FROM exam_group_items x WHERE x.group_id = egi.group_id) AS item_cnt FROM exam_group_items egi WHERE egi.exam_subject_id = ? AND egi.group_id = ? LIMIT 1');
+            $fStmt->bind_param('ii', $esId, $groupId);
             $fStmt->execute();
             $found = $fStmt->get_result()->fetch_assoc();
             $fStmt->close();
@@ -671,7 +672,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
             $del->bind_param('i', $found['item_id']);
             $del->execute();
             $del->close();
-            $message = 'Subject moved out of the group and is now a normal individual exam again.';
+            $message = 'Subject removed from the selected group.';
         } catch (Throwable $e) {
             $message = 'Error ungrouping subject: ' . $e->getMessage();
         }
@@ -753,6 +754,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                     $updItem->execute();
                 }
                 $updItem->close();
+            }
+
+            $addEsIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['add_exam_subject_ids'] ?? [])))));
+            if (!$gLocked && !empty($addEsIds)) {
+                $clsChk = $mysqli->prepare('SELECT class_id FROM exam_groups WHERE id = ? LIMIT 1');
+                $clsChk->bind_param('i', $gId);
+                $clsChk->execute();
+                $gClassCheck = (int)($clsChk->get_result()->fetch_assoc()['class_id'] ?? 0);
+                $clsChk->close();
+
+                $oStmt = $mysqli->prepare('SELECT COALESCE(MAX(tab_order), 0) AS mx FROM exam_group_items WHERE group_id = ?');
+                $oStmt->bind_param('i', $gId);
+                $oStmt->execute();
+                $nextOrd = (int)($oStmt->get_result()->fetch_assoc()['mx'] ?? 0) + 1;
+                $oStmt->close();
+
+                $chkEs = $mysqli->prepare("SELECT es.class_id, (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id = es.id AND COALESCE(q.question_type, 'objective') = 'objective') AS bank_obj FROM exam_subjects es WHERE es.id = ? LIMIT 1");
+                $insAdd = $mysqli->prepare('INSERT IGNORE INTO exam_group_items (group_id, exam_subject_id, question_count, tab_order) VALUES (?, ?, ?, ?)');
+                foreach ($addEsIds as $addEsId) {
+                    $chkEs->bind_param('i', $addEsId);
+                    $chkEs->execute();
+                    $esMeta = $chkEs->get_result()->fetch_assoc();
+                    if (!$esMeta || (int)$esMeta['class_id'] !== $gClassCheck) continue;
+                    $defDraw = max(1, (int)($esMeta['bank_obj'] ?: 40));
+                    $insAdd->bind_param('iiii', $gId, $addEsId, $defDraw, $nextOrd);
+                    $insAdd->execute();
+                    $nextOrd++;
+                }
+                $chkEs->close();
+                $insAdd->close();
             }
 
             $mysqli->commit();
@@ -1088,20 +1119,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                     $groupReadyHere = groupExamTablesReady($mysqli);
                                     foreach ($exam_subjects as $esItem) {
                                         $cid = (int)$esItem['class_id'];
-                                        if (!isset($examSubjectsByClass[$cid])) {
-                                            $examSubjectsByClass[$cid] = [
-                                                'class_id' => $cid,
-                                                'class_name' => $esItem['class_name'],
-                                                'ungrouped' => [],
-                                                'grouped' => [],
-                                            ];
-                                        }
-                                        if (!empty($esItem['group_id'])) {
-                                            $examSubjectsByClass[$cid]['grouped'][] = $esItem;
-                                            $gid = (int)$esItem['group_id'];
+                                        $examSubjectsByClass[$cid] ??= ['class_id' => $cid, 'class_name' => $esItem['class_name'], 'ungrouped' => [], 'grouped' => []];
+                                        if (empty($esItem['group_id'])) $examSubjectsByClass[$cid]['ungrouped'][] = $esItem;
+                                    }
+                                    if ($groupReadyHere) {
+                                        $members = $mysqli->prepare('SELECT es.id, es.class_id, s.name AS subject_name, egi.group_id, egi.question_count AS group_question_count, egi.tab_order AS group_tab_order FROM exam_group_items egi JOIN exam_subjects es ON es.id=egi.exam_subject_id JOIN subjects s ON s.id=es.subject_id WHERE es.exam_id=? ORDER BY egi.group_id, egi.tab_order');
+                                        $members->bind_param('i', $exam['id']);
+                                        $members->execute();
+                                        $memberRows = $members->get_result()->fetch_all(MYSQLI_ASSOC);
+                                        $members->close();
+                                        foreach ($memberRows as $member) {
+                                            $cid = (int)$member['class_id'];
+                                            $gid = (int)$member['group_id'];
+                                            $examSubjectsByClass[$cid]['grouped'][] = $member;
                                             $groupsByClassForExam[$cid][$gid] = $gid;
-                                        } else {
-                                            $examSubjectsByClass[$cid]['ungrouped'][] = $esItem;
                                         }
                                     }
                                     $groupMetaMap = [];
@@ -1138,17 +1169,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                                         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                                                             <div>
                                                                 <strong><?php echo htmlspecialchars($cData['class_name']); ?></strong>
-                                                                <span class="badge bg-light text-dark border ms-1"><?php echo $ungroupedCount; ?> individual</span>
-                                                                <?php if (!empty($cData['grouped'])): ?>
+                                                                <span class="badge bg-light text-dark border ms-1"><?php echo $ungroupedCount; ?> not grouped</span>
+                                                                <?php if (!empty($classGroupIds)): ?>
+                                                                    <span class="badge bg-info text-dark ms-1"><?php echo count($classGroupIds); ?> group<?php echo count($classGroupIds) === 1 ? '' : 's'; ?></span>
                                                                     <span class="badge bg-primary ms-1"><?php echo count($cData['grouped']); ?> grouped</span>
                                                                 <?php endif; ?>
                                                             </div>
-                                                            <?php if ($ungroupedCount >= 2): ?>
+                                                            <?php if (count($cData['ungrouped']) + count(array_unique(array_column($cData['grouped'], 'id'))) >= 2): ?>
                                                                 <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#<?php echo $modalId; ?>">
-                                                                    <i class="fas fa-folder-plus me-1"></i>Create Group
+                                                                    <i class="fas fa-folder-plus me-1"></i><?php echo !empty($classGroupIds) ? 'Create Another Group' : 'Create Group'; ?>
                                                                 </button>
                                                             <?php elseif ($ungroupedCount === 1 && empty($classGroupIds)): ?>
                                                                 <span class="small text-muted">Add 1 more subject to create a group</span>
+                                                            <?php elseif ($ungroupedCount === 1 && !empty($classGroupIds)): ?>
+                                                                <span class="small text-muted">1 ungrouped subject left (move into an existing group or add 1 more)</span>
                                                             <?php endif; ?>
                                                         </div>
 
@@ -1215,6 +1249,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                                                                 <form method="POST" class="d-inline m-0 p-0">
                                                                                     <input type="hidden" name="action" value="ungroup_subject">
                                                                                     <input type="hidden" name="exam_subject_id" value="<?php echo (int)$gs['id']; ?>">
+                                                                    <input type="hidden" name="group_id" value="<?php echo $gid; ?>">
                                                                                     <button type="submit" class="btn btn-link btn-sm text-danger p-0 ms-1" style="line-height:1;font-size:.75rem;text-decoration:none;" title="Move out of group">&times;</button>
                                                                                 </form>
                                                                             <?php endif; ?>
@@ -1235,9 +1270,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                                     <div class="card-body">
                                                         <h6 class="card-title mb-1">
                                                             <?php echo htmlspecialchars($exam_subject['class_name']); ?>
-                                                            <?php if (!empty($exam_subject['group_title'])): ?>
-                                                                <button type="button" class="badge bg-primary border-0 ms-1" data-bs-toggle="modal" data-bs-target="#editGroupModal_<?php echo (int)$exam_subject['group_id']; ?>" title="Click to edit this group"><i class="fas fa-layer-group me-1"></i>Grouped: <?php echo htmlspecialchars($exam_subject['group_title']); ?></button>
-                                                            <?php endif; ?>
                                                         </h6>
                                                         <p class="card-text small mb-2"><?php echo htmlspecialchars($exam_subject['subject_name']); ?></p>
                                                         <p class="card-text small mb-2">
@@ -1260,41 +1292,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                                                 <small class="text-muted d-block"><?php echo date('M j, Y', strtotime($exam_subject['created_at'])); ?></small>
                                                             <?php endif; ?>
                                                         </div>
-                                                        <?php if ($groupReadyHere): ?>
-                                                            <?php if (!empty($exam_subject['group_id'])):
-                                                                $gmCard = $groupMetaMap[(int)$exam_subject['group_id']] ?? null;
-                                                                $gCardLocked = $gmCard && (int)$gmCard['total_attempts'] > 0;
-                                                            ?>
+                                                        <?php if ($groupReadyHere):
+                                                            $cid = (int)$exam_subject['class_id'];
+                                                            $memberships = array_values(array_filter($examSubjectsByClass[$cid]['grouped'] ?? [], static fn($m) => (int)$m['id'] === (int)$exam_subject['id']));
+                                                            $memberIds = array_map(static fn($m) => (int)$m['group_id'], $memberships);
+                                                            $targets = array_values(array_filter($groupsByClassForExam[$cid] ?? [], static fn($gid) => !in_array((int)$gid, $memberIds, true) && isset($groupMetaMap[$gid]) && (int)$groupMetaMap[$gid]['total_attempts'] === 0));
+                                                        ?>
+                                                            <?php foreach ($memberships as $membership): $gid = (int)$membership['group_id']; ?>
                                                                 <div class="d-flex justify-content-between align-items-center bg-light border rounded px-2 py-1 mb-2 small">
-                                                                    <span class="text-primary fw-semibold"><i class="fas fa-layer-group me-1"></i><?php echo htmlspecialchars($exam_subject['group_title']); ?> (<?php echo (int)$exam_subject['group_question_count']; ?>Q)</span>
-                                                                    <?php if (!$gCardLocked): ?>
+                                                                    <span class="text-primary fw-semibold"><?php echo htmlspecialchars($groupMetaMap[$gid]['title'] ?? 'Group'); ?> (<?php echo (int)$membership['group_question_count']; ?>Q)</span>
+                                                                    <?php if (isset($groupMetaMap[$gid]) && (int)$groupMetaMap[$gid]['total_attempts'] === 0 && count(array_filter($examSubjectsByClass[$cid]['grouped'], static fn($m) => (int)$m['group_id'] === $gid)) > 2): ?>
                                                                         <form method="POST" class="m-0">
                                                                             <input type="hidden" name="action" value="ungroup_subject">
                                                                             <input type="hidden" name="exam_subject_id" value="<?php echo (int)$exam_subject['id']; ?>">
-                                                                            <button type="submit" class="btn btn-link btn-sm text-danger p-0" style="font-size:.76rem;">Ungroup</button>
+                                                                            <input type="hidden" name="group_id" value="<?php echo $gid; ?>">
+                                                                            <button type="submit" class="btn btn-link btn-sm text-danger p-0">Remove</button>
                                                                         </form>
                                                                     <?php endif; ?>
                                                                 </div>
-                                                            <?php else:
-                                                                $moveTargets = array_values(array_filter(
-                                                                    $groupsByClassForExam[(int)$exam_subject['class_id']] ?? [],
-                                                                    static fn($tgid) => isset($groupMetaMap[$tgid]) && (int)$groupMetaMap[$tgid]['total_attempts'] === 0
-                                                                ));
-                                                                if ($moveTargets):
-                                                            ?>
+                                                            <?php endforeach; ?>
+                                                            <?php if ($targets): ?>
                                                                 <form method="POST" class="d-flex gap-1 align-items-center mb-2">
                                                                     <input type="hidden" name="action" value="move_subject_to_group">
                                                                     <input type="hidden" name="exam_subject_id" value="<?php echo (int)$exam_subject['id']; ?>">
                                                                     <select name="group_id" class="form-select form-select-sm" required>
-                                                                        <option value="">Move to group…</option>
-                                                                        <?php foreach ($moveTargets as $tgid): ?>
-                                                                            <option value="<?php echo (int)$tgid; ?>"><?php echo htmlspecialchars($groupMetaMap[$tgid]['title']); ?></option>
+                                                                        <option value="">Add to another group...</option>
+                                                                        <?php foreach ($targets as $gid): ?>
+                                                                            <option value="<?php echo (int)$gid; ?>"><?php echo htmlspecialchars($groupMetaMap[$gid]['title']); ?></option>
                                                                         <?php endforeach; ?>
                                                                     </select>
                                                                     <input type="number" name="question_count" class="form-control form-control-sm" style="width:68px;" min="1" max="500" value="<?php echo max(1, (int)($exam_subject['bank_objective_count'] ?: 40)); ?>" title="Questions to draw">
-                                                                    <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Move</button>
+                                                                    <button type="submit" class="btn btn-sm btn-outline-primary">Add</button>
                                                                 </form>
-                                                            <?php endif; endif; ?>
+                                                            <?php endif; ?>
                                                         <?php endif; ?>
                                                         <div class="btn-group btn-group-sm w-100" role="group">
                                                             <form method="POST" class="d-inline">
@@ -1360,7 +1390,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                    JOIN classes c ON c.id = es.class_id
                                    JOIN subjects s ON s.id = es.subject_id
                                    WHERE es.exam_id = ?
-                                     AND NOT EXISTS (SELECT 1 FROM exam_group_items egi WHERE egi.exam_subject_id = es.id)
                                    ORDER BY c.name, s.name");
         $mStmt->bind_param('i', $exam['id']);
         $mStmt->execute();
@@ -1379,7 +1408,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
             $defStartTime = !empty($first['availability_start']) ? substr($first['availability_start'], 11, 5) : '08:00';
             $defEndDate = !empty($first['availability_end']) ? substr($first['availability_end'], 0, 10) : date('Y-m-d');
             $defEndTime = !empty($first['availability_end']) ? substr($first['availability_end'], 11, 5) : '18:00';
-            $defTitle = $first['class_name'] . ' - ' . $exam['title'] . ' Group';
+            $cntStmt = $mysqli->prepare("SELECT COUNT(DISTINCT eg.id) AS gcnt FROM exam_groups eg JOIN exam_group_items egi ON egi.group_id = eg.id JOIN exam_subjects es ON es.id = egi.exam_subject_id WHERE es.exam_id = ? AND es.class_id = ?");
+            $cntStmt->bind_param('ii', $exam['id'], $cid);
+            $cntStmt->execute();
+            $nextGroupNum = (int)($cntStmt->get_result()->fetch_assoc()['gcnt'] ?? 0) + 1;
+            $cntStmt->close();
+            $defTitle = $first['class_name'] . ' - ' . $exam['title'] . ' Group ' . $nextGroupNum;
+            $precheckAll = (count($rows) === 2);
     ?>
         <div class="modal fade" id="<?php echo $modalId; ?>" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-lg">
@@ -1436,7 +1471,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                 </div>
                             </div>
 
-                            <h6 class="small fw-bold mb-2">Tick at least 2 subjects to move into this group:</h6>
+                            <h6 class="small fw-bold mb-2">Select subjects for this group (minimum 2). The same subject can also appear in other groups.</h6>
                             <div class="table-responsive">
                                 <table class="table table-sm table-bordered align-middle mb-0">
                                     <thead class="table-light">
@@ -1455,7 +1490,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                     ?>
                                         <tr>
                                             <td class="text-center">
-                                                <input type="checkbox" class="form-check-input" name="exam_subject_ids[]" value="<?php echo $esId; ?>" checked>
+                                                <input type="checkbox" class="form-check-input" name="exam_subject_ids[]" value="<?php echo $esId; ?>" <?php echo $precheckAll ? 'checked' : ''; ?>>
                                             </td>
                                             <td><strong><?php echo htmlspecialchars($ur['subject_name']); ?></strong></td>
                                             <td>
@@ -1478,7 +1513,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                         </div>
                         <div class="modal-footer">
                             <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                            <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-layer-group me-1"></i>Create Group &amp; Move Subjects</button>
+                            <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-layer-group me-1"></i>Create Group</button>
                         </div>
                     </form>
                 </div>
@@ -1573,6 +1608,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                 </table>
                             </div>
                         <?php endif; ?>
+                        <?php
+                        if (!$gLocked && !empty($gItems)):
+                            $gExamIds = array_values(array_unique(array_map(static fn($x) => (int)$x['exam_id'], $gItems)));
+                            if ($gExamIds):
+                                $inExams = implode(',', $gExamIds);
+                                $gClassIdModal = (int)$eg['class_id'];
+                                $ugRes = $mysqli->query("SELECT es.id, s.name AS subject_name, e.title AS exam_title, (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id = es.id AND COALESCE(q.question_type, 'objective') = 'objective') AS bank_obj FROM exam_subjects es JOIN subjects s ON s.id = es.subject_id JOIN exams e ON e.id = es.exam_id WHERE es.class_id = {$gClassIdModal} AND es.exam_id IN ({$inExams}) AND NOT EXISTS (SELECT 1 FROM exam_group_items egi WHERE egi.exam_subject_id = es.id AND egi.group_id = {$gid}) ORDER BY s.name");
+                                $ungroupedForEdit = $ugRes ? $ugRes->fetch_all(MYSQLI_ASSOC) : [];
+                                if ($ungroupedForEdit):
+                        ?>
+                            <div class="mt-3 pt-3 border-top">
+                                <h6 class="small fw-bold mb-2 text-primary"><i class="fas fa-plus-circle me-1"></i>Add subjects from this class &amp; exam (including subjects in other groups):</h6>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <?php foreach ($ungroupedForEdit as $ug): ?>
+                                        <label class="border rounded px-2 py-1 bg-light small d-inline-flex align-items-center gap-1" style="cursor:pointer;">
+                                            <input type="checkbox" class="form-check-input m-0" name="add_exam_subject_ids[]" value="<?php echo (int)$ug['id']; ?>">
+                                            <strong><?php echo htmlspecialchars($ug['subject_name']); ?></strong>
+                                            <span class="text-muted">(<?php echo (int)$ug['bank_obj']; ?> obj.)</span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        <?php endif; endif; endif; ?>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>

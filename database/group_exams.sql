@@ -59,7 +59,8 @@ CREATE TABLE IF NOT EXISTS `exam_group_items` (
   `tab_order` INT(11) NOT NULL DEFAULT 1,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_group_item_subject` (`exam_subject_id`),
+  UNIQUE KEY `uq_group_item_membership` (`group_id`, `exam_subject_id`),
+  KEY `idx_group_item_subject` (`exam_subject_id`),
   KEY `idx_group_items_group_order` (`group_id`, `tab_order`),
   CONSTRAINT `fk_group_items_group` FOREIGN KEY (`group_id`) REFERENCES `exam_groups` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_group_items_exam_subject` FOREIGN KEY (`exam_subject_id`) REFERENCES `exam_subjects` (`id`) ON DELETE CASCADE

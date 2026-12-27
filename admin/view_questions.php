@@ -334,8 +334,11 @@ function ensureProperEncoding($content) {
                                     <strong><?php echo htmlspecialchars($exam_subject['subject_name']); ?></strong>
                                 </div>
                             </div>
-                            <div class="mt-3">
+                            <div class="mt-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
                                 <span class="badge bg-primary">Total Questions: <?php echo count($questions); ?></span>
+                                <a href="../teacher/question_management.php?exam_id=<?php echo (int)$exam_subject['exam_id']; ?>&class_id=<?php echo (int)$exam_subject['class_id']; ?>&subject_id=<?php echo (int)$exam_subject['subject_id']; ?>&tab=copy" class="btn btn-sm btn-outline-primary">
+                                    <i class="fas fa-copy me-1"></i>Copy Questions from Another Exam
+                                </a>
                             </div>
                         </div>
                     </div>
