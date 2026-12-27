@@ -2560,30 +2560,6 @@ MARKING SCHEME: Award 2 marks for each correct cause explained.</pre>
                     </div>
                 </div>
             </div>
-        </div>
-    </div>
-</div>
-
-<!-- Image Preview Modal -->
-<div class="modal fade" id="imagePreviewModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">Image Preview</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body text-center">
-                <img id="previewImage" src="" alt="Preview" style="max-width: 100%; height: auto;">
-                <div class="mt-3 text-muted small">
-                    Click "Insert Image" to add this picture to your passage.
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-primary" id="confirmInsertImageBtn">
-                    <i class="fas fa-check me-1"></i> Insert Image
-                </button>
-            </div>
                     <!-- Copy from Another Exam Tab -->
             <div class="tab-pane <?php echo $active_tab === 'copy' ? 'active' : ''; ?>" id="copy" role="tabpanel" style="display:<?php echo $active_tab === 'copy' ? 'block' : 'none'; ?>">
                 <div class="card border-0 shadow-sm">
@@ -2676,6 +2652,30 @@ MARKING SCHEME: Award 2 marks for each correct cause explained.</pre>
                 </div>
             </div>
 </div>
+    </div>
+</div>
+
+<!-- Image Preview Modal -->
+<div class="modal fade" id="imagePreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Image Preview</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center">
+                <img id="previewImage" src="" alt="Preview" style="max-width: 100%; height: auto;">
+                <div class="mt-3 text-muted small">
+                    Click "Insert Image" to add this picture to your passage.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="confirmInsertImageBtn">
+                    <i class="fas fa-check me-1"></i> Insert Image
+                </button>
+            </div>
+        </div>
     </div>
 </div>
 
