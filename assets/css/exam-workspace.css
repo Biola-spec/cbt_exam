@@ -1,0 +1,73 @@
+/* Exam screens and their floating calculator. */
+body.exam-workspace {
+    background: radial-gradient(ellipse at 0 0, #e1edff, transparent 38rem), #f2f6fb;
+    color: #172b4d;
+    font-family: "Segoe UI", system-ui, sans-serif;
+}
+.exam-workspace .exam-header {
+    background: #102b53;
+    color: #fff;
+    padding: 1rem 0;
+    border: 0;
+    box-shadow: 0 8px 24px rgba(16, 43, 83, .16);
+}
+.exam-workspace .exam-header h1 { font-size: clamp(1.15rem, 2.4vw, 1.65rem); font-weight: 750; margin: .2rem 0; }
+.exam-workspace .exam-header p { color: #c7d9f3 !important; }
+.exam-workspace .exam-header .timer-box {
+    display: inline-flex; align-items: center; gap: .55rem;
+    padding: .6rem .9rem; border: 1px solid #ffffff35; border-radius: 12px;
+    background: #ffffff12; color: #fff; font-variant-numeric: tabular-nums;
+}
+.exam-workspace .exam-kicker { color: #9dc8ff; font-size: .7rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.exam-workspace .exam-progress-track { height: 4px; background: #ffffff25; border-radius: 8px; overflow: hidden; margin-top: .9rem; }
+.exam-workspace .exam-progress-track span { display: block; height: 100%; background: #56d4c3; border-radius: inherit; }
+.exam-workspace .question-card, .exam-workspace .exam-sidebar-card, .exam-workspace .passage-card {
+    background: #fff; border: 1px solid #dce6f2; border-radius: 18px;
+    box-shadow: 0 8px 25px rgba(30, 60, 100, .07);
+}
+.exam-workspace .question-card h5 { color: #174e89; font-weight: 750; }
+.exam-workspace .option-label { border-radius: 14px; padding: .9rem; }
+.exam-workspace .option-label.active { border-color: #2375b7; background: #eaf5ff; }
+.exam-workspace .exam-sidebar-card .card-header { background: #174779 !important; }
+.exam-workspace .exam-sidebar-card .card-body { padding: 1rem; }
+.exam-workspace .q-nav-btn { border-radius: 10px; }
+.exam-workspace .mobile-question-map { display: none; }
+.exam-workspace #toggleCalc {
+    position: fixed; right: 18px; bottom: max(18px, env(safe-area-inset-bottom));
+    z-index: 1040; width: 52px; height: 52px; border: 0; border-radius: 16px;
+    background: #174779; color: #fff; box-shadow: 0 8px 22px #102b5350;
+}
+.exam-workspace #calcContainer {
+    position: fixed; top: auto; right: 18px; bottom: 82px; left: auto;
+    width: min(340px, calc(100vw - 24px)); max-height: calc(100dvh - 100px);
+    overflow-y: auto; z-index: 1050; background: #14243b; border: 1px solid #40536d;
+    border-radius: 18px; box-shadow: 0 18px 48px #10233d55; transform: none;
+}
+.exam-workspace #calcHeader { background: #203652 !important; cursor: grab; touch-action: none; user-select: none; }
+.exam-workspace #calcHeader:active { cursor: grabbing; }
+.exam-workspace #calcDisplay { background: #0c192b !important; color: #8fe7d2 !important; text-shadow: none; }
+.exam-workspace .calc-keys button { min-width: 0; border-radius: 10px; }
+.exam-workspace :focus-visible { outline: 3px solid #5b9fff; outline-offset: 2px; }
+@media (max-width: 767.98px) {
+    .exam-workspace .mobile-question-map { display: block; margin: 0 .85rem .75rem; padding: .7rem .85rem; background: #fff; border: 1px solid #dce6f2; border-radius: 12px; }
+    .exam-workspace .mobile-question-map summary { cursor: pointer; font-weight: 700; color: #174779; }
+    .exam-workspace .mobile-question-map .question-nav { margin: .8rem 0; }
+    .exam-workspace .exam-sidebar-card { display: none; }
+    .exam-workspace #calcContainer { right: 12px; bottom: 76px; max-height: calc(100dvh - 90px); }
+    .exam-workspace #toggleCalc { right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .exam-workspace *, .group-exam-workspace #calcPanel { transition: none !important; }
+}
+
+/* Keep the group calculator movable and non-modal on small screens too. */
+.group-exam-workspace #calcPanel { touch-action: auto; }
+.group-exam-workspace #calcBackdrop { display: none !important; }
+@media (max-width: 575.98px) {
+    .group-exam-workspace #calcPanel {
+        left: auto; right: 12px; bottom: 130px; width: min(340px, calc(100vw - 24px));
+        max-height: calc(100dvh - 146px); transform: translateY(14px) scale(.97);
+    }
+    .group-exam-workspace #calcPanel.open { transform: translateY(0) scale(1); }
+    .group-exam-workspace .calc-handle { cursor: grab; }
+}

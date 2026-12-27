@@ -969,13 +969,15 @@ if (!empty($questions)) {
             }
         });
     </script>
+    <link rel="stylesheet" href="../assets/css/exam-workspace.css?v=<?php echo filemtime(__DIR__ . '/../assets/css/exam-workspace.css'); ?>">
 </head>
-<body>
+<body class="exam-workspace">
     <div class="exam-header">
         <div class="container">
             <div class="row align-items-center">
                 <div class="col-md-8">
-                    <h4 class="mb-0"><?php echo htmlspecialchars($exam_subject['exam_title']); ?></h4>
+                    <div class="exam-kicker">Exam workspace</div>
+                    <h1><?php echo htmlspecialchars($exam_subject['exam_title']); ?></h1>
                     <p class="text-muted mb-0"><?php echo htmlspecialchars($exam_subject['subject_name']); ?> | Question <?php echo $current_question_index + 1; ?> of <?php echo count($questions); ?></p>
                 </div>
                 <div class="col-md-4 text-end">
@@ -984,8 +986,23 @@ if (!empty($questions)) {
                     </div>
                 </div>
             </div>
+            <div class="exam-progress-track" role="progressbar" aria-label="Question position" aria-valuenow="<?php echo $current_question_index + 1; ?>" aria-valuemin="0" aria-valuemax="<?php echo max(1, count($questions)); ?>">
+                <span style="width:<?php echo min(100, 100 * ($current_question_index + 1) / max(1, count($questions))); ?>%"></span>
+            </div>
         </div>
     </div>
+
+    <details class="mobile-question-map">
+        <summary>Question navigation</summary>
+        <div class="question-nav">
+            <?php foreach ($questions as $index => $q):
+                $answered = isset($answers[$q['id']]) && $answers[$q['id']] !== '';
+                $state = $index === $current_question_index ? 'current' : ($answered ? 'answered' : 'unanswered'); ?>
+                <button type="button" class="btn q-nav-btn <?php echo $state; ?>" onclick="navigateToQuestion(<?php echo $index; ?>)" aria-label="Question <?php echo $index + 1; ?>, <?php echo $state; ?>"><?php echo $index + 1; ?></button>
+            <?php endforeach; ?>
+        </div>
+        <button type="button" class="btn btn-danger btn-sm" onclick="confirmFinishExam()">Submit Exam</button>
+    </details>
 
     <div class="container mb-5">
         <div class="row">
@@ -1122,17 +1139,20 @@ if (!empty($questions)) {
 
     <!-- Scientific Calculator UI -->
     <?php if ($exam_subject && isset($exam_subject['show_calculator']) && $exam_subject['show_calculator']): ?>
-    <div style="position: fixed; bottom: 20px; right: 20px; z-index: 1000;">
-        <button id="toggleCalc" class="btn btn-primary btn-lg rounded-circle shadow">
-            <i class="fas fa-calculator"></i>
+    <div>
+        <button type="button" id="toggleCalc" aria-label="Open scientific calculator" aria-expanded="false" aria-controls="calcContainer">
+            <i class="fas fa-calculator" aria-hidden="true"></i>
         </button>
     </div>
 
-    <div id="calcContainer">
+    <div id="calcContainer" role="dialog" aria-label="Scientific calculator">
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center" id="calcHeader" style="cursor: move;">
                 <h6 class="mb-0 text-white"><i class="fas fa-calculator me-2"></i>Calculator</h6>
-                <button type="button" class="btn-close btn-close-white" id="closeCalc"></button>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-light" value="angle" id="calcAngleMode">DEG</button>
+                    <button type="button" class="btn-close btn-close-white" id="closeCalc" aria-label="Close calculator"></button>
+                </div>
             </div>
             <div class="card-body p-3">
                 <input type="text" id="calcDisplay" class="form-control mb-3 text-end" value="0" readonly>
@@ -1146,7 +1166,6 @@ if (!empty($questions)) {
                     <button type="button" class="btn-sci" value="pow">x²</button>
                     <button type="button" class="btn-sci" value="pi">π</button>
                     <button type="button" class="btn-sci" value="exp">exp</button>
-                    <button type="button" class="btn-sci" value="angle" id="calcAngleMode">DEG</button>
 
                     <button type="button" class="btn-ac clear-btn" value="all-clear">AC</button>
                     <button type="button" class="btn-op" value="/">÷</button>
@@ -1365,6 +1384,10 @@ function loadCalculatorLibrary() {
 }
 
 const keys = document.querySelector('.calc-keys');
+document.getElementById('calcAngleMode')?.addEventListener('click', event => {
+    calculator.angleMode = calculator.angleMode === 'deg' ? 'rad' : 'deg';
+    event.currentTarget.textContent = calculator.angleMode.toUpperCase();
+});
 if (keys) {
     keys.addEventListener('click', (event) => {
         const { target } = event;
@@ -1398,66 +1421,74 @@ if (keys) {
     });
 }
 
-// Drag and Drop Logic for Calculator
+// Floating calculator, draggable with mouse, touch or pen.
 const calcContainer = document.getElementById('calcContainer');
 const calcHeader = document.getElementById('calcHeader');
 const toggleCalc = document.getElementById('toggleCalc');
 const closeCalc = document.getElementById('closeCalc');
 
-if (toggleCalc) {
-    toggleCalc.addEventListener('click', () => {
-        calcContainer.style.display = calcContainer.style.display === 'block' ? 'none' : 'block';
-        if (calcContainer.style.display === 'block') loadCalculatorLibrary().catch(() => alert('Calculator functions could not load. Check your internet connection.'));
-    });
-}
-
-if (closeCalc) {
-    closeCalc.addEventListener('click', () => {
-        calcContainer.style.display = 'none';
-    });
-}
-
-let isDragging = false;
-let currentX;
-let currentY;
-let initialX;
-let initialY;
-let xOffset = 0;
-let yOffset = 0;
-
-if (calcHeader) {
-    calcHeader.addEventListener('mousedown', dragStart);
-    document.addEventListener('mousemove', drag);
-    document.addEventListener('mouseup', dragEnd);
-}
-
-function dragStart(e) {
-    initialX = e.clientX - xOffset;
-    initialY = e.clientY - yOffset;
-    if (e.target === calcHeader || e.target.parentNode === calcHeader) {
-        isDragging = true;
+if (calcContainer && toggleCalc && calcHeader) {
+    let drag = null;
+    const positionKey = 'exam-calculator-ui-<?php echo (int)$exam_subject['exam_subject_id']; ?>';
+    function saveCalculatorPosition(open) {
+        try {
+            sessionStorage.setItem(positionKey, JSON.stringify({
+                open, left: calcContainer.style.left, top: calcContainer.style.top
+            }));
+        } catch (_) {}
     }
-}
-
-function drag(e) {
-    if (isDragging) {
-        e.preventDefault();
-        currentX = e.clientX - initialX;
-        currentY = e.clientY - initialY;
-        xOffset = currentX;
-        yOffset = currentY;
-        setTranslate(currentX, currentY, calcContainer);
+    function placeCalculator(left, top) {
+        const rect = calcContainer.getBoundingClientRect();
+        calcContainer.style.right = 'auto';
+        calcContainer.style.bottom = 'auto';
+        calcContainer.style.left = Math.max(8, Math.min(left, window.innerWidth - rect.width - 8)) + 'px';
+        calcContainer.style.top = Math.max(8, Math.min(top, window.innerHeight - rect.height - 8)) + 'px';
     }
-}
-
-function setTranslate(xPos, yPos, el) {
-    if (el) el.style.transform = `translate3d(${xPos}px, ${yPos}px, 0)`;
-}
-
-function dragEnd(e) {
-    initialX = currentX;
-    initialY = currentY;
-    isDragging = false;
+    function setCalculatorOpen(open) {
+        calcContainer.style.display = open ? 'block' : 'none';
+        toggleCalc.setAttribute('aria-expanded', String(open));
+        if (open) {
+            if (calcContainer.style.left) {
+                const rect = calcContainer.getBoundingClientRect();
+                placeCalculator(rect.left, rect.top);
+            }
+            loadCalculatorLibrary().catch(() => alert('Calculator functions could not load. Check your internet connection.'));
+        }
+        saveCalculatorPosition(open);
+    }
+    toggleCalc.addEventListener('click', () => setCalculatorOpen(calcContainer.style.display !== 'block'));
+    closeCalc?.addEventListener('click', () => setCalculatorOpen(false));
+    calcHeader.addEventListener('pointerdown', e => {
+        if (e.target.closest('button') || e.button !== 0) return;
+        const rect = calcContainer.getBoundingClientRect();
+        drag = { id: e.pointerId, x: e.clientX - rect.left, y: e.clientY - rect.top };
+        calcHeader.setPointerCapture(e.pointerId);
+    });
+    calcHeader.addEventListener('pointermove', e => {
+        if (drag && drag.id === e.pointerId) placeCalculator(e.clientX - drag.x, e.clientY - drag.y);
+    });
+    const stopDrag = () => {
+        if (drag) saveCalculatorPosition(true);
+        drag = null;
+    };
+    calcHeader.addEventListener('pointerup', stopDrag);
+    calcHeader.addEventListener('pointercancel', stopDrag);
+    window.addEventListener('resize', () => {
+        if (calcContainer.style.display === 'block' && calcContainer.style.left) {
+            const rect = calcContainer.getBoundingClientRect();
+            placeCalculator(rect.left, rect.top);
+        }
+    });
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(positionKey) || 'null');
+        if (saved && /^\d+(?:\.\d+)?px$/.test(saved.left) && /^\d+(?:\.\d+)?px$/.test(saved.top)) {
+            calcContainer.style.left = saved.left;
+            calcContainer.style.top = saved.top;
+            calcContainer.style.right = 'auto';
+            calcContainer.style.bottom = 'auto';
+        }
+        if (saved?.open) setCalculatorOpen(true);
+    } catch (_) {}
 }
 <?php endif; ?>
 

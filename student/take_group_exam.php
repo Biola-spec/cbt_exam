@@ -876,15 +876,15 @@ $clientState = [
                 transform: translateY(100%);
                 border-radius: 22px;
             }
-            #calcPanel.open { transform: translateY(0) !important; }
             .calc-handle { cursor: default; }
             #calcBackdrop.open { display: block; }
             .calc-grid { gap: 0.35rem; padding: 0 0.65rem 0.75rem; }
             .calc-key { height: 42px; border-radius: 10px; }
         }
     </style>
+    <link rel="stylesheet" href="../assets/css/exam-workspace.css?v=<?php echo filemtime(__DIR__ . '/../assets/css/exam-workspace.css'); ?>">
 </head>
-<body>
+<body class="group-exam-workspace">
 
 <header class="cbt-header">
     <div class="cbt-header-top">
@@ -1500,13 +1500,11 @@ $clientState = [
     let angleMode = 'DEG';
     let offX = 0, offY = 0;
 
-    function isMobileSheet() { return window.innerWidth <= 575; }
-
     function setCalcOpen(open) {
         calcPanel.classList.toggle('open', open);
-        calcBackdrop.classList.toggle('open', open && isMobileSheet());
+        calcBackdrop.classList.remove('open');
         if (open) {
-            if (!isMobileSheet()) clampPanelToViewport();
+            clampPanelToViewport();
             setTimeout(() => calcPanel.focus(), 60);
         }
     }
@@ -1694,7 +1692,6 @@ $clientState = [
     // Pointer Events drag (mouse + touch + pen), clamped to viewport
     let dragging = false, startX = 0, startY = 0, baseX = 0, baseY = 0;
     function clampPanelToViewport() {
-        if (isMobileSheet()) { calcPanel.style.transform = ''; return; }
         const rect = calcPanel.getBoundingClientRect();
         const pad = 8;
         if (rect.left < pad) offX += (pad - rect.left);
@@ -1704,7 +1701,7 @@ $clientState = [
         calcPanel.style.transform = `translate3d(${offX}px, ${offY}px, 0)`;
     }
     calcHandle.addEventListener('pointerdown', (e) => {
-        if (isMobileSheet() || e.target.closest('button')) return;
+        if (e.target.closest('button')) return;
         dragging = true;
         startX = e.clientX;
         startY = e.clientY;
@@ -1723,8 +1720,9 @@ $clientState = [
         dragging = false;
         clampPanelToViewport();
     });
+    calcHandle.addEventListener('pointercancel', () => { dragging = false; });
     window.addEventListener('resize', () => {
-        calcBackdrop.classList.toggle('open', calcPanel.classList.contains('open') && isMobileSheet());
+        calcBackdrop.classList.remove('open');
         if (calcPanel.classList.contains('open')) clampPanelToViewport();
     });
     <?php endif; ?>
