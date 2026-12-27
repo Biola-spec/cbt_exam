@@ -1123,7 +1123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                         if (empty($esItem['group_id'])) $examSubjectsByClass[$cid]['ungrouped'][] = $esItem;
                                     }
                                     if ($groupReadyHere) {
-                                        $members = $mysqli->prepare('SELECT es.id, es.class_id, s.name AS subject_name, egi.group_id, egi.question_count AS group_question_count, egi.tab_order AS group_tab_order FROM exam_group_items egi JOIN exam_subjects es ON es.id=egi.exam_subject_id JOIN subjects s ON s.id=es.subject_id WHERE es.exam_id=? ORDER BY egi.group_id, egi.tab_order');
+                                        $members = $mysqli->prepare('SELECT es.id, es.exam_id, es.class_id, es.subject_id, s.name AS subject_name, egi.group_id, egi.question_count AS group_question_count, egi.tab_order AS group_tab_order FROM exam_group_items egi JOIN exam_subjects es ON es.id=egi.exam_subject_id JOIN subjects s ON s.id=es.subject_id WHERE es.exam_id=? ORDER BY egi.group_id, egi.tab_order');
                                         $members->bind_param('i', $exam['id']);
                                         $members->execute();
                                         $memberRows = $members->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -1240,11 +1240,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                                                         <?php endif; ?>
                                                                     </div>
                                                                 </div>
-                                                                <div class="d-flex flex-wrap gap-1 align-items-center">
+                                                                <div class="d-flex flex-wrap gap-2 align-items-center">
                                                                     <?php foreach ($gSubjects as $gs): ?>
-                                                                        <span class="badge bg-white text-dark border d-inline-flex align-items-center gap-1 py-1 px-2">
-                                                                            <?php echo htmlspecialchars($gs['subject_name']); ?>
+                                                                        <div class="bg-white text-dark border rounded d-inline-flex align-items-center flex-wrap gap-2 py-1 px-2 small">
+                                                                            <strong><?php echo htmlspecialchars($gs['subject_name']); ?></strong>
                                                                             <span class="text-muted">(<?php echo (int)$gs['group_question_count']; ?>Q)</span>
+                                                                            <?php $manageUrl = '../teacher/question_management.php?' . http_build_query(['exam_id'=>(int)$gs['exam_id'], 'class_id'=>(int)$gs['class_id'], 'subject_id'=>(int)$gs['subject_id']]); ?>
+                                                                            <a class="btn btn-sm btn-outline-primary py-0" href="<?php echo htmlspecialchars($manageUrl, ENT_QUOTES); ?>">View Questions</a>
+                                                                            <a class="btn btn-sm btn-primary py-0" href="<?php echo htmlspecialchars($manageUrl . '&tab=copy', ENT_QUOTES); ?>"><i class="fas fa-copy me-1"></i>Copy Questions</a>
                                                                             <?php if (!$gLocked && count($gSubjects) > 2): ?>
                                                                                 <form method="POST" class="d-inline m-0 p-0">
                                                                                     <input type="hidden" name="action" value="ungroup_subject">
@@ -1253,7 +1256,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                                                                     <button type="submit" class="btn btn-link btn-sm text-danger p-0 ms-1" style="line-height:1;font-size:.75rem;text-decoration:none;" title="Move out of group">&times;</button>
                                                                                 </form>
                                                                             <?php endif; ?>
-                                                                        </span>
+                                                                        </div>
                                                                     <?php endforeach; ?>
                                                                 </div>
                                                             </div>
