@@ -101,7 +101,7 @@ function groupExamEnsureGroupCode(mysqli $mysqli, int $groupId): string {
 /** Keep a multi-subject student entrance exam backed by the normal one-sitting group exam flow. */
 function groupExamSyncStudentEntranceExam(mysqli $mysqli, int $examId): ?int {
     if ($examId <= 0 || !groupExamTablesReady($mysqli)) return null;
-    $stmt = $mysqli->prepare("SELECT e.title,e.is_published,ee.target_class_id,es.id AS exam_subject_id,es.time_limit,
+    $stmt = $mysqli->prepare("SELECT e.title,e.is_published,ee.target_class_id,es.id AS exam_subject_id,es.time_limit,es.availability_start,es.availability_end,
         (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id=es.id AND COALESCE(q.question_type,'objective')='objective') AS question_count
         FROM exams e JOIN exam_subjects es ON es.exam_id=e.id JOIN entrance_exams ee ON ee.exam_subject_id=es.id
         WHERE e.id=? AND ee.candidate_type='student' ORDER BY es.id");
@@ -116,17 +116,35 @@ function groupExamSyncStudentEntranceExam(mysqli $mysqli, int $examId): ?int {
         }
         return null;
     }
-    $classId=(int)$rows[0]['target_class_id']; $duration=0; foreach($rows as $row){ if((int)$row['target_class_id']!==$classId) return null; $duration+=(int)$row['time_limit']; }
-    $duration=max(1,$duration); $enabled=(int)$rows[0]['is_published'];
+    $classId=(int)$rows[0]['target_class_id'];
+    $duration=0;
+    $starts=[];
+    $ends=[];
+    foreach($rows as $row){
+        if((int)$row['target_class_id']!==$classId) return null;
+        $duration+=(int)$row['time_limit'];
+        if(!empty($row['availability_start'])) $starts[]=(string)$row['availability_start'];
+        if(!empty($row['availability_end'])) $ends[]=(string)$row['availability_end'];
+    }
+    $duration=max(1,$duration);
+    $enabled=(int)$rows[0]['is_published'];
+    $start=$starts?min($starts):'2000-01-01 00:00:00';
+    $end=$ends?max($ends):'2099-12-31 23:59:59';
+    $title=(string)$rows[0]['title'];
     $stmt=$mysqli->prepare('SELECT id FROM exam_groups WHERE exam_id=? LIMIT 1'); $stmt->bind_param('i',$examId); $stmt->execute(); $group=$stmt->get_result()->fetch_assoc(); $stmt->close();
     if($group){
         $groupId=(int)$group['id'];
         $attemptCheck=$mysqli->prepare('SELECT COUNT(*) AS n FROM exam_group_attempts WHERE group_id=?'); $attemptCheck->bind_param('i',$groupId); $attemptCheck->execute(); $hasAttempts=(int)$attemptCheck->get_result()->fetch_assoc()['n']>0; $attemptCheck->close();
-        if($hasAttempts) return $groupId;
-        $update=$mysqli->prepare('UPDATE exam_groups SET title=?,class_id=?,duration_minutes=?,is_enabled=? WHERE id=?'); $title=(string)$rows[0]['title']; $update->bind_param('siiii',$title,$classId,$duration,$enabled,$groupId); $update->execute(); $update->close();
+        if($hasAttempts){
+            $updateMeta=$mysqli->prepare('UPDATE exam_groups SET title=?,duration_minutes=?,availability_start=?,availability_end=?,is_enabled=? WHERE id=?');
+            $updateMeta->bind_param('sissii',$title,$duration,$start,$end,$enabled,$groupId); $updateMeta->execute(); $updateMeta->close();
+            return $groupId;
+        }
+        $update=$mysqli->prepare('UPDATE exam_groups SET title=?,class_id=?,duration_minutes=?,availability_start=?,availability_end=?,is_enabled=? WHERE id=?');
+        $update->bind_param('siissii',$title,$classId,$duration,$start,$end,$enabled,$groupId); $update->execute(); $update->close();
         $delete=$mysqli->prepare('DELETE FROM exam_group_items WHERE group_id=?'); $delete->bind_param('i',$groupId); $delete->execute(); $delete->close();
     }else{
-        $title=(string)$rows[0]['title']; $code=groupExamGenerateCode($mysqli); $start='2000-01-01 00:00:00'; $end='2099-12-31 23:59:59'; $creator=(int)($mysqli->query('SELECT id FROM users WHERE role=\'admin\' ORDER BY id LIMIT 1')->fetch_assoc()['id']??0);
+        $code=groupExamGenerateCode($mysqli); $creator=(int)($mysqli->query('SELECT id FROM users WHERE role=\'admin\' ORDER BY id LIMIT 1')->fetch_assoc()['id']??0);
         $insert=$mysqli->prepare('INSERT INTO exam_groups (exam_id,title,group_code,description,class_id,duration_minutes,availability_start,availability_end,show_calculator,is_enabled,created_by) VALUES (?,?,?,\'Student entrance examination\',?,?,?,?,0,?,NULLIF(?,0))');
         $insert->bind_param('issiissii',$examId,$title,$code,$classId,$duration,$start,$end,$enabled,$creator); $insert->execute(); $groupId=(int)$insert->insert_id; $insert->close();
     }

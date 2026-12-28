@@ -431,7 +431,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $admission_number = trim($_POST['edit_admission_number'] ?? '');
         if ($admission_number === '') $admission_number = null;
         $class_id = intval($_POST['edit_class_id'] ?? 0);
-        $new_password = (string)($_POST['new_password'] ?? '');
+        $new_password = trim((string)($_POST['new_password'] ?? ''));
 
         if ($sid <= 0) {
             $message = 'Invalid student selected.';

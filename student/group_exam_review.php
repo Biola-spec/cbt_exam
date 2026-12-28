@@ -32,6 +32,20 @@ if (!$data || ($isGroupCodeSession && (int)$data['attempt']['group_id'] !== grou
 $ga = $data['attempt'];
 $subjects = $data['subjects'];
 $sum = $data['summary'];
+$fromEntrance = ($role === 'admin' && ($_GET['from'] ?? '') === 'entrance');
+$entranceTab = (($_GET['tab'] ?? 'students') === 'teachers') ? 'teachers' : 'students';
+$isDownload = (($_GET['download'] ?? '') === '1');
+$backLink = $fromEntrance
+    ? '../admin/entrance_admissions.php?tab=' . $entranceTab
+    : 'group_exam_completion.php?group_attempt_id=' . $groupAttemptId;
+$backLabel = $fromEntrance ? 'Back to Entrance Admissions' : 'Back to Score Summary';
+if ($isDownload) {
+    $safeName = trim(preg_replace('/[^A-Za-z0-9_-]+/', '-', $ga['student_name'] . '-' . $ga['title']), '-');
+    header('Content-Type: text/html; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="qa-review-' . ($safeName ?: 'exam') . '.html"');
+    header('X-Content-Type-Options: nosniff');
+    ob_start();
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -188,19 +202,24 @@ $sum = $data['summary'];
 <body>
 <div class="review-shell">
     <!-- Actions -->
+    <?php if (!$isDownload): ?>
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 no-print">
-        <a href="group_exam_completion.php?group_attempt_id=<?php echo $groupAttemptId; ?>" class="btn btn-outline-secondary">
-            <i class="fas fa-arrow-left me-1"></i> Back to Score Summary
+        <a href="<?php echo htmlspecialchars($backLink); ?>" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left me-1"></i> <?php echo htmlspecialchars($backLabel); ?>
         </a>
         <div class="d-flex flex-wrap gap-2">
             <a href="group_exam_pdf.php?group_attempt_id=<?php echo $groupAttemptId; ?>" class="btn btn-success">
                 <i class="fas fa-file-pdf me-1"></i> Download Result PDF
+            </a>
+            <a href="group_exam_review.php?group_attempt_id=<?php echo $groupAttemptId; ?>&amp;download=1" class="btn btn-outline-primary">
+                <i class="fas fa-download me-1"></i> Download Q &amp; A
             </a>
             <button type="button" class="btn btn-primary fw-semibold" onclick="window.print()">
                 <i class="fas fa-print me-1"></i> Print Questions &amp; Answers
             </button>
         </div>
     </div>
+    <?php endif; ?>
 
     <!-- Header -->
     <div class="review-header">
@@ -347,3 +366,4 @@ $sum = $data['summary'];
 </script>
 </body>
 </html>
+<?php if ($isDownload) { $html = ob_get_clean(); echo $html; } ?>

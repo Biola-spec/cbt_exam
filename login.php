@@ -17,9 +17,11 @@ if (isLoggedIn() && !$student_exam_access_mode) {
 }
 
 $error = '';
+$active_login_tab = $student_exam_access_mode ? 'student' : 'staff';
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     if (($_POST['login_type'] ?? '') === 'early_years_family') {
+        $active_login_tab = 'parent';
         $code = strtoupper(preg_replace('/[^A-Z0-9-]/', '', trim((string)($_POST['early_years_code'] ?? ''))));
         $db = getDBConnection();
         if ($db && $code !== '') {
@@ -32,6 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $is_student = isset($_POST['is_student']) && $_POST['is_student'] == '1';
     
     if ($is_student) {
+        $active_login_tab = 'student';
         $email = strtolower(trim((string)($_POST['email'] ?? '')));
         $subject_code = trim($_POST['subject_code'] ?? '');
         $password = (string)($_POST['password'] ?? '');
@@ -193,13 +196,17 @@ function authenticateStudentWithPassword(string $email, string $password) {
     $email = strtolower(trim($email));
     $mysqli = getDBConnection();
     if (!$mysqli) return false;
-    $stmt = $mysqli->prepare("SELECT id, email, full_name, role, password FROM users WHERE email = ? AND role = 'student' AND is_active=1 LIMIT 1");
+    $stmt = $mysqli->prepare("SELECT id, email, full_name, role, password FROM users WHERE LOWER(TRIM(email)) = ? AND role = 'student' AND is_active=1 LIMIT 1");
     if (!$stmt) return false;
     $stmt->bind_param('s', $email);
     $stmt->execute();
     $user = $stmt->get_result()->fetch_assoc();
     $stmt->close();
-    if (!$user || !password_verify($password, $user['password'])) return false;
+    if (!$user) return false;
+    $trimmedPassword = trim($password);
+    if (!password_verify($password, $user['password']) && ($trimmedPassword === $password || !password_verify($trimmedPassword, $user['password']))) {
+        return false;
+    }
     unset($user['password']);
     return $user;
 }
@@ -252,14 +259,14 @@ $body_class = 'login-page-bg';
                 <ul class="nav nav-tabs" id="loginTabs" role="tablist">
                     <?php if (!$student_exam_access_mode): ?>
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link active" id="staff-tab" data-bs-toggle="tab" data-bs-target="#staff" type="button" role="tab">
+                        <button class="nav-link <?php echo $active_login_tab === 'staff' ? 'active' : ''; ?>" id="staff-tab" data-bs-toggle="tab" data-bs-target="#staff" type="button" role="tab">
                             <i class="fas fa-user-tie me-1"></i> Staff Login
                         </button>
                     </li>
                     <?php endif; ?>
-                    <?php if (!$student_exam_access_mode): ?><li class="nav-item" role="presentation"><button class="nav-link" id="parent-tab" data-bs-toggle="tab" data-bs-target="#parent" type="button" role="tab"><i class="fas fa-people-roof me-1"></i> Parent Login</button></li><?php endif; ?>
+                    <?php if (!$student_exam_access_mode): ?><li class="nav-item" role="presentation"><button class="nav-link <?php echo $active_login_tab === 'parent' ? 'active' : ''; ?>" id="parent-tab" data-bs-toggle="tab" data-bs-target="#parent" type="button" role="tab"><i class="fas fa-people-roof me-1"></i> Parent Login</button></li><?php endif; ?>
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link <?php echo $student_exam_access_mode ? 'active' : ''; ?>" id="student-tab" data-bs-toggle="tab" data-bs-target="#student" type="button" role="tab">
+                        <button class="nav-link <?php echo $active_login_tab === 'student' ? 'active' : ''; ?>" id="student-tab" data-bs-toggle="tab" data-bs-target="#student" type="button" role="tab">
                             <i class="fas fa-user-graduate me-1"></i> Student Login
                         </button>
                     </li>
@@ -268,7 +275,7 @@ $body_class = 'login-page-bg';
                 <div class="tab-content mt-4" id="loginTabsContent">
                     <!-- Staff Login Form -->
                     <?php if (!$student_exam_access_mode): ?>
-                    <div class="tab-pane fade show active" id="staff" role="tabpanel">
+                    <div class="tab-pane fade <?php echo $active_login_tab === 'staff' ? 'show active' : ''; ?>" id="staff" role="tabpanel">
                         <form method="POST" autocomplete="off">
                             <input type="hidden" name="is_student" value="0">
                             <div class="mb-3">
@@ -297,9 +304,9 @@ $body_class = 'login-page-bg';
                     </div>
                     <?php endif; ?>
                     
-                    <?php if (!$student_exam_access_mode): ?><div class="tab-pane fade" id="parent" role="tabpanel"><form method="POST" autocomplete="off"><input type="hidden" name="login_type" value="early_years_family"><div class="mb-3"><label for="early_years_code" class="form-label">Family access code</label><input class="form-control form-control-lg text-uppercase" id="early_years_code" name="early_years_code" required autocomplete="one-time-code" placeholder="Enter your family code"></div><p class="form-text">One code can open results for all linked students across the school.</p><button class="btn btn-primary btn-lg w-100" type="submit"><i class="fas fa-sign-in-alt me-1"></i> View family results</button></form></div><?php endif; ?>
+                    <?php if (!$student_exam_access_mode): ?><div class="tab-pane fade <?php echo $active_login_tab === 'parent' ? 'show active' : ''; ?>" id="parent" role="tabpanel"><form method="POST" autocomplete="off"><input type="hidden" name="login_type" value="early_years_family"><div class="mb-3"><label for="early_years_code" class="form-label">Family access code</label><input class="form-control form-control-lg text-uppercase" id="early_years_code" name="early_years_code" required autocomplete="one-time-code" placeholder="Enter your family code"></div><p class="form-text">One code can open results for all linked students across the school.</p><button class="btn btn-primary btn-lg w-100" type="submit"><i class="fas fa-sign-in-alt me-1"></i> View family results</button></form></div><?php endif; ?>
                     <!-- Student Login Form -->
-                    <div class="tab-pane fade <?php echo $student_exam_access_mode ? 'show active' : ''; ?>" id="student" role="tabpanel">
+                    <div class="tab-pane fade <?php echo $active_login_tab === 'student' ? 'show active' : ''; ?>" id="student" role="tabpanel">
                         <form method="POST" autocomplete="off">
                             <input type="hidden" name="is_student" value="1">
                             <div class="mb-3">
@@ -323,6 +330,9 @@ $body_class = 'login-page-bg';
                                 <div class="input-group">
                                     <span class="input-group-text"><i class="fas fa-lock"></i></span>
                                     <input type="password" class="form-control" id="student_password" name="password" placeholder="Enter password for dashboard access" autocomplete="off" readonly>
+                                    <button class="btn btn-outline-secondary" type="button" onclick="togglePasswordVisibility('student_password')">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
                                 </div>
                             </div>
                             <?php endif; ?>
