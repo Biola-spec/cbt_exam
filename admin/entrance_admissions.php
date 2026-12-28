@@ -95,23 +95,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'update_student_entrance_exam') {
             $examId = (int)($_POST['exam_id'] ?? 0);
             $title = trim((string)($_POST['title'] ?? ''));
-            $classId = (int)($_POST['class_id'] ?? 0);
-            $subjectIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['subject_ids'] ?? [])))));
+            $postedClassId = (int)($_POST['class_id'] ?? 0);
+            $postedSubjectIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['subject_ids'] ?? [])))));
             $teacherId = (int)($_POST['teacher_id'] ?? 0);
             $timeLimit = max(1, min(600, (int)($_POST['time_limit'] ?? 60)));
             [$availabilityStart, $availabilityEnd] = entranceScheduleFromPost();
-            if (!$examId || $title === '' || !$classId || !$teacherId || !$subjectIds) throw new RuntimeException('Enter the exam details and select at least one subject.');
-            $durationSlices = distributeEntranceDuration($timeLimit, count($subjectIds));
+            if (!$examId || $title === '' || !$teacherId) throw new RuntimeException('Enter the exam title and select an assigned teacher.');
             $teacherCheck = $db->prepare("SELECT id FROM users WHERE id=? AND role IN ('teacher','admin','admin_teacher')");
             $teacherCheck->bind_param('i', $teacherId); $teacherCheck->execute();
             if (!$teacherCheck->get_result()->fetch_row()) throw new RuntimeException('Select a valid teacher or administrator.');
             $teacherCheck->close();
-            $classCheck = $db->prepare('SELECT 1 FROM subject_class_link WHERE class_id=? AND subject_id=? LIMIT 1');
-            foreach ($subjectIds as $subjectId) {
-                $classCheck->bind_param('ii', $classId, $subjectId); $classCheck->execute();
-                if (!$classCheck->get_result()->fetch_row()) throw new RuntimeException('Every selected subject must be assigned to the target class.');
-            }
-            $classCheck->close();
             $db->begin_transaction();
             $lock = $db->prepare("SELECT e.id FROM exams e WHERE e.id=? AND EXISTS (SELECT 1 FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE es.exam_id=e.id AND ee.candidate_type='student') FOR UPDATE");
             $lock->bind_param('i', $examId); $lock->execute(); $found = $lock->get_result()->fetch_row(); $lock->close();
@@ -122,10 +115,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $currentStmt->bind_param('i', $examId); $currentStmt->execute(); $currentRows = $currentStmt->get_result()->fetch_all(MYSQLI_ASSOC); $currentStmt->close();
             if (!$currentRows) throw new RuntimeException('This student entrance exam has no subject sections.');
             $currentBySubject = []; foreach ($currentRows as $row) $currentBySubject[(int)$row['subject_id']] = $row;
+            $currentClassId = (int)$currentRows[0]['target_class_id'];
             $currentSubjectIds = array_map('intval', array_keys($currentBySubject)); sort($currentSubjectIds);
+            // If class/subjects were locked or left untouched, keep the existing values intact.
+            $classId = $postedClassId > 0 ? $postedClassId : $currentClassId;
+            $subjectIds = $postedSubjectIds ? $postedSubjectIds : $currentSubjectIds;
             $submittedSubjectIds = $subjectIds; sort($submittedSubjectIds);
-            $structuralChange = $currentSubjectIds !== $submittedSubjectIds || (int)$currentRows[0]['target_class_id'] !== $classId;
-            if ($attemptCount > 0 && $structuralChange) throw new RuntimeException('This entrance exam has attempts. Its class and subjects cannot be changed, but you can still update the title, duration, schedule, and assigned teacher.');
+            $structuralChange = $currentSubjectIds !== $submittedSubjectIds || $currentClassId !== $classId;
+            if ($attemptCount > 0 && $structuralChange) {
+                throw new RuntimeException('This entrance exam has attempts. Its class and subjects cannot be changed, but you can still update the title, duration, schedule, and assigned teacher.');
+            }
+            if ($structuralChange) {
+                $classCheck = $db->prepare('SELECT 1 FROM subject_class_link WHERE class_id=? AND subject_id=? LIMIT 1');
+                foreach ($subjectIds as $subjectId) {
+                    $classCheck->bind_param('ii', $classId, $subjectId); $classCheck->execute();
+                    if (!$classCheck->get_result()->fetch_row()) throw new RuntimeException('Every selected subject must be assigned to the target class.');
+                }
+                $classCheck->close();
+            }
+            $durationSlices = distributeEntranceDuration($timeLimit, count($subjectIds));
             $sliceBySubject = [];
             foreach ($submittedSubjectIds as $idx => $sid) $sliceBySubject[$sid] = $durationSlices[$idx];
             $newRootEntranceId = 0;
@@ -167,7 +175,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->commit();
             groupExamSyncStudentEntranceExam($db, $examId);
-            $message = 'Student entrance exam updated (' . $timeLimit . ' minutes total).' . ($structuralChange ? ' Removed subject sections and their question banks were deleted, and the exam was unpublished until its sections are ready.' : '');
+            $message = 'Student entrance exam updated (' . $timeLimit . ' minutes total).' . ($structuralChange ? ' Removed subject sections and their question banks were deleted, and the exam was unpublished until its sections are ready.' : ' Target class and subjects were preserved.');
         } elseif ($action === 'create_candidate') {
             $name = trim((string)($_POST['full_name'] ?? ''));
             $email = strtolower(trim((string)($_POST['email'] ?? '')));
@@ -376,7 +384,121 @@ unset($_SESSION['entrance_credential_flash']);
         <div class="col-lg-6"><div class="card h-100"><div class="card-header"><h2 class="h5 mb-0">Create <?php echo $candidateType==='teacher'?'teacher interview exam':'student entrance exam'; ?></h2></div><div class="card-body"><form method="post"><input type="hidden" name="action" value="create_entrance_exam"><input type="hidden" name="candidate_type" value="<?php echo htmlspecialchars($candidateType); ?>"><label class="form-label">Exam title</label><input class="form-control mb-3" name="title" required><?php if($candidateType==='student'): ?><div class="mb-3"><label class="form-label">Target class</label><select class="form-select" name="class_id" id="entrance_target_class" required><option value="">Select class</option><?php foreach($classes as $r): ?><option value="<?php echo (int)$r['id']; ?>"><?php echo htmlspecialchars($r['name']); ?></option><?php endforeach; ?></select></div><label class="form-label">Subjects included</label><div class="subject-picker mb-1" id="entrance_subject_picker"><?php foreach($subjects as $r): ?><label class="subject-choice" data-class-ids="<?php echo htmlspecialchars(implode(',', $classSubjectIds[(int)$r['id']] ?? [])); ?>" hidden><input type="checkbox" name="subject_ids[]" value="<?php echo (int)$r['id']; ?>"><span><?php echo htmlspecialchars($r['name']); ?></span></label><?php endforeach; ?></div><div id="entrance_subject_hint" class="form-text mb-3">Select a class to see its assigned subjects.</div><?php else: ?><div class="form-text mb-3">No class or subject selection is needed for an interview.</div><?php endif; ?><div class="row"><div class="col-md-6 mb-3"><label class="form-label">Assigned teacher</label><select class="form-select" name="teacher_id" required><option value="">Select teacher or admin</option><?php foreach($teachers as $r): ?><option value="<?php echo (int)$r['id']; ?>"><?php echo htmlspecialchars($r['full_name'].' · '.ucfirst($r['role'])); ?></option><?php endforeach; ?></select></div><div class="col-md-3 mb-3"><label class="form-label"><?php echo $candidateType==='teacher'?'Duration (minutes)':'Total duration (min)'; ?></label><input class="form-control" type="number" name="time_limit" min="1" max="600" value="60" required></div><?php if($candidateType==='teacher'): ?><div class="col-md-3 mb-3"><label class="form-label">Marks per question</label><input class="form-control" type="number" name="marks_per_question" min="0.01" max="1000" step="0.01" value="1" required></div><?php endif; ?></div><div class="row"><div class="col-6 col-md-3 mb-3"><label class="form-label">Start date</label><input class="form-control" type="date" name="start_date" required></div><div class="col-6 col-md-3 mb-3"><label class="form-label">Start time</label><input class="form-control" type="time" name="start_time" required></div><div class="col-6 col-md-3 mb-3"><label class="form-label">End date</label><input class="form-control" type="date" name="end_date" required></div><div class="col-6 col-md-3 mb-3"><label class="form-label">End time</label><input class="form-control" type="time" name="end_time" required></div></div><div class="form-text mb-3">All exam dates and times use Nigeria time (WAT / Africa/Lagos). Total duration applies to the entire exam sitting.</div><button class="btn btn-primary"><i class="fas fa-plus me-2"></i><?php echo $candidateType==='teacher'?'Create interview exam':'Create grouped exam'; ?></button></form></div></div></div>
         <div class="col-lg-6"><div class="card h-100"><div class="card-header"><h2 class="h5 mb-0">Create <?php echo $candidateType==='teacher'?'interview candidate':'student candidate'; ?> login</h2></div><div class="card-body"><form method="post"><input type="hidden" name="action" value="create_candidate"><label class="form-label">Candidate name</label><input class="form-control mb-3" name="full_name" required><label class="form-label">Email/login</label><input class="form-control mb-3" name="email" type="email" required><label class="form-label">Password to give candidate</label><div class="input-group mb-3"><input class="form-control entrance-password" name="password" minlength="8" required><button class="btn btn-outline-primary generate-entrance-password" type="button">Generate</button></div><label class="form-label">Entrance exam</label><select class="form-select mb-3" name="entrance_exam_id" required><option value="">Select exam</option><?php foreach($candidateType==='teacher'?$publishedInterviewExams:$entranceExams as $r): ?><option value="<?php echo (int)$r['exam_id']; ?>"><?php echo htmlspecialchars($candidateType==='teacher'?$r['title']:$r['title'].' - '.$r['class_name'].' ('.$r['subject_count'].' subjects)'); ?></option><?php endforeach; ?></select><button class="btn btn-success" <?php echo !($candidateType==='teacher'?$publishedInterviewExams:$entranceExams) ? 'disabled' : ''; ?>>Create candidate</button></form><small class="text-muted d-block mt-2">Generated passwords use the normal student format: Famaiis followed by three digits. <?php echo $candidateType==='teacher'?'Interview candidates take the exam and view scores; no class admission is needed.':'Candidates remain outside the class roster until admitted.'; ?></small></div></div></div>
     </div>
-    <div class="card mt-4"><div class="card-header"><h2 class="h5 mb-0"><?php echo $candidateType==='teacher'?'Teacher interview exams':'Student entrance exams'; ?></h2></div><div class="table-responsive"><table class="table table-striped mb-0"><thead><tr><th>Exam</th><th><?php echo $candidateType==='teacher'?'Exam settings':'Target class and subjects'; ?></th><th>Timer &amp; schedule (WAT)</th><th>Assigned staff</th><th>Questions</th><th>Published</th><th>Actions</th></tr></thead><tbody><?php foreach($entranceExams as $r): $rStartDt = examScheduleDateTime($r['availability_start'] ?? null); $rEndDt = examScheduleDateTime($r['availability_end'] ?? null); $rStartDate = $rStartDt ? $rStartDt->format('Y-m-d') : ''; $rStartTime = $rStartDt ? $rStartDt->format('H:i') : ''; $rEndDate = $rEndDt ? $rEndDt->format('Y-m-d') : ''; $rEndTime = $rEndDt ? $rEndDt->format('H:i') : ''; $rSchedState = examScheduleState($r['availability_start'] ?? null, $r['availability_end'] ?? null); ?><tr><td><?php echo htmlspecialchars($r['title']); ?></td><td><?php if($candidateType==='teacher'): ?>Single interview exam<br><small><?php echo htmlspecialchars((string)$r['marks_per_question']); ?> marks/question</small><?php else: ?><?php echo htmlspecialchars($r['class_name'].' / '.$r['subject_names']); ?><br><small><?php echo (int)$r['subject_count']; ?> subject sections</small><?php endif; ?></td><td><strong><?php echo (int)$r['time_limit']; ?> min</strong> total<br><?php if($rStartDt && $rEndDt): ?><small class="text-muted"><?php echo htmlspecialchars(formatExamSchedule($r['availability_start'])); ?> &ndash;<br><?php echo htmlspecialchars(formatExamSchedule($r['availability_end'])); ?></small><br><span class="badge bg-<?php echo $rSchedState==='open'?'success':($rSchedState==='upcoming'?'warning text-dark':'secondary'); ?>"><?php echo ucfirst($rSchedState); ?></span><?php else: ?><span class="badge bg-danger-subtle text-danger">No schedule set</span><?php endif; ?></td><td><?php echo htmlspecialchars($r['teacher_name']); ?></td><td><?php echo (int)$r['question_count']; ?></td><td><span class="badge bg-<?php echo $r['is_published']?'success':'secondary'; ?>"><?php echo $r['is_published']?'Published':'Draft'; ?></span></td><td><?php if($candidateType==='teacher'): ?><details class="mb-2"><summary class="btn btn-sm btn-outline-primary">Edit exam</summary><form method="post" class="border rounded p-2 mt-2" style="min-width:260px"><input type="hidden" name="action" value="update_teacher_exam"><input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>"><label class="form-label">Exam title</label><input class="form-control form-control-sm mb-2" name="title" value="<?php echo htmlspecialchars($r['title']); ?>" required><label class="form-label">Assigned teacher</label><select class="form-select form-select-sm mb-2" name="teacher_id" required><?php foreach($teachers as $teacher): ?><option value="<?php echo (int)$teacher['id']; ?>" <?php echo (int)$teacher['id']===(int)$r['teacher_id']?'selected':''; ?>><?php echo htmlspecialchars($teacher['full_name'].' · '.ucfirst($teacher['role'])); ?></option><?php endforeach; ?></select><label class="form-label">Duration (minutes)</label><input class="form-control form-control-sm mb-2" type="number" name="time_limit" min="1" max="600" value="<?php echo (int)$r['time_limit']; ?>" required><label class="form-label">Marks per question</label><input class="form-control form-control-sm mb-2" type="number" name="marks_per_question" min="0.01" max="1000" step="0.01" value="<?php echo htmlspecialchars((string)$r['marks_per_question']); ?>" required><div class="row g-1 mb-2"><div class="col-6"><label class="form-label mb-0 small">Start date</label><input class="form-control form-control-sm" type="date" name="start_date" value="<?php echo htmlspecialchars($rStartDate); ?>" required></div><div class="col-6"><label class="form-label mb-0 small">Start time</label><input class="form-control form-control-sm" type="time" name="start_time" value="<?php echo htmlspecialchars($rStartTime); ?>" required></div><div class="col-6"><label class="form-label mb-0 small">End date</label><input class="form-control form-control-sm" type="date" name="end_date" value="<?php echo htmlspecialchars($rEndDate); ?>" required></div><div class="col-6"><label class="form-label mb-0 small">End time</label><input class="form-control form-control-sm" type="time" name="end_time" value="<?php echo htmlspecialchars($rEndTime); ?>" required></div></div><button class="btn btn-sm btn-primary">Save exam</button></form></details><?php elseif($candidateType==='student'): ?><details class="mb-2"><summary class="btn btn-sm btn-outline-primary">Edit exam</summary><form method="post" class="border rounded p-2 mt-2 student-entrance-edit-form" style="min-width:270px"><input type="hidden" name="action" value="update_student_entrance_exam"><input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>"><label class="form-label">Exam title</label><input class="form-control form-control-sm mb-2" name="title" value="<?php echo htmlspecialchars($r['title']); ?>" required><label class="form-label">Target class</label><select class="form-select form-select-sm mb-2 entrance-edit-class" name="class_id" required><?php foreach($classes as $editClass): ?><option value="<?php echo (int)$editClass['id']; ?>" <?php echo $editClass['id']===(int)$r['target_class_id']?'selected':''; ?>><?php echo htmlspecialchars($editClass['name']); ?></option><?php endforeach; ?></select><label class="form-label">Subjects included</label><div class="subject-picker mb-2 entrance-edit-picker"><?php foreach($subjects as $editSubject): ?><label class="subject-choice" data-class-ids="<?php echo htmlspecialchars(implode(',',$classSubjectIds[(int)$editSubject['id']]??[])); ?>" hidden><input type="checkbox" name="subject_ids[]" value="<?php echo (int)$editSubject['id']; ?>" <?php echo in_array((int)$editSubject['id'],$entranceExamSubjects[(int)$r['exam_id']]??[],true)?'checked':''; ?>><span><?php echo htmlspecialchars($editSubject['name']); ?></span></label><?php endforeach; ?></div><label class="form-label">Assigned teacher</label><select class="form-select form-select-sm mb-2" name="teacher_id" required><?php foreach($teachers as $teacher): ?><option value="<?php echo (int)$teacher['id']; ?>" <?php echo (int)$teacher['id']===(int)$r['teacher_id']?'selected':''; ?>><?php echo htmlspecialchars($teacher['full_name'].' · '.ucfirst($teacher['role'])); ?></option><?php endforeach; ?></select><label class="form-label">Total duration (minutes)</label><input class="form-control form-control-sm mb-2" type="number" name="time_limit" min="1" max="600" value="<?php echo (int)$r['time_limit']; ?>" required><div class="row g-1 mb-2"><div class="col-6"><label class="form-label mb-0 small">Start date</label><input class="form-control form-control-sm" type="date" name="start_date" value="<?php echo htmlspecialchars($rStartDate); ?>" required></div><div class="col-6"><label class="form-label mb-0 small">Start time</label><input class="form-control form-control-sm" type="time" name="start_time" value="<?php echo htmlspecialchars($rStartTime); ?>" required></div><div class="col-6"><label class="form-label mb-0 small">End date</label><input class="form-control form-control-sm" type="date" name="end_date" value="<?php echo htmlspecialchars($rEndDate); ?>" required></div><div class="col-6"><label class="form-label mb-0 small">End time</label><input class="form-control form-control-sm" type="time" name="end_time" value="<?php echo htmlspecialchars($rEndTime); ?>" required></div></div><small class="text-warning-emphasis d-block mb-2">If attempts exist, title, timer, schedule, and teacher can still be updated; class and subjects stay locked.</small><button class="btn btn-sm btn-primary">Save exam</button></form></details><?php endif; ?><form method="post" class="d-inline me-2"><input type="hidden" name="action" value="publish_entrance_exam"><input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>"><input type="hidden" name="publish" value="<?php echo $r['is_published']?0:1; ?>"><button class="btn btn-sm btn-outline-<?php echo $r['is_published']?'warning':'success'; ?>"><?php echo $r['is_published']?'Unpublish':'Publish'; ?></button></form><?php if((int)$r['application_count']===0&&(int)$r['attempt_count']===0): ?><form method="post" data-confirm="Delete this unused entrance exam and its subject sections?"><input type="hidden" name="action" value="delete_entrance_exam"><input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>"><button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash me-1"></i>Delete</button></form><?php else: ?><button class="btn btn-sm btn-outline-secondary" disabled title="Exam has candidates or attempts">In use</button><?php endif; ?></td></tr><?php endforeach; ?><?php if(!$entranceExams): ?><tr><td colspan="7" class="text-muted">No exams created yet.</td></tr><?php endif; ?></tbody></table></div></div>
+    <div class="card mt-4"><div class="card-header"><h2 class="h5 mb-0"><?php echo $candidateType==='teacher'?'Teacher interview exams':'Student entrance exams'; ?></h2></div><div class="table-responsive"><table class="table table-striped mb-0"><thead><tr><th>Exam</th><th><?php echo $candidateType==='teacher'?'Exam settings':'Target class and subjects'; ?></th><th>Timer &amp; schedule (WAT)</th><th>Assigned staff</th><th>Questions</th><th>Published</th><th>Actions</th></tr></thead><tbody><?php foreach($entranceExams as $r): $rSchedState = examScheduleState($r['availability_start'] ?? null, $r['availability_end'] ?? null); $rStartDt = examScheduleDateTime($r['availability_start'] ?? null); $rEndDt = examScheduleDateTime($r['availability_end'] ?? null); ?><tr><td><strong><?php echo htmlspecialchars($r['title']); ?></strong></td><td><?php if($candidateType==='teacher'): ?>Single interview exam<br><small><?php echo htmlspecialchars((string)$r['marks_per_question']); ?> marks/question</small><?php else: ?><?php echo htmlspecialchars($r['class_name'].' / '.$r['subject_names']); ?><br><small><?php echo (int)$r['subject_count']; ?> subject sections</small><?php endif; ?></td><td><strong><?php echo (int)$r['time_limit']; ?> min</strong> total<br><?php if($rStartDt && $rEndDt): ?><small class="text-muted"><?php echo htmlspecialchars(formatExamSchedule($r['availability_start'])); ?> &ndash;<br><?php echo htmlspecialchars(formatExamSchedule($r['availability_end'])); ?></small><br><span class="badge bg-<?php echo $rSchedState==='open'?'success':($rSchedState==='upcoming'?'warning text-dark':'secondary'); ?>"><?php echo ucfirst($rSchedState); ?></span><?php else: ?><span class="badge bg-danger-subtle text-danger">No schedule set</span><?php endif; ?></td><td><?php echo htmlspecialchars($r['teacher_name']); ?></td><td><?php echo (int)$r['question_count']; ?></td><td><span class="badge bg-<?php echo $r['is_published']?'success':'secondary'; ?>"><?php echo $r['is_published']?'Published':'Draft'; ?></span></td><td class="text-nowrap"><button type="button" class="btn btn-sm btn-primary me-1 mb-1" data-bs-toggle="modal" data-bs-target="#editEntranceExamModal-<?php echo (int)$r['exam_id']; ?>"><i class="fas fa-pen me-1"></i>Edit exam</button><form method="post" class="d-inline me-1"><input type="hidden" name="action" value="publish_entrance_exam"><input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>"><input type="hidden" name="publish" value="<?php echo $r['is_published']?0:1; ?>"><button class="btn btn-sm btn-outline-<?php echo $r['is_published']?'warning':'success'; ?> mb-1"><?php echo $r['is_published']?'Unpublish':'Publish'; ?></button></form><?php if((int)$r['application_count']===0&&(int)$r['attempt_count']===0): ?><form method="post" class="d-inline" data-confirm="Delete this unused entrance exam and its subject sections?"><input type="hidden" name="action" value="delete_entrance_exam"><input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>"><button class="btn btn-sm btn-outline-danger mb-1"><i class="fas fa-trash me-1"></i>Delete</button></form><?php else: ?><button class="btn btn-sm btn-outline-secondary mb-1" disabled title="Exam has candidates or attempts">In use</button><?php endif; ?></td></tr><?php endforeach; ?><?php if(!$entranceExams): ?><tr><td colspan="7" class="text-muted">No exams created yet.</td></tr><?php endif; ?></tbody></table></div></div>
+    <?php foreach($entranceExams as $r):
+        $rStartDt = examScheduleDateTime($r['availability_start'] ?? null);
+        $rEndDt = examScheduleDateTime($r['availability_end'] ?? null);
+        $rStartDate = $rStartDt ? $rStartDt->format('Y-m-d') : '';
+        $rStartTime = $rStartDt ? $rStartDt->format('H:i') : '';
+        $rEndDate = $rEndDt ? $rEndDt->format('Y-m-d') : '';
+        $rEndTime = $rEndDt ? $rEndDt->format('H:i') : '';
+        $isLocked = (int)$r['attempt_count'] > 0;
+        $currentSubjectList = $entranceExamSubjects[(int)$r['exam_id']] ?? [];
+    ?>
+    <div class="modal fade" id="editEntranceExamModal-<?php echo (int)$r['exam_id']; ?>" tabindex="-1" aria-labelledby="editEntranceExamLabel-<?php echo (int)$r['exam_id']; ?>" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg" style="border-radius:16px;overflow:hidden;">
+                <form method="post" class="student-entrance-edit-form" data-original-class="<?php echo (int)$r['target_class_id']; ?>" data-locked="<?php echo $isLocked ? '1' : '0'; ?>">
+                    <div class="modal-header text-white" style="background:var(--brand-navy);">
+                        <div>
+                            <h5 class="modal-title mb-0 fw-bold" id="editEntranceExamLabel-<?php echo (int)$r['exam_id']; ?>">
+                                <i class="fas fa-pen-to-square me-2"></i>Edit <?php echo $candidateType==='teacher'?'Interview Exam':'Entrance Exam'; ?>
+                            </h5>
+                            <small class="opacity-75"><?php echo htmlspecialchars($r['title']); ?></small>
+                        </div>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <input type="hidden" name="action" value="<?php echo $candidateType==='teacher'?'update_teacher_exam':'update_student_entrance_exam'; ?>">
+                        <input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>">
+                        <?php if($candidateType==='student' && $isLocked): ?>
+                            <div class="alert alert-info py-2 px-3 small mb-3">
+                                <i class="fas fa-lock me-1"></i> Candidates already have attempts on this exam. <strong>Target class and subjects are locked</strong> and preserved automatically — you can freely update the title, timer, schedule, and assigned teacher.
+                            </div>
+                        <?php endif; ?>
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label">Exam title</label>
+                                <input class="form-control" name="title" value="<?php echo htmlspecialchars($r['title']); ?>" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Total duration (minutes)</label>
+                                <input class="form-control" type="number" name="time_limit" min="<?php echo $candidateType==='student' ? max(1, count($currentSubjectList)) : 1; ?>" max="600" value="<?php echo (int)$r['time_limit']; ?>" required>
+                            </div>
+                            <div class="col-md-<?php echo $candidateType==='teacher'?'6':'12'; ?>">
+                                <label class="form-label">Assigned teacher</label>
+                                <select class="form-select" name="teacher_id" required>
+                                    <?php foreach($teachers as $teacher): ?>
+                                        <option value="<?php echo (int)$teacher['id']; ?>" <?php echo (int)$teacher['id']===(int)$r['teacher_id']?'selected':''; ?>><?php echo htmlspecialchars($teacher['full_name'].' · '.ucfirst($teacher['role'])); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <?php if($candidateType==='teacher'): ?>
+                            <div class="col-md-6">
+                                <label class="form-label">Marks per question</label>
+                                <input class="form-control" type="number" name="marks_per_question" min="0.01" max="1000" step="0.01" value="<?php echo htmlspecialchars((string)$r['marks_per_question']); ?>" required>
+                            </div>
+                            <?php endif; ?>
+                        </div>
+                        <div class="border rounded-3 p-3 mt-3 bg-light">
+                            <div class="fw-bold small text-uppercase text-muted mb-2"><i class="fas fa-calendar-alt me-1"></i>Schedule window (Nigeria time / WAT)</div>
+                            <div class="row g-3">
+                                <div class="col-6 col-md-3"><label class="form-label">Start date</label><input class="form-control" type="date" name="start_date" value="<?php echo htmlspecialchars($rStartDate); ?>" required></div>
+                                <div class="col-6 col-md-3"><label class="form-label">Start time</label><input class="form-control" type="time" name="start_time" value="<?php echo htmlspecialchars($rStartTime); ?>" required></div>
+                                <div class="col-6 col-md-3"><label class="form-label">End date</label><input class="form-control" type="date" name="end_date" value="<?php echo htmlspecialchars($rEndDate); ?>" required></div>
+                                <div class="col-6 col-md-3"><label class="form-label">End time</label><input class="form-control" type="time" name="end_time" value="<?php echo htmlspecialchars($rEndTime); ?>" required></div>
+                            </div>
+                        </div>
+                        <?php if($candidateType==='student'): ?>
+                        <div class="mt-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label mb-0">Target class <?php if($isLocked): ?><span class="badge bg-secondary ms-1"><i class="fas fa-lock me-1"></i>Locked</span><?php endif; ?></label>
+                            </div>
+                            <?php if($isLocked): ?>
+                                <input type="hidden" name="class_id" value="<?php echo (int)$r['target_class_id']; ?>">
+                            <?php endif; ?>
+                            <select class="form-select mb-3 entrance-edit-class" <?php echo $isLocked ? 'disabled' : 'name="class_id" required'; ?>>
+                                <?php foreach($classes as $editClass): ?>
+                                    <option value="<?php echo (int)$editClass['id']; ?>" <?php echo $editClass['id']===(int)$r['target_class_id']?'selected':''; ?>><?php echo htmlspecialchars($editClass['name']); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label mb-0">Subjects included <?php if($isLocked): ?><span class="badge bg-secondary ms-1"><i class="fas fa-lock me-1"></i>Locked</span><?php endif; ?></label>
+                                <span class="badge bg-primary-subtle text-primary entrance-edit-subject-count"><?php echo count($currentSubjectList); ?> selected</span>
+                            </div>
+                            <?php if($isLocked): ?>
+                                <?php foreach($currentSubjectList as $lockedSid): ?>
+                                    <input type="hidden" name="subject_ids[]" value="<?php echo (int)$lockedSid; ?>">
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                            <div class="subject-picker entrance-edit-picker" style="max-height:240px;">
+                                <?php foreach($subjects as $editSubject):
+                                    $sid = (int)$editSubject['id'];
+                                    $isChecked = in_array($sid, $currentSubjectList, true);
+                                    $linkedClasses = $classSubjectIds[$sid] ?? [];
+                                    $isLinkedToCurrent = in_array((int)$r['target_class_id'], $linkedClasses, true);
+                                ?>
+                                    <label class="subject-choice" data-class-ids="<?php echo htmlspecialchars(implode(',', $linkedClasses)); ?>" data-original="<?php echo $isChecked ? '1' : '0'; ?>" <?php echo ($isChecked || $isLinkedToCurrent) ? '' : 'hidden'; ?>>
+                                        <input type="checkbox" <?php echo $isLocked ? 'disabled' : 'name="subject_ids[]"'; ?> value="<?php echo $sid; ?>" <?php echo $isChecked ? 'checked' : ''; ?>>
+                                        <span><?php echo htmlspecialchars($editSubject['name']); ?><?php if($isChecked && !$isLinkedToCurrent): ?> <small class="text-muted">(kept)</small><?php endif; ?></span>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                            <?php if(!$isLocked): ?>
+                                <div class="form-text mt-1">Leave the target class and subjects untouched to keep them exactly as they are. Removing a subject also deletes its questions and unpublishes the exam.</div>
+                            <?php endif; ?>
+                        </div>
+                        <?php endif; ?>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary px-4"><i class="fas fa-save me-1"></i>Save changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <?php endforeach; ?>
     <div class="card mt-4"><div class="card-header"><h2 class="h5 mb-0"><?php echo $candidateType==='teacher'?'Teacher interview applicants':'Candidate applications'; ?></h2></div><div class="table-responsive"><table class="table table-striped align-middle mb-0"><thead><tr><th>Candidate</th><th><?php echo $candidateType==='teacher'?'Interview exam':'Entrance exam'; ?></th><th>Progress</th><th>Total score</th><th><?php echo $candidateType==='teacher'?'Interview status':'Admission status'; ?></th><th>Results &amp; Print</th><th>Actions</th></tr></thead><tbody><?php foreach($applications as $r): $hasSubmitted = (int)$r['completed_subjects'] > 0; $gaId = (int)($r['group_attempt_id'] ?? 0); $resultUrl = $gaId > 0 ? '../student/group_exam_completion.php?group_attempt_id='.$gaId : 'entrance_result_view.php?application_id='.(int)$r['id']; $qaUrl = $gaId > 0 ? '../student/group_exam_review.php?group_attempt_id='.$gaId.'&from=entrance&tab='.urlencode($activeTab) : 'entrance_result_view.php?application_id='.(int)$r['id']; $pdfUrl = $gaId > 0 ? '../student/group_exam_pdf.php?group_attempt_id='.$gaId : 'entrance_result_view.php?application_id='.(int)$r['id'].'&pdf=1'; ?><tr><td><?php echo htmlspecialchars($r['full_name'].' · '.$r['email']); ?><br><small class="text-muted"><?php echo $candidateType==='teacher'?'Interview candidate · not enrolled in a class':'Target class: '.htmlspecialchars($r['class_name']); ?></small></td><td><?php echo htmlspecialchars($r['exam_title']); ?></td><td><?php echo $candidateType==='teacher'?($hasSubmitted?'Exam submitted':'Not started'):((int)$r['completed_subjects'].' / '.(int)$r['subject_count'].' subjects submitted'); ?></td><td><strong><?php echo $r['score_total']===null?'-':htmlspecialchars(number_format((float)$r['score_total'],2)); ?></strong></td><td><?php if($candidateType==='teacher'): ?><span class="badge bg-<?php echo (int)$r['completed_subjects']>=(int)$r['subject_count']?'success':'info text-dark'; ?>"><?php echo (int)$r['completed_subjects']>=(int)$r['subject_count']?'Exam completed':'Interview applicant'; ?></span><?php else: ?><span class="badge bg-<?php echo $r['status']==='admitted'?'success':($r['status']==='rejected'?'danger':'warning text-dark'); ?>"><?php echo htmlspecialchars(ucfirst($r['status'])); ?></span><?php endif; ?></td><td><?php if($hasSubmitted): ?><div class="d-flex flex-wrap gap-1"><a class="btn btn-sm btn-outline-primary" href="<?php echo htmlspecialchars($qaUrl); ?>" title="View Q & A and Print"><i class="fas fa-print me-1"></i>Q &amp; A</a><?php if($gaId>0): ?><a class="btn btn-sm btn-outline-secondary" href="<?php echo htmlspecialchars($resultUrl); ?>" title="Score summary">Summary</a><?php endif; ?><a class="btn btn-sm btn-outline-success" href="<?php echo htmlspecialchars($pdfUrl); ?>" title="Download Result PDF"><i class="fas fa-file-pdf me-1"></i>PDF</a></div><?php else: ?><span class="text-muted small">Not submitted</span><?php endif; ?></td><td><details class="candidate-actions"><summary>Manage</summary><div class="candidate-action-panel"><form method="post" class="mb-2"><input type="hidden" name="action" value="update_candidate"><input type="hidden" name="student_id" value="<?php echo (int)$r['user_id']; ?>"><label class="form-label">Name</label><input class="form-control form-control-sm mb-2" name="full_name" value="<?php echo htmlspecialchars($r['full_name']); ?>" required><label class="form-label">Email</label><input class="form-control form-control-sm mb-2" type="email" name="email" value="<?php echo htmlspecialchars($r['email']); ?>" required><label class="form-label">Replace password (optional)</label><div class="input-group input-group-sm mb-2"><input class="form-control entrance-password" name="password" minlength="8"><button class="btn btn-outline-primary generate-entrance-password" type="button">Generate</button></div><button class="btn btn-sm btn-primary">Save candidate</button></form><?php if($candidateType==='teacher'): ?><form method="post" class="mb-2"><input type="hidden" name="action" value="update_candidate_exam"><input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>"><label class="form-label">Change interview exam</label><select class="form-select form-select-sm mb-2" name="exam_id" required><?php foreach($publishedInterviewExams as $interviewExam): ?><option value="<?php echo (int)$interviewExam['exam_id']; ?>" <?php echo (int)$interviewExam['exam_id']===(int)$r['exam_id']?'selected':''; ?>><?php echo htmlspecialchars($interviewExam['title']); ?></option><?php endforeach; ?></select><button class="btn btn-sm btn-outline-primary" >Save exam assignment</button></form><?php elseif($candidateType==='student'): ?><form method="post" class="mb-2"><input type="hidden" name="action" value="update_student_candidate_exam"><input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>"><label class="form-label">Change entrance class / exam</label><select class="form-select form-select-sm mb-2" name="exam_id" required><?php foreach($entranceExams as $studentEntranceExam): ?><option value="<?php echo (int)$studentEntranceExam['exam_id']; ?>" <?php echo (int)$studentEntranceExam['exam_id']===(int)$r['exam_id']?'selected':''; ?>><?php echo htmlspecialchars($studentEntranceExam['class_name'].' · '.$studentEntranceExam['title']); ?></option><?php endforeach; ?></select><button class="btn btn-sm btn-outline-primary">Save class assignment</button></form><?php endif; ?><?php if($candidateType==='student'&&$r['status']!=='rejected'&&(int)$r['completed_subjects']>0): ?><form method="post" class="mb-2" data-confirm="Allow this candidate to retake the full entrance exam? Their previous scores will remain in the result history."><input type="hidden" name="action" value="grant_entrance_retake"><input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm btn-warning"><i class="fas fa-rotate-right me-1"></i>Allow entrance retake</button></form><?php endif; ?><?php if($candidateType==='student'&&$r['status']==='pending'): ?><form method="post" class="d-flex gap-2 mb-2"><input type="hidden" name="action" value="review_application"><input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm btn-success" name="decision" value="admitted">Admit</button><button class="btn btn-sm btn-outline-danger" name="decision" value="rejected">Reject</button></form><?php endif; ?><form method="post" data-confirm="Delete this candidate account, application, and all exam records?"><input type="hidden" name="action" value="delete_candidate"><input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash me-1"></i>Delete candidate</button></form></div></details></td></tr><?php endforeach; ?><?php if(!$applications): ?><tr><td colspan="7" class="text-muted">No applicants yet.</td></tr><?php endif; ?></tbody></table></div></div>
 </div>
 <script>
@@ -401,17 +523,43 @@ filterEntranceSubjects();
 document.querySelectorAll('.student-entrance-edit-form').forEach(function(form){
     var classSelect=form.querySelector('.entrance-edit-class');
     var picker=form.querySelector('.entrance-edit-picker');
-    function filterEditSubjects(){
+    var countBadge=form.querySelector('.entrance-edit-subject-count');
+    var isLocked=form.dataset.locked==='1';
+    var originalClass=form.dataset.originalClass||'';
+    if(!picker)return;
+    function updateSubjectCount(){
+        if(!countBadge)return;
+        var count=picker.querySelectorAll('input[type="checkbox"]:checked').length;
+        countBadge.textContent=count+' selected';
+    }
+    function filterEditSubjects(clearUnlinked){
+        if(!classSelect||isLocked)return;
         var selectedClass=classSelect.value;
+        var isOriginalClass=(selectedClass===originalClass);
         picker.querySelectorAll('.subject-choice').forEach(function(choice){
             var classIds=(choice.dataset.classIds||'').split(',');
-            var show=classIds.indexOf(selectedClass)!==-1;
-            choice.hidden=!show;
-            if(!show)choice.querySelector('input').checked=false;
+            var linked=classIds.indexOf(selectedClass)!==-1;
+            var isOriginal=choice.dataset.original==='1';
+            var input=choice.querySelector('input[type="checkbox"]');
+            var keepVisible=linked||(isOriginalClass&&isOriginal);
+            choice.hidden=!keepVisible;
+            if(!keepVisible && clearUnlinked && input){
+                input.checked=false;
+            }
         });
+        updateSubjectCount();
     }
-    classSelect.addEventListener('change',filterEditSubjects);
-    filterEditSubjects();
+    picker.querySelectorAll('input[type="checkbox"]').forEach(function(input){
+        input.addEventListener('change',updateSubjectCount);
+    });
+    if(classSelect && !isLocked){
+        classSelect.addEventListener('change',function(){
+            filterEditSubjects(true);
+        });
+        // Preserve already-selected subjects on initial load.
+        filterEditSubjects(false);
+    }
+    updateSubjectCount();
 });
 </script>
 <?php include '../includes/footer.php'; ?>
