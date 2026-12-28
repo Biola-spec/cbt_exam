@@ -90,16 +90,21 @@ if (!$public_exam_access) {
                 $completed=(int)$exam['completed_subjects']; $total=(int)$exam['subject_count']; $done=$completed >= $total; $label=$done?'View Entrance Results':((int)$exam['in_progress_subjects']>0?($candidateType==='teacher'?'Continue Interview Exam':'Continue Entrance Exam'):($candidateType==='teacher'?'Start Interview Exam':'Start Entrance Exam'));
                 $url='take_entrance_exam.php?exam_id='.(int)$exam['exam_id'];
                 $group = $candidateType === 'student' ? groupExamGetByExamId($db, (int)$exam['exam_id']) : null;
+                $hasRetakeOverride=false;
                 if ($group) {
+                    if (groupExamRetakeOverridesReady($db)) {
+                        $retakeStmt=$db->prepare('SELECT id FROM exam_group_retake_overrides WHERE group_id=? AND student_id=? AND revoked_at IS NULL AND consumed_at IS NULL LIMIT 1');
+                        $retakeGroupId=(int)$group['id']; $retakeStmt->bind_param('ii',$retakeGroupId,$candidateId); $retakeStmt->execute(); $hasRetakeOverride=(bool)$retakeStmt->get_result()->fetch_row(); $retakeStmt->close();
+                    }
                     $legacyAttemptStmt=$db->prepare('SELECT COUNT(*) AS n FROM exam_attempts a JOIN exam_subjects es ON es.id=a.exam_subject_id WHERE a.student_id=? AND es.exam_id=? AND a.group_attempt_id IS NULL');
                     $examIdForLegacy=(int)$exam['exam_id']; $legacyAttemptStmt->bind_param('ii',$candidateId,$examIdForLegacy); $legacyAttemptStmt->execute(); $hasLegacyAttempts=(int)$legacyAttemptStmt->get_result()->fetch_assoc()['n']>0; $legacyAttemptStmt->close();
-                    if ($hasLegacyAttempts) $group=null;
+                    if ($hasLegacyAttempts && !$hasRetakeOverride) $group=null;
                 }
                 if ($group) {
                     $groupAttemptStmt=$db->prepare('SELECT id,status FROM exam_group_attempts WHERE group_id=? AND student_id=? ORDER BY id DESC LIMIT 1');
                     $groupId=(int)$group['id']; $groupAttemptStmt->bind_param('ii',$groupId,$candidateId); $groupAttemptStmt->execute(); $groupAttempt=$groupAttemptStmt->get_result()->fetch_assoc(); $groupAttemptStmt->close();
-                    if ($groupAttempt && $groupAttempt['status'] !== 'in_progress') { $url='group_exam_completion.php?group_attempt_id='.(int)$groupAttempt['id']; $label='View Entrance Results'; }
-                    else { $url='take_group_exam.php?group_id='.$groupId; $label=$groupAttempt?'Continue Entrance Exam':'Start Entrance Exam'; }
+                    if ($groupAttempt && $groupAttempt['status'] !== 'in_progress' && !$hasRetakeOverride) { $url='group_exam_completion.php?group_attempt_id='.(int)$groupAttempt['id']; $label='View Entrance Results'; }
+                    else { $url='take_group_exam.php?group_id='.$groupId; $label=$groupAttempt&&$groupAttempt['status']==='in_progress'?'Continue Entrance Exam':($hasRetakeOverride?'Retake Entrance Exam':'Start Entrance Exam'); }
                 }
                 $examSummary = $candidateType==='teacher' ? 'Teacher interview exam · '.(int)$exam['question_count'].' questions' : ($group ? (int)$exam['subject_count'].' subjects · one timed sitting' : 'Student entrance exam · '.(int)$exam['published_subjects'].' of '.(int)$exam['subject_count'].' subject sections available');
                 echo '<div class="card mb-3"><div class="card-body"><h5 class="card-title">'.htmlspecialchars($exam['title']).'</h5><p class="mb-2">'.htmlspecialchars($examSummary).'</p>'.($candidateType==='teacher'||$group?'':'<p class="small text-muted">'.(int)$exam['completed_subjects'].' of '.(int)$exam['subject_count'].' subject sections completed</p>').'<a class="btn btn-primary" href="'.htmlspecialchars($url).'">'.htmlspecialchars($label).'</a></div></div>';
