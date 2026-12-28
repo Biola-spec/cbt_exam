@@ -1,6 +1,7 @@
 <?php
 require_once '../config/database.php';
 require_once '../config/session.php';
+require_once '../includes/group_exams.php';
 requireLogin();
 if (getUserRole() !== 'admin') { http_response_code(403); exit('Forbidden'); }
 
@@ -45,7 +46,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt = $db->prepare('INSERT INTO entrance_exams (exam_subject_id, target_class_id, teacher_id, created_by, candidate_type, marks_per_question) VALUES (?, ?, ?, ?, ?, ?)');
                 $stmt->bind_param('iiiisd', $examSubjectId, $classId, $teacherId, $userId, $examCandidateType, $marksPerQuestion); $stmt->execute(); $stmt->close();
             }
-            $db->commit(); $message = $examCandidateType === 'teacher' ? 'Teacher interview exam created and assigned.' : 'Entrance exam created with ' . count($subjectIds) . ' subject section(s) and assigned to the selected teacher.';
+            $db->commit();
+            if ($examCandidateType === 'student') groupExamSyncStudentEntranceExam($db, (int)$examId);
+            $message = $examCandidateType === 'teacher' ? 'Teacher interview exam created and assigned.' : 'Entrance exam created with ' . count($subjectIds) . ' subject section(s) and assigned to the selected teacher.';
         } elseif ($action === 'update_teacher_exam') {
             $examId = (int)($_POST['exam_id'] ?? 0); $title = trim((string)($_POST['title'] ?? '')); $teacherId = (int)($_POST['teacher_id'] ?? 0);
             $timeLimit = max(1, min(300, (int)($_POST['time_limit'] ?? 60))); $marksPerQuestion = max(0.01, min(1000, (float)($_POST['marks_per_question'] ?? 1)));
@@ -125,6 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $deleteSection = $db->prepare('DELETE FROM exam_subjects WHERE id=?'); $rowId = (int)$row['subject_row_id']; $deleteSection->bind_param('i', $rowId); $deleteSection->execute(); $deleteSection->close();
             }
             $db->commit();
+            groupExamSyncStudentEntranceExam($db, $examId);
             $message = 'Student entrance exam updated. Removed subject sections and their question banks were deleted.' . ($structuralChange ? ' The exam was unpublished; publish it again after its sections are ready.' : '');
         } elseif ($action === 'create_candidate') {
             $name = trim((string)($_POST['full_name'] ?? ''));
@@ -215,6 +219,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $db->prepare("UPDATE exams SET is_published=?,published_at={$publishedAt} WHERE id=?");
             $stmt->bind_param('ii', $published, $examId); $stmt->execute(); $stmt->close();
             $db->commit();
+            if ($candidateType === 'student') groupExamSyncStudentEntranceExam($db, $examId);
             $message = $publish ? 'Entrance exam published. Candidates can now start all subject sections.' : 'Entrance exam unpublished.';
         } elseif ($action === 'delete_entrance_exam') {
             $examId = (int)($_POST['exam_id'] ?? 0);
@@ -254,6 +259,7 @@ $entranceExamSubjects = [];
 $examSubjectRows = $db->query("SELECT es.exam_id,es.subject_id FROM exam_subjects es JOIN entrance_exams ee ON ee.exam_subject_id=es.id WHERE ee.candidate_type='student'");
 while ($examSubjectRow = $examSubjectRows->fetch_assoc()) $entranceExamSubjects[(int)$examSubjectRow['exam_id']][] = (int)$examSubjectRow['subject_id'];
 $publishedInterviewExams = array_values(array_filter($entranceExams, fn($exam) => (int)$exam['is_published'] === 1 && (int)$exam['question_count'] > 0));
+if ($candidateType === 'student') foreach ($entranceExams as $examRow) groupExamSyncStudentEntranceExam($db, (int)$examRow['exam_id']);
 $applications = $db->query("SELECT ea.id,ea.status,ea.candidate_type,ea.created_at,u.id AS user_id,u.full_name,u.email,c.name AS class_name,e.id AS exam_id,e.title AS exam_title,ea.entrance_exam_id,(SELECT COUNT(DISTINCT a.exam_subject_id) FROM exam_attempts a JOIN exam_subjects sx ON sx.id=a.exam_subject_id JOIN entrance_exams ex ON ex.exam_subject_id=sx.id WHERE a.student_id=u.id AND sx.exam_id=es.exam_id AND a.submitted_at IS NOT NULL) AS completed_subjects,(SELECT COUNT(*) FROM entrance_exams ex JOIN exam_subjects sx ON sx.id=ex.exam_subject_id WHERE sx.exam_id=es.exam_id) AS subject_count,(SELECT COUNT(*) FROM exam_attempts a WHERE a.student_id=u.id) AS attempt_count,(SELECT SUM(a.score) FROM exam_attempts a JOIN exam_subjects sx ON sx.id=a.exam_subject_id WHERE a.student_id=u.id AND sx.exam_id=es.exam_id AND a.submitted_at IS NOT NULL AND a.id=(SELECT MAX(a2.id) FROM exam_attempts a2 WHERE a2.student_id=u.id AND a2.exam_subject_id=a.exam_subject_id AND a2.submitted_at IS NOT NULL)) AS score_total FROM entrance_applications ea JOIN users u ON u.id=ea.user_id JOIN classes c ON c.id=ea.target_class_id JOIN entrance_exams ee ON ee.id=ea.entrance_exam_id JOIN exam_subjects es ON es.id=ee.exam_subject_id JOIN exams e ON e.id=es.exam_id WHERE ea.candidate_type='".$db->real_escape_string($candidateType)."' ORDER BY FIELD(ea.status,'pending','admitted','rejected'),ea.created_at DESC")->fetch_all(MYSQLI_ASSOC);
 $pendingCount = count(array_filter($applications, fn($row) => $row['status'] === 'pending'));
 $admittedCount = count(array_filter($applications, fn($row) => $row['status'] === 'admitted'));

@@ -72,7 +72,7 @@ if ($action === 'sync_time') {
         "SELECT ga.id, ga.status, ga.expires_at
          FROM exam_group_attempts ga
          JOIN exam_groups eg ON eg.id = ga.group_id
-         JOIN users u ON u.id = ga.student_id AND u.role = 'student' AND u.is_active = 1 AND u.class_id = eg.class_id
+         JOIN users u ON u.id = ga.student_id AND u.role = 'student' AND u.is_active = 1 AND " . groupExamStudentAccessSql() . "
          WHERE ga.id = ? AND ga.student_id = ? LIMIT 1"
     );
     $stmt->bind_param('ii', $groupAttemptId, $studentId);
@@ -131,7 +131,7 @@ if ($action === 'submit') {
         "SELECT ga.id, ga.status, ga.expires_at
          FROM exam_group_attempts ga
          JOIN exam_groups eg ON eg.id = ga.group_id
-         JOIN users u ON u.id = ga.student_id AND u.role = 'student' AND u.is_active = 1 AND u.class_id = eg.class_id
+         JOIN users u ON u.id = ga.student_id AND u.role = 'student' AND u.is_active = 1 AND " . groupExamStudentAccessSql() . "
          WHERE ga.id = ? AND ga.student_id = ? LIMIT 1"
     );
     $stmt->bind_param('ii', $groupAttemptId, $studentId);
