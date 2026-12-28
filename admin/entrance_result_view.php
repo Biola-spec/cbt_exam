@@ -20,6 +20,7 @@ if (!$db) {
 $applicationId = (int)($_GET['application_id'] ?? 0);
 $isPdf = (($_GET['pdf'] ?? '') === '1');
 $isDownload = (($_GET['download'] ?? '') === '1');
+$isSummary = (($_GET['summary'] ?? '') === '1');
 
 if ($applicationId <= 0) {
     header('Location: entrance_admissions.php');
@@ -74,6 +75,8 @@ if (groupExamTablesReady($db)) {
         $gaId = (int)$gaRow['id'];
         if ($isPdf) {
             header('Location: ../student/group_exam_pdf.php?group_attempt_id=' . $gaId);
+        } elseif ($isSummary) {
+            header('Location: ../student/group_exam_completion.php?group_attempt_id=' . $gaId);
         } else {
             $dl = $isDownload ? '&download=1' : '';
             header('Location: ../student/group_exam_review.php?group_attempt_id=' . $gaId . '&from=entrance&tab=' . $backTab . $dl);
@@ -478,12 +481,24 @@ if ($isDownload) {
             <a href="entrance_result_view.php?application_id=<?php echo $applicationId; ?>&amp;pdf=1" class="btn btn-success">
                 <i class="fas fa-file-pdf me-1"></i> Download Result PDF
             </a>
-            <a href="entrance_result_view.php?application_id=<?php echo $applicationId; ?>&amp;download=1" class="btn btn-outline-primary">
-                <i class="fas fa-download me-1"></i> Download Q &amp; A
-            </a>
-            <button type="button" class="btn btn-primary fw-semibold" onclick="window.print()">
-                <i class="fas fa-print me-1"></i> Print Questions &amp; Answers
-            </button>
+            <?php if ($isSummary): ?>
+                <a href="entrance_result_view.php?application_id=<?php echo $applicationId; ?>" class="btn btn-outline-primary">
+                    <i class="fas fa-list-check me-1"></i> View Full Q &amp; A
+                </a>
+                <button type="button" class="btn btn-primary fw-semibold" onclick="window.print()">
+                    <i class="fas fa-print me-1"></i> Print Summary
+                </button>
+            <?php else: ?>
+                <a href="entrance_result_view.php?application_id=<?php echo $applicationId; ?>&amp;summary=1" class="btn btn-outline-secondary">
+                    <i class="fas fa-chart-pie me-1"></i> Summary
+                </a>
+                <a href="entrance_result_view.php?application_id=<?php echo $applicationId; ?>&amp;download=1" class="btn btn-outline-primary">
+                    <i class="fas fa-download me-1"></i> Download Q &amp; A
+                </a>
+                <button type="button" class="btn btn-primary fw-semibold" onclick="window.print()">
+                    <i class="fas fa-print me-1"></i> Print Questions &amp; Answers
+                </button>
+            <?php endif; ?>
         </div>
     </div>
     <?php endif; ?>
@@ -492,7 +507,7 @@ if ($isDownload) {
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
             <div>
                 <div class="small text-uppercase opacity-75 fw-semibold"><?php echo htmlspecialchars($app['school_name'] ?: getSchoolName()); ?></div>
-                <h1 class="h4 fw-bold mb-1"><?php echo htmlspecialchars($app['exam_title']); ?> &mdash; Q &amp; A Review</h1>
+                <h1 class="h4 fw-bold mb-1"><?php echo htmlspecialchars($app['exam_title']); ?> &mdash; <?php echo $isSummary ? 'Score Summary' : 'Q &amp; A Review'; ?></h1>
                 <div class="small opacity-90">
                     <strong><?php echo htmlspecialchars($app['student_name']); ?></strong> (<?php echo htmlspecialchars($app['student_email']); ?>)
                     &middot; <?php echo $app['candidate_type'] === 'teacher' ? 'Teacher Interview' : htmlspecialchars($app['class_name']); ?>
@@ -511,6 +526,48 @@ if ($isDownload) {
         </div>
     </div>
 
+    <?php if ($isSummary): ?>
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body text-center"><div class="small text-muted text-uppercase fw-bold">Total Score</div><div class="fs-3 fw-bold text-primary"><?php echo number_format($totalScore, 2); ?></div><div class="small text-muted">out of <?php echo number_format($totalMaxScore, 2); ?></div></div></div></div>
+        <div class="col-6 col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body text-center"><div class="small text-muted text-uppercase fw-bold">Percentage</div><div class="fs-3 fw-bold <?php echo $overallPct >= 50 ? 'text-success' : 'text-danger'; ?>"><?php echo number_format($overallPct, 1); ?>%</div><div class="small text-muted"><?php echo $overallPct >= 50 ? 'Pass' : 'Below 50%'; ?></div></div></div></div>
+        <div class="col-6 col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body text-center"><div class="small text-muted text-uppercase fw-bold">Correct / Wrong</div><div class="fs-3 fw-bold"><span class="text-success"><?php echo $totalCorrect; ?></span> / <span class="text-danger"><?php echo $totalWrong; ?></span></div><div class="small text-muted">of <?php echo $totalQuestions; ?> questions</div></div></div></div>
+        <div class="col-6 col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body text-center"><div class="small text-muted text-uppercase fw-bold">Unanswered</div><div class="fs-3 fw-bold text-secondary"><?php echo $totalUnanswered; ?></div><div class="small text-muted"><?php echo $totalTheory > 0 ? $totalTheory . ' theory' : 'objective exam'; ?></div></div></div></div>
+    </div>
+    <div class="subject-section">
+        <div class="subject-section-head">
+            <h2 class="h5 fw-bold mb-0">Section Breakdown</h2>
+            <span class="badge bg-primary-subtle text-primary"><?php echo count($subjects); ?> section(s)</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-striped align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>#</th>
+                        <th>Section</th>
+                        <th>Answered</th>
+                        <th>Correct</th>
+                        <th>Wrong</th>
+                        <th>Score / Max</th>
+                        <th>Percent</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($subjects as $idx => $s): ?>
+                    <tr>
+                        <td><?php echo $idx + 1; ?></td>
+                        <td><strong><?php echo htmlspecialchars($s['subject_name']); ?></strong></td>
+                        <td><?php echo (int)$s['answered_count']; ?> / <?php echo (int)$s['question_count']; ?></td>
+                        <td><span class="badge bg-success"><?php echo (int)$s['correct_count']; ?></span></td>
+                        <td><span class="badge bg-danger"><?php echo (int)$s['wrong_count']; ?></span></td>
+                        <td><strong><?php echo number_format($s['score'], 2); ?></strong> / <?php echo number_format($s['max_score'], 2); ?></td>
+                        <td><strong class="<?php echo $s['percentage'] >= 50 ? 'text-success' : 'text-danger'; ?>"><?php echo number_format($s['percentage'], 1); ?>%</strong></td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <?php else: ?>
     <?php if (!$isDownload): ?>
     <div class="filter-bar d-flex justify-content-between align-items-center flex-wrap gap-2 no-print">
         <div class="btn-group btn-group-sm" role="group">
@@ -606,6 +663,7 @@ if ($isDownload) {
             <?php endforeach; ?>
         </section>
     <?php endforeach; ?>
+    <?php endif; ?>
 </div>
 <?php if (!$isDownload): ?>
 <script>
