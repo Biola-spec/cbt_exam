@@ -847,6 +847,31 @@ $clientState = [
         }
         .calc-key.span-2 { grid-column: span 2; }
 
+        .submit-subject-list { display: grid; gap: 0.65rem; }
+        .submit-subject-card {
+            padding: 0.75rem;
+            border: 1px solid #e1e8f0;
+            border-radius: 13px;
+            background: linear-gradient(145deg, #fff, #f8fbff);
+        }
+        .submit-subject-title { margin-bottom: 0.55rem; color: #183456; font-size: 0.92rem; font-weight: 750; }
+        .submit-count-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+        .submit-count-cell { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.48rem 0.6rem; border-radius: 9px; background: #f0f5fb; }
+        .submit-count-label { color: #61728a; font-size: 0.76rem; font-weight: 650; }
+        .submit-count-value { color: #243c5a; font-size: 0.92rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .submit-count-cell.is-answered { background: #ecfdf5; }
+        .submit-count-cell.is-answered .submit-count-value { color: #07805b; }
+        .submit-count-cell.is-skipped.has-skipped { background: #fff1f2; }
+        .submit-count-cell.is-skipped.has-skipped .submit-count-value { color: #dc3545; }
+        @media (max-width: 575.98px) {
+            .submit-subject-list { gap: 0.5rem; }
+            .submit-subject-card { padding: 0.65rem; }
+            .submit-count-grid { gap: 0.4rem; }
+            .submit-count-cell { display: block; padding: 0.42rem 0.5rem; }
+            .submit-count-label, .submit-count-value { display: block; }
+            .submit-count-label { margin-bottom: 0.1rem; }
+        }
+
         /* Breakpoints */
         @media (max-width: 991.98px) {
             .cbt-main { grid-template-columns: minmax(0, 1fr); }
@@ -1009,18 +1034,7 @@ $clientState = [
             </div>
             <div class="modal-body p-4">
                 <p class="text-muted small mb-3">Review your answered count for each subject. Once submitted, all subjects are scored immediately and cannot be changed.</p>
-                <div class="table-responsive rounded-3 border">
-                    <table class="table table-sm align-middle mb-0" id="submitSummaryTable">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Subject</th>
-                                <th class="text-center">Answered</th>
-                                <th class="text-center">Skipped</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
-                </div>
+                <div class="submit-subject-list" id="submitSummaryList" aria-live="polite"></div>
                 <div class="alert alert-warning small rounded-3 mt-3 mb-0" id="submitUnansweredWarn" style="display:none;"></div>
             </div>
             <div class="modal-footer border-0 bg-light px-4 py-3">
@@ -1360,17 +1374,43 @@ $clientState = [
     function openSubmitModal() {
         if (isExpired || isSubmitting) return;
         computeTotals();
-        const tbody = document.querySelector('#submitSummaryTable tbody');
-        tbody.innerHTML = '';
+        const summaryList = document.getElementById('submitSummaryList');
+        summaryList.innerHTML = '';
         let totalUnanswered = 0;
         subjects.forEach((s) => {
             const unans = Math.max(0, s.questions.length - s.answered_count);
             totalUnanswered += unans;
-            const tr = document.createElement('tr');
-            tr.innerHTML = '<td class="fw-semibold">' + escapeHtml(s.subject_name) + '</td>' +
-                '<td class="text-center text-success fw-bold">' + s.answered_count + ' / ' + s.questions.length + '</td>' +
-                '<td class="text-center ' + (unans > 0 ? 'text-danger fw-bold' : 'text-muted') + '">' + unans + '</td>';
-            tbody.appendChild(tr);
+            const card = document.createElement('article');
+            card.className = 'submit-subject-card';
+            const title = document.createElement('h6');
+            title.className = 'submit-subject-title';
+            title.textContent = s.subject_name;
+            const counts = document.createElement('div');
+            counts.className = 'submit-count-grid';
+
+            const answered = document.createElement('div');
+            answered.className = 'submit-count-cell is-answered';
+            const answeredLabel = document.createElement('span');
+            answeredLabel.className = 'submit-count-label';
+            answeredLabel.textContent = 'Answered';
+            const answeredValue = document.createElement('strong');
+            answeredValue.className = 'submit-count-value';
+            answeredValue.textContent = String(s.answered_count);
+            answered.append(answeredLabel, answeredValue);
+
+            const unanswered = document.createElement('div');
+            unanswered.className = 'submit-count-cell is-skipped' + (unans > 0 ? ' has-skipped' : '');
+            const unansweredLabel = document.createElement('span');
+            unansweredLabel.className = 'submit-count-label';
+            unansweredLabel.textContent = 'Unanswered';
+            const unansweredValue = document.createElement('strong');
+            unansweredValue.className = 'submit-count-value';
+            unansweredValue.textContent = String(unans);
+            unanswered.append(unansweredLabel, unansweredValue);
+
+            counts.append(answered, unanswered);
+            card.append(title, counts);
+            summaryList.appendChild(card);
         });
         const warn = document.getElementById('submitUnansweredWarn');
         if (totalUnanswered > 0) {
