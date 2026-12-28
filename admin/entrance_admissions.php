@@ -188,9 +188,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $appStmt = $db->prepare("SELECT ea.user_id,ea.status,es.exam_id FROM entrance_applications ea JOIN entrance_exams root_ee ON root_ee.id=ea.entrance_exam_id JOIN exam_subjects es ON es.id=root_ee.exam_subject_id WHERE ea.id=? AND ea.candidate_type='student' FOR UPDATE");
             $appStmt->bind_param('i',$applicationId); $appStmt->execute(); $application=$appStmt->get_result()->fetch_assoc(); $appStmt->close();
             if (!$application) throw new RuntimeException('Student application was not found.');
-            $attemptStmt = $db->prepare('SELECT COUNT(*) AS n FROM exam_attempts a JOIN exam_subjects es ON es.id=a.exam_subject_id WHERE a.student_id=? AND es.exam_id=?');
-            $studentId=(int)$application['user_id']; $currentExamId=(int)$application['exam_id']; $attemptStmt->bind_param('ii',$studentId,$currentExamId); $attemptStmt->execute(); $attemptCount=(int)$attemptStmt->get_result()->fetch_assoc()['n']; $attemptStmt->close();
-            if ($attemptCount > 0) throw new RuntimeException('This candidate has already started an exam. The class cannot be changed because their saved results must stay with the original exam.');
+            $studentId=(int)$application['user_id'];
+            $activeAttemptStmt=$db->prepare('SELECT COUNT(*) AS n FROM exam_attempts a JOIN exam_subjects es ON es.id=a.exam_subject_id WHERE a.student_id=? AND es.exam_id=? AND a.submitted_at IS NULL');
+            $currentExamId=(int)$application['exam_id']; $activeAttemptStmt->bind_param('ii',$studentId,$currentExamId); $activeAttemptStmt->execute(); $activeAttemptCount=(int)$activeAttemptStmt->get_result()->fetch_assoc()['n']; $activeAttemptStmt->close();
+            if($activeAttemptCount>0) throw new RuntimeException('This candidate is still taking the exam. Change the class after the sitting has been submitted.');
             $examStmt=$db->prepare("SELECT ee.id,ee.target_class_id FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id JOIN exams e ON e.id=es.exam_id WHERE e.id=? AND ee.candidate_type='student' ORDER BY es.id LIMIT 1");
             $examStmt->bind_param('i',$examId); $examStmt->execute(); $target=$examStmt->get_result()->fetch_assoc(); $examStmt->close();
             if (!$target) throw new RuntimeException('Selected student entrance exam was not found.');
@@ -199,7 +200,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $update->bind_param('iii',$rootId,$classId,$applicationId); $update->execute(); $update->close();
             if ($application['status']==='admitted') { $updateUser=$db->prepare("UPDATE users SET class_id=? WHERE id=? AND role='student'"); $updateUser->bind_param('ii',$classId,$studentId); $updateUser->execute(); $updateUser->close(); }
             $db->commit();
-            $message = 'Candidate assigned to the selected entrance exam and target class.';
+            $message = 'Candidate assigned to the selected entrance exam and target class. Previous exam attempts and scores were kept in the result history.';
         } elseif ($action === 'grant_entrance_retake') {
             if ($candidateType !== 'student') throw new RuntimeException('Entrance retakes are only available on the Student tab.');
             $applicationId=(int)($_POST['application_id']??0);
