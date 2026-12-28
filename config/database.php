@@ -71,7 +71,12 @@ function getDBConnection() {
     if (class_exists('mysqli')) {
         // Use persistent connection to reduce connection overhead
         $dbPort = defined('DB_PORT') ? DB_PORT : 3306;
-        $mysqli = new mysqli('p:' . DB_HOST, DB_USER, DB_PASS, DB_NAME, $dbPort);
+        try {
+            $mysqli = new mysqli('p:' . DB_HOST, DB_USER, DB_PASS, DB_NAME, $dbPort);
+        } catch (mysqli_sql_exception $e) {
+            logMessage("Database connection failed: " . $e->getMessage(), "ERROR");
+            return false;
+        }
         
         if ($mysqli->connect_error) {
             logMessage("Database connection failed: " . $mysqli->connect_error, "ERROR");
