@@ -397,18 +397,17 @@ unset($_SESSION['entrance_credential_flash']);
     ?>
     <div class="modal fade" id="editEntranceExamModal-<?php echo (int)$r['exam_id']; ?>" tabindex="-1" aria-labelledby="editEntranceExamLabel-<?php echo (int)$r['exam_id']; ?>" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg" style="border-radius:16px;overflow:hidden;">
-                <form method="post" class="student-entrance-edit-form" data-original-class="<?php echo (int)$r['target_class_id']; ?>" data-locked="<?php echo $isLocked ? '1' : '0'; ?>">
-                    <div class="modal-header text-white" style="background:var(--brand-navy);">
-                        <div>
-                            <h5 class="modal-title mb-0 fw-bold" id="editEntranceExamLabel-<?php echo (int)$r['exam_id']; ?>">
-                                <i class="fas fa-pen-to-square me-2"></i>Edit <?php echo $candidateType==='teacher'?'Interview Exam':'Entrance Exam'; ?>
-                            </h5>
-                            <small class="opacity-75"><?php echo htmlspecialchars($r['title']); ?></small>
-                        </div>
-                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            <form method="post" class="modal-content border-0 shadow-lg student-entrance-edit-form" style="border-radius:16px;overflow:hidden;" data-original-class="<?php echo (int)$r['target_class_id']; ?>" data-locked="<?php echo $isLocked ? '1' : '0'; ?>">
+                <div class="modal-header text-white" style="background:var(--brand-navy);">
+                    <div>
+                        <h5 class="modal-title mb-0 fw-bold text-white" id="editEntranceExamLabel-<?php echo (int)$r['exam_id']; ?>" style="color:#fff !important;">
+                            <i class="fas fa-pen-to-square me-2"></i>Edit <?php echo $candidateType==='teacher'?'Interview Exam':'Entrance Exam'; ?>
+                        </h5>
+                        <small class="text-white-50"><?php echo htmlspecialchars($r['title']); ?></small>
                     </div>
-                    <div class="modal-body p-4">
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
                         <input type="hidden" name="action" value="<?php echo $candidateType==='teacher'?'update_teacher_exam':'update_student_entrance_exam'; ?>">
                         <input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>">
                         <?php if($candidateType==='student' && $isLocked): ?>
@@ -459,7 +458,7 @@ unset($_SESSION['entrance_credential_flash']);
                             <?php endif; ?>
                             <select class="form-select mb-3 entrance-edit-class" <?php echo $isLocked ? 'disabled' : 'name="class_id" required'; ?>>
                                 <?php foreach($classes as $editClass): ?>
-                                    <option value="<?php echo (int)$editClass['id']; ?>" <?php echo $editClass['id']===(int)$r['target_class_id']?'selected':''; ?>><?php echo htmlspecialchars($editClass['name']); ?></option>
+                                    <option value="<?php echo (int)$editClass['id']; ?>" <?php echo (int)$editClass['id']===(int)$r['target_class_id']?'selected':''; ?>><?php echo htmlspecialchars($editClass['name']); ?></option>
                                 <?php endforeach; ?>
                             </select>
                             <div class="d-flex justify-content-between align-items-center mb-1">
@@ -489,13 +488,12 @@ unset($_SESSION['entrance_credential_flash']);
                             <?php endif; ?>
                         </div>
                         <?php endif; ?>
-                    </div>
-                    <div class="modal-footer bg-light">
-                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-primary px-4"><i class="fas fa-save me-1"></i>Save changes</button>
-                    </div>
-                </form>
-            </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary px-4"><i class="fas fa-save me-1"></i>Save changes</button>
+                </div>
+            </form>
         </div>
     </div>
     <?php endforeach; ?>
