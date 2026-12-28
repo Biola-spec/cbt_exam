@@ -3,6 +3,7 @@ require_once '../config/database.php';
 require_once '../config/session.php'; // Added this to ensure session functions are available
 require_once '../includes/exam_schedule.php';
 require_once '../includes/group_exams.php';
+require_once '../includes/exam_tools.php';
 
 $public_exam_access = isPublicExamSession();
 if ((!$public_exam_access && !isLoggedIn()) || getUserRole() !== 'student') {
@@ -1592,5 +1593,13 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 </script>
+<?php
+$showFourFig = ($exam_subject && !empty($mysqli)) ? examToolsGetFourFigure($mysqli, 'subject', (int)$exam_subject['exam_subject_id']) : false;
+$fourFigShowFab = true;
+$fourFigHasCalc = ($exam_subject && !empty($exam_subject['show_calculator']));
+if ($showFourFig) {
+    include '../includes/four_figure_table.php';
+}
+?>
 </body>
 </html>

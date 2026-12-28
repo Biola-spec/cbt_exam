@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/exam_schedule.php';
 require_once __DIR__ . '/results_sheet.php';
+require_once __DIR__ . '/exam_tools.php';
 
 /**
  * Check whether the group-exam migration tables exist in the current database.
@@ -101,7 +102,7 @@ function groupExamEnsureGroupCode(mysqli $mysqli, int $groupId): string {
 /** Keep a multi-subject entrance or teacher interview exam backed by the normal one-sitting group exam flow. */
 function groupExamSyncStudentEntranceExam(mysqli $mysqli, int $examId): ?int {
     if ($examId <= 0 || !groupExamTablesReady($mysqli)) return null;
-    $stmt = $mysqli->prepare("SELECT e.title,e.is_published,ee.candidate_type,ee.target_class_id,es.id AS exam_subject_id,es.time_limit,es.availability_start,es.availability_end,
+    $stmt = $mysqli->prepare("SELECT e.title,e.is_published,ee.candidate_type,ee.target_class_id,es.id AS exam_subject_id,es.time_limit,es.availability_start,es.availability_end,es.show_calculator,
         (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id=es.id AND COALESCE(q.question_type,'objective')='objective') AS question_count
         FROM exams e JOIN exam_subjects es ON es.exam_id=e.id JOIN entrance_exams ee ON ee.exam_subject_id=es.id
         WHERE e.id=? AND ee.candidate_type IN ('student','teacher') ORDER BY es.id");
@@ -121,11 +122,15 @@ function groupExamSyncStudentEntranceExam(mysqli $mysqli, int $examId): ?int {
     $duration=0;
     $starts=[];
     $ends=[];
+    $showCalc=0;
+    $showFourFig=false;
     foreach($rows as $row){
         if(!$isTeacherInterview && (int)$row['target_class_id']!==$classId) return null;
         $duration+=(int)$row['time_limit'];
         if(!empty($row['availability_start'])) $starts[]=(string)$row['availability_start'];
         if(!empty($row['availability_end'])) $ends[]=(string)$row['availability_end'];
+        if(!empty($row['show_calculator'])) $showCalc=1;
+        if(examToolsGetFourFigure($mysqli,'subject',(int)$row['exam_subject_id'])) $showFourFig=true;
     }
     $duration=max(1,$duration);
     $enabled=(int)$rows[0]['is_published'];
@@ -138,17 +143,20 @@ function groupExamSyncStudentEntranceExam(mysqli $mysqli, int $examId): ?int {
         $groupId=(int)$group['id'];
         $attemptCheck=$mysqli->prepare('SELECT COUNT(*) AS n FROM exam_group_attempts WHERE group_id=?'); $attemptCheck->bind_param('i',$groupId); $attemptCheck->execute(); $hasAttempts=(int)$attemptCheck->get_result()->fetch_assoc()['n']>0; $attemptCheck->close();
         if($hasAttempts){
-            $updateMeta=$mysqli->prepare('UPDATE exam_groups SET title=?,duration_minutes=?,availability_start=?,availability_end=?,is_enabled=? WHERE id=?');
-            $updateMeta->bind_param('sissii',$title,$duration,$start,$end,$enabled,$groupId); $updateMeta->execute(); $updateMeta->close();
+            $updateMeta=$mysqli->prepare('UPDATE exam_groups SET title=?,duration_minutes=?,availability_start=?,availability_end=?,show_calculator=?,is_enabled=? WHERE id=?');
+            $updateMeta->bind_param('sissiii',$title,$duration,$start,$end,$showCalc,$enabled,$groupId); $updateMeta->execute(); $updateMeta->close();
+            examToolsSetFourFigure($mysqli,'group',$groupId,$showFourFig);
             return $groupId;
         }
-        $update=$mysqli->prepare('UPDATE exam_groups SET title=?,description=?,class_id=?,duration_minutes=?,availability_start=?,availability_end=?,is_enabled=? WHERE id=?');
-        $update->bind_param('ssiissii',$title,$desc,$classId,$duration,$start,$end,$enabled,$groupId); $update->execute(); $update->close();
+        $update=$mysqli->prepare('UPDATE exam_groups SET title=?,description=?,class_id=?,duration_minutes=?,availability_start=?,availability_end=?,show_calculator=?,is_enabled=? WHERE id=?');
+        $update->bind_param('ssiissiii',$title,$desc,$classId,$duration,$start,$end,$showCalc,$enabled,$groupId); $update->execute(); $update->close();
+        examToolsSetFourFigure($mysqli,'group',$groupId,$showFourFig);
         $delete=$mysqli->prepare('DELETE FROM exam_group_items WHERE group_id=?'); $delete->bind_param('i',$groupId); $delete->execute(); $delete->close();
     }else{
         $code=groupExamGenerateCode($mysqli); $creator=(int)($mysqli->query('SELECT id FROM users WHERE role=\'admin\' ORDER BY id LIMIT 1')->fetch_assoc()['id']??0);
-        $insert=$mysqli->prepare('INSERT INTO exam_groups (exam_id,title,group_code,description,class_id,duration_minutes,availability_start,availability_end,show_calculator,is_enabled,created_by) VALUES (?,?,?,?,?,?,?,?,0,?,NULLIF(?,0))');
-        $insert->bind_param('isssiissii',$examId,$title,$code,$desc,$classId,$duration,$start,$end,$enabled,$creator); $insert->execute(); $groupId=(int)$insert->insert_id; $insert->close();
+        $insert=$mysqli->prepare('INSERT INTO exam_groups (exam_id,title,group_code,description,class_id,duration_minutes,availability_start,availability_end,show_calculator,is_enabled,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,NULLIF(?,0))');
+        $insert->bind_param('isssiissiii',$examId,$title,$code,$desc,$classId,$duration,$start,$end,$showCalc,$enabled,$creator); $insert->execute(); $groupId=(int)$insert->insert_id; $insert->close();
+        examToolsSetFourFigure($mysqli,'group',$groupId,$showFourFig);
     }
     $itemInsert=$mysqli->prepare('INSERT INTO exam_group_items (group_id,exam_subject_id,question_count,tab_order) VALUES (?,?,?,?)');
     foreach($rows as $index=>$row){ $subjectId=(int)$row['exam_subject_id']; $count=(int)$row['question_count']; $order=$index+1; $itemInsert->bind_param('iiii',$groupId,$subjectId,$count,$order); $itemInsert->execute(); }
@@ -600,6 +608,7 @@ function groupExamListForStudent(mysqli $mysqli, int $studentId): array {
                 $group['unready_subjects'][] = $item['subject_name'];
             }
         }
+        $group['show_four_figure_table'] = examToolsGetFourFigure($mysqli, 'group', (int)$group['id']) ? 1 : 0;
         $group['schedule_state'] = groupExamScheduleState($group, $now);
 
         if (!empty($group['has_retake_override'])) {
@@ -966,6 +975,7 @@ function groupExamLoadSittingPayload(mysqli $mysqli, int $groupAttemptId, int $s
     if (!$sitting) {
         return null;
     }
+    $sitting['show_four_figure_table'] = examToolsGetFourFigure($mysqli, 'group', (int)$sitting['group_id']) ? 1 : 0;
 
     // Check expiry on server.
     $now = examScheduleNow();

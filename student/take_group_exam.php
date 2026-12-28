@@ -103,6 +103,7 @@ if (empty($_SESSION['group_exam_csrf'])) {
 
 $sitting = $payload['sitting'];
 $showCalc = !empty($sitting['show_calculator']);
+$showFourFig = !empty($sitting['show_four_figure_table']);
 $passportUrl = !empty($sitting['student_passport']) ? '../' . ltrim((string)$sitting['student_passport'], '/') : '../assets/images/default-passport.png';
 
 $clientState = [
@@ -932,6 +933,11 @@ $clientState = [
             <?php if ($showCalc): ?>
                 <button type="button" class="cbt-tool-btn" id="headerCalcBtn" title="Toggle Scientific Calculator">
                     <i class="fas fa-calculator"></i><span>Calculator</span>
+                </button>
+            <?php endif; ?>
+            <?php if ($showFourFig): ?>
+                <button type="button" class="cbt-tool-btn" data-open-four-fig="1" title="Toggle Nigerian 4-Figure Table" aria-expanded="false" aria-controls="fourFigPanel">
+                    <i class="fas fa-table"></i><span>4-Fig Table</span>
                 </button>
             <?php endif; ?>
             <div class="cbt-timer" id="timerBox" aria-live="polite" title="Remaining time">
@@ -1786,5 +1792,12 @@ $clientState = [
     <?php endif; ?>
 })();
 </script>
+<?php
+if ($showFourFig) {
+    $fourFigShowFab = true;
+    $fourFigHasCalc = $showCalc;
+    include '../includes/four_figure_table.php';
+}
+?>
 </body>
 </html>

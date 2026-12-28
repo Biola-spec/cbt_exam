@@ -115,6 +115,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['toggle_calculator']))
     }
 }
 
+// Handle Nigerian 4-Figure Table toggle
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['toggle_four_figure'])) {
+    try {
+        $exam_subject_id = intval($_POST['exam_subject_id']);
+        $show_ff = intval($_POST['show_four_figure_table']) === 1;
+        examToolsSetFourFigure($mysqli, 'subject', $exam_subject_id, $show_ff);
+        $message = "Nigerian 4-Figure Table " . ($show_ff ? "enabled" : "disabled") . " successfully.";
+        $redirect_url = "my_exams.php?message=" . urlencode($message);
+        if ($exam_id > 0) {
+            $redirect_url .= "&exam_id=" . $exam_id;
+        }
+        header("Location: " . $redirect_url);
+        exit();
+    } catch (Exception $e) {
+        $message = "Error updating 4-Figure Table setting: " . $e->getMessage();
+    }
+}
+
 if (isset($_GET['message'])) {
     $message = $_GET['message'];
 }
@@ -247,6 +265,15 @@ function getQuestionCount($exam_subject_id) {
                                                                             <i class="fas fa-toggle-off text-muted fs-5"></i>
                                                                         <?php endif; ?>
                                                                         <small class="ms-1 <?php echo $subject['show_calculator'] ? 'text-success' : 'text-muted'; ?>">Calc</small>
+                                                                    </button>
+                                                                </form>
+                                                                <?php $sFourFig = examToolsGetFourFigure($mysqli, 'subject', (int)$subject['exam_subject_id']); ?>
+                                                                <form method="POST" class="m-0 d-flex align-items-center">
+                                                                    <input type="hidden" name="exam_subject_id" value="<?php echo $subject['exam_subject_id']; ?>">
+                                                                    <input type="hidden" name="show_four_figure_table" value="<?php echo $sFourFig ? '0' : '1'; ?>">
+                                                                    <button type="submit" name="toggle_four_figure" class="btn btn-sm p-0 border-0" title="<?php echo $sFourFig ? 'Disable' : 'Enable'; ?> Nigerian 4-Figure Table">
+                                                                        <i class="fas fa-toggle-<?php echo $sFourFig ? 'on text-success' : 'off text-muted'; ?> fs-5"></i>
+                                                                        <small class="ms-1 <?php echo $sFourFig ? 'text-success' : 'text-muted'; ?>">4-Fig</small>
                                                                     </button>
                                                                 </form>
                                                                 <?php endif; ?>

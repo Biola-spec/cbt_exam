@@ -25,3 +25,4 @@ logs/*.log
 .qoder/
 .qodo/
 scratch/
+data/exam_tools.json

@@ -43,6 +43,7 @@ if ($public_exam_access && groupExamIsGroupCodeSession()) {
                 <i class="fas fa-users me-1"></i><?php echo htmlspecialchars($grp['class_name']); ?>
                 &middot; <i class="fas fa-clock ms-1 me-1"></i><?php echo (int)$grp['duration_minutes']; ?> minutes shared timer
                 <?php if (!empty($grp['show_calculator'])): ?>&middot; <i class="fas fa-calculator ms-1 me-1 text-primary"></i>Scientific Calculator<?php endif; ?>
+                <?php if (!empty($grp['show_four_figure_table'])): ?>&middot; <i class="fas fa-table ms-1 me-1 text-success"></i>4-Figure Table<?php endif; ?>
             </p>
             <div class="d-flex flex-wrap gap-1 mb-3">
                 <?php foreach ($subjectNames as $sn): ?><span class="badge bg-light text-dark border"><?php echo htmlspecialchars($sn); ?></span><?php endforeach; ?>
@@ -113,11 +114,21 @@ if (!$public_exam_access) {
                 if ($schedStart === '2000-01-01 00:00:00' && $schedEnd === '2099-12-31 23:59:59') { $schedStart = null; $schedEnd = null; }
                 $schedState = examScheduleState($schedStart, $schedEnd);
                 $scheduleHtml = '';
+                $examToolsList = [];
+                if ($group) {
+                    if (!empty($group['show_calculator'])) $examToolsList[] = '<i class="fas fa-calculator text-primary me-1"></i>Calculator';
+                    if (examToolsGetFourFigure($db, 'group', (int)$group['id'])) $examToolsList[] = '<i class="fas fa-table text-success me-1"></i>4-Figure Table';
+                } else {
+                    $examFlags = examToolsGetExamFlags($db, (int)$exam['exam_id']);
+                    if (!empty($examFlags['show_calculator'])) $examToolsList[] = '<i class="fas fa-calculator text-primary me-1"></i>Calculator';
+                    if (!empty($examFlags['show_four_figure_table'])) $examToolsList[] = '<i class="fas fa-table text-success me-1"></i>4-Figure Table';
+                }
+                $examToolsHtml = $examToolsList ? ' &middot; ' . implode(' &middot; ', $examToolsList) : '';
                 if ($schedStart && $schedEnd) {
                     $badgeCls = $schedState === 'open' ? 'bg-success' : ($schedState === 'upcoming' ? 'bg-warning text-dark' : 'bg-secondary');
-                    $scheduleHtml = '<p class="small text-muted mb-2"><i class="fas fa-clock me-1"></i>Duration: <strong>'.$displayDuration.' minutes</strong> &middot; <i class="fas fa-calendar-alt ms-1 me-1"></i>'.htmlspecialchars(formatExamSchedule($schedStart)).' &ndash; '.htmlspecialchars(formatExamSchedule($schedEnd)).' WAT <span class="badge '.$badgeCls.' ms-1">'.ucfirst($schedState).'</span></p>';
+                    $scheduleHtml = '<p class="small text-muted mb-2"><i class="fas fa-clock me-1"></i>Duration: <strong>'.$displayDuration.' minutes</strong> &middot; <i class="fas fa-calendar-alt ms-1 me-1"></i>'.htmlspecialchars(formatExamSchedule($schedStart)).' &ndash; '.htmlspecialchars(formatExamSchedule($schedEnd)).' WAT <span class="badge '.$badgeCls.' ms-1">'.ucfirst($schedState).'</span>'.$examToolsHtml.'</p>';
                 } else {
-                    $scheduleHtml = '<p class="small text-muted mb-2"><i class="fas fa-clock me-1"></i>Duration: <strong>'.$displayDuration.' minutes</strong></p>';
+                    $scheduleHtml = '<p class="small text-muted mb-2"><i class="fas fa-clock me-1"></i>Duration: <strong>'.$displayDuration.' minutes</strong>'.$examToolsHtml.'</p>';
                 }
                 $examSummary = $candidateType==='teacher'
                     ? ($group ? 'Teacher interview exam · '.(int)$exam['subject_count'].' sections · one timed sitting' : 'Teacher interview exam · '.(int)$exam['question_count'].' questions')
@@ -159,6 +170,9 @@ if (!$public_exam_access) {
                                 &middot; <i class="fas fa-clock ms-1 me-1"></i><?php echo (int)$grp['duration_minutes']; ?> minutes shared timer
                                 <?php if (!empty($grp['show_calculator'])): ?>
                                     &middot; <i class="fas fa-calculator ms-1 me-1 text-primary" title="Scientific calculator enabled"></i>Calc
+                                <?php endif; ?>
+                                <?php if (!empty($grp['show_four_figure_table'])): ?>
+                                    &middot; <i class="fas fa-table ms-1 me-1 text-success" title="Nigerian 4-Figure Table enabled"></i>4-Fig
                                 <?php endif; ?>
                             </p>
                             <div class="mb-2">

@@ -421,6 +421,20 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
     }
 }
 
+// Handle toggle subject Nigerian 4-Figure Table
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['action'] == 'toggle_subject_four_figure') {
+    $exam_subject_id = (int)$_POST['exam_subject_id'];
+    $show_four_figure = (int)($_POST['show_four_figure_table'] ?? 0) === 1;
+    try {
+        if ($mysqli) {
+            examToolsSetFourFigure($mysqli, 'subject', $exam_subject_id, $show_four_figure);
+            $message = $show_four_figure ? 'Nigerian 4-Figure Table enabled for this subject.' : 'Nigerian 4-Figure Table disabled for this subject.';
+        }
+    } catch (Exception $e) {
+        $message = 'Error updating 4-Figure Table setting: ' . $e->getMessage();
+    }
+}
+
 // --- IN-PLACE GROUP EXAM HANDLERS (under each exam & class) ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($mysqli)) {
     $gAction = (string)($_POST['action'] ?? '');
@@ -432,6 +446,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
         $gDesc = trim((string)($_POST['group_description'] ?? ''));
         $gDuration = (int)($_POST['duration_minutes'] ?? 0);
         $gCalc = isset($_POST['show_calculator']) ? 1 : 0;
+        $gFourFig = isset($_POST['show_four_figure_table']);
         $gEnabled = isset($_POST['is_enabled']) ? 1 : 0;
         $selectedEs = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['exam_subject_ids'] ?? [])))));
         $postedCounts = (array)($_POST['question_counts'] ?? []);
@@ -494,6 +509,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
             $insG->execute();
             $newGroupId = (int)$mysqli->insert_id;
             $insG->close();
+            examToolsSetFourFigure($mysqli, 'group', $newGroupId, $gFourFig);
 
             $insI = $mysqli->prepare('INSERT INTO exam_group_items (group_id, exam_subject_id, question_count, tab_order) VALUES (?, ?, ?, ?)');
             foreach ($specs as $idx => $sp) {
@@ -602,11 +618,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
         $upd->close();
         groupExamSyncBackingExam($mysqli, $gId);
         $message = $val ? 'Scientific calculator turned ON for this group.' : 'Scientific calculator turned OFF for this group.';
+    } elseif ($gAction === 'toggle_class_group_four_figure') {
+        $gId = (int)($_POST['group_id'] ?? 0);
+        $val = (int)($_POST['show_four_figure_table'] ?? 0) === 1;
+        examToolsSetFourFigure($mysqli, 'group', $gId, $val);
+        $message = $val ? 'Nigerian 4-Figure Table turned ON for this group.' : 'Nigerian 4-Figure Table turned OFF for this group.';
     } elseif ($gAction === 'update_class_group') {
         $gId = (int)($_POST['group_id'] ?? 0);
         $gTitle = trim((string)($_POST['group_title'] ?? ''));
         $gDuration = (int)($_POST['duration_minutes'] ?? 0);
         $gCalc = isset($_POST['show_calculator']) ? 1 : 0;
+        $gFourFig = isset($_POST['show_four_figure_table']);
         $gEnabled = isset($_POST['is_enabled']) ? 1 : 0;
         $postedCounts = (array)($_POST['question_counts'] ?? []);
         $postedOrders = (array)($_POST['tab_orders'] ?? []);
@@ -643,6 +665,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
             $upd->bind_param('ssissiii', $gTitle, $gCode, $gDuration, $gStart, $gEnd, $gCalc, $gEnabled, $gId);
             $upd->execute();
             $upd->close();
+            examToolsSetFourFigure($mysqli, 'group', $gId, $gFourFig);
 
             if (!$gLocked && !empty($postedCounts)) {
                 $updItem = $mysqli->prepare('UPDATE exam_group_items SET question_count = ?, tab_order = ? WHERE id = ? AND group_id = ?');
@@ -1073,10 +1096,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                                                             <span class="badge bg-dark user-select-all" title="Students enter this code in the Subject Code login box"><i class="fas fa-key me-1"></i><?php echo htmlspecialchars($dispCode); ?></span>
                                                                             <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" aria-label="Copy group code" title="Copy group code" onclick="navigator.clipboard?.writeText('<?php echo htmlspecialchars($dispCode, ENT_QUOTES); ?>');this.innerHTML='<i class=\'fas fa-check\'></i>';setTimeout(()=>this.innerHTML='<i class=\'fas fa-copy\'></i>',1500);"><i class="fas fa-copy"></i></button>
                                                                         </div>
+                                                                        <?php $gFourFigOn = examToolsGetFourFigure($mysqli, 'group', $gid); ?>
                                                                         <div class="exam-group-meta">
                                                                             <span><i class="fas fa-clock"></i><?php echo (int)$gm['duration_minutes']; ?> minutes</span>
                                                                             <span><i class="fas fa-calendar-alt"></i><?php echo htmlspecialchars(formatExamSchedule($gm['availability_start']) . ' – ' . formatExamSchedule($gm['availability_end']) . ' WAT'); ?></span>
                                                                             <span><i class="fas fa-calculator"></i>Calculator <?php echo !empty($gm['show_calculator']) ? 'on' : 'off'; ?></span>
+                                                                            <span><i class="fas fa-table"></i>4-Fig <?php echo $gFourFigOn ? 'on' : 'off'; ?></span>
                                                                         </div>
                                                                     </div>
                                                                     <div class="exam-group-actions">
@@ -1086,6 +1111,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                                                             <input type="hidden" name="show_calculator" value="<?php echo !empty($gm['show_calculator']) ? '0' : '1'; ?>">
                                                                             <button type="submit" class="btn btn-sm btn-outline-secondary py-0 px-2" title="Toggle scientific calculator">
                                                                                 <i class="fas fa-calculator me-1"></i><?php echo !empty($gm['show_calculator']) ? 'Calc OFF' : 'Calc ON'; ?>
+                                                                            </button>
+                                                                        </form>
+                                                                        <form method="POST" class="d-inline">
+                                                                            <input type="hidden" name="action" value="toggle_class_group_four_figure">
+                                                                            <input type="hidden" name="group_id" value="<?php echo $gid; ?>">
+                                                                            <input type="hidden" name="show_four_figure_table" value="<?php echo $gFourFigOn ? '0' : '1'; ?>">
+                                                                            <button type="submit" class="btn btn-sm btn-outline-<?php echo $gFourFigOn ? 'success' : 'secondary'; ?> py-0 px-2" title="Toggle Nigerian 4-Figure Table">
+                                                                                <i class="fas fa-table me-1"></i><?php echo $gFourFigOn ? '4-Fig OFF' : '4-Fig ON'; ?>
                                                                             </button>
                                                                         </form>
                                                                         <form method="POST" class="d-inline">
@@ -1228,6 +1261,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                                                     <i class="fas fa-calculator"></i>
                                                                 </button>
                                                             </form>
+                                                            <?php $subjFourFigOn = examToolsGetFourFigure($mysqli, 'subject', (int)$exam_subject['id']); ?>
+                                                            <form method="POST" class="d-inline ms-1">
+                                                                <input type="hidden" name="action" value="toggle_subject_four_figure">
+                                                                <input type="hidden" name="exam_subject_id" value="<?php echo $exam_subject['id']; ?>">
+                                                                <input type="hidden" name="show_four_figure_table" value="<?php echo $subjFourFigOn ? '0' : '1'; ?>">
+                                                                <button type="submit" class="btn btn-<?php echo $subjFourFigOn ? 'success' : 'outline-secondary'; ?> btn-sm" title="<?php echo $subjFourFigOn ? 'Disable' : 'Enable'; ?> Nigerian 4-Figure Table">
+                                                                    <i class="fas fa-table"></i>
+                                                                </button>
+                                                            </form>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -1330,13 +1372,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                     <label class="form-label small fw-semibold">End Time *</label>
                                     <input type="time" class="form-control form-control-sm" name="end_time" required value="<?php echo htmlspecialchars($defEndTime); ?>">
                                 </div>
-                                <div class="col-md-6">
+                                <div class="col-md-4">
                                     <div class="form-check form-switch mt-1">
                                         <input class="form-check-input" type="checkbox" role="switch" id="calc_<?php echo $modalId; ?>" name="show_calculator" value="1" checked>
                                         <label class="form-check-label small fw-semibold" for="calc_<?php echo $modalId; ?>">Enable Scientific Calculator</label>
                                     </div>
                                 </div>
-                                <div class="col-md-6">
+                                <div class="col-md-4">
+                                    <div class="form-check form-switch mt-1">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="ff_<?php echo $modalId; ?>" name="show_four_figure_table" value="1">
+                                        <label class="form-check-label small fw-semibold" for="ff_<?php echo $modalId; ?>">Enable 4-Figure Table</label>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
                                     <div class="form-check form-switch mt-1">
                                         <input class="form-check-input" type="checkbox" role="switch" id="en_<?php echo $modalId; ?>" name="is_enabled" value="1" checked>
                                         <label class="form-check-label small fw-semibold" for="en_<?php echo $modalId; ?>">Auto-open &amp; auto-close by schedule</label>
@@ -1450,13 +1498,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                 <label class="form-label small fw-semibold">End Time *</label>
                                 <input type="time" class="form-control form-control-sm" name="end_time" required value="<?php echo htmlspecialchars($eEndTime); ?>">
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <div class="form-check form-switch mt-1">
                                     <input class="form-check-input" type="checkbox" role="switch" id="ecalc_<?php echo $gid; ?>" name="show_calculator" value="1" <?php echo !empty($eg['show_calculator']) ? 'checked' : ''; ?>>
                                     <label class="form-check-label small fw-semibold" for="ecalc_<?php echo $gid; ?>">Enable Scientific Calculator</label>
                                 </div>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-4">
+                                <div class="form-check form-switch mt-1">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="eff_<?php echo $gid; ?>" name="show_four_figure_table" value="1" <?php echo examToolsGetFourFigure($mysqli, 'group', $gid) ? 'checked' : ''; ?>>
+                                    <label class="form-check-label small fw-semibold" for="eff_<?php echo $gid; ?>">Enable 4-Figure Table</label>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
                                 <div class="form-check form-switch mt-1">
                                     <input class="form-check-input" type="checkbox" role="switch" id="een_<?php echo $gid; ?>" name="is_enabled" value="1" <?php echo !empty($eg['is_enabled']) ? 'checked' : ''; ?>>
                                     <label class="form-check-label small fw-semibold" for="een_<?php echo $gid; ?>">Auto-open &amp; auto-close by schedule</label>
