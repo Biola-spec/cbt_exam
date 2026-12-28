@@ -52,22 +52,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $marksPerQuestion = max(0.01, min(1000, (float)($_POST['marks_per_question'] ?? 1)));
             [$availabilityStart, $availabilityEnd] = entranceScheduleFromPost();
             if ($examCandidateType === 'teacher') {
-                // Use a hidden scoring context for legacy exam tables. Interview candidates
-                // are never enrolled in this class and admins need not choose it.
+                // Keep a single hidden scoring class context for legacy exam tables.
+                // Interview candidates are never enrolled in this class.
                 $defaultContext = $db->query('SELECT scl.class_id,scl.subject_id FROM subject_class_link scl JOIN classes c ON c.id=scl.class_id JOIN subjects s ON s.id=scl.subject_id ORDER BY c.id,scl.subject_id LIMIT 1')->fetch_assoc();
                 $classId = (int)($defaultContext['class_id'] ?? 0);
-                $subjectIds = $defaultContext ? [(int)$defaultContext['subject_id']] : [];
+                if (!$classId) {
+                    $firstClass = $db->query('SELECT id FROM classes ORDER BY id LIMIT 1')->fetch_assoc();
+                    $classId = (int)($firstClass['id'] ?? 0);
+                }
+                if (!$subjectIds && $defaultContext) {
+                    $subjectIds = [(int)$defaultContext['subject_id']];
+                }
+                if ($title === '' || !$classId || !$subjectIds || !$teacherId) {
+                    throw new RuntimeException('Complete the interview fields and select at least one subject/section.');
+                }
+            } else {
+                if ($title === '' || !$classId || !$subjectIds || !$teacherId || !in_array($examCandidateType, ['student','teacher'], true)) {
+                    throw new RuntimeException('Complete all entrance exam fields and select at least one subject.');
+                }
+                $check = $db->prepare('SELECT 1 FROM subject_class_link WHERE class_id=? AND subject_id=? LIMIT 1');
+                foreach ($subjectIds as $subjectId) {
+                    $check->bind_param('ii', $classId, $subjectId); $check->execute();
+                    if (!$check->get_result()->fetch_row()) throw new RuntimeException('Every selected subject must be linked to the target class.');
+                }
+                $check->close();
             }
-            if ($title === '' || !$classId || !$subjectIds || !$teacherId || !in_array($examCandidateType, ['student','teacher'], true)) throw new RuntimeException($examCandidateType === 'teacher' ? 'Complete the interview fields. A scoring class and subject must exist in the system.' : 'Complete all entrance exam fields and select at least one subject.');
             $durationSlices = distributeEntranceDuration($timeLimit, count($subjectIds));
-            $check = $db->prepare('SELECT 1 FROM subject_class_link WHERE class_id=? AND subject_id=? LIMIT 1');
-            foreach ($subjectIds as $subjectId) {
-                $check->bind_param('ii', $classId, $subjectId); $check->execute();
-                if (!$check->get_result()->fetch_row()) throw new RuntimeException('Every selected subject must be linked to the target class.');
-            }
             $db->begin_transaction();
             $userId = (int)getUserId();
-            $description = 'Entrance examination';
+            $description = $examCandidateType === 'teacher' ? 'Teacher interview examination' : 'Entrance examination';
             $stmt = $db->prepare('INSERT INTO exams (title, description, created_by) VALUES (?, ?, ?)');
             $stmt->bind_param('ssi', $title, $description, $userId); $stmt->execute(); $examId = $stmt->insert_id; $stmt->close();
             foreach ($subjectIds as $idx => $subjectId) {
@@ -78,20 +91,72 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->bind_param('iiiisd', $examSubjectId, $classId, $teacherId, $userId, $examCandidateType, $marksPerQuestion); $stmt->execute(); $stmt->close();
             }
             $db->commit();
-            if ($examCandidateType === 'student') groupExamSyncStudentEntranceExam($db, (int)$examId);
-            $message = $examCandidateType === 'teacher' ? 'Teacher interview exam created and assigned.' : 'Entrance exam created with ' . count($subjectIds) . ' subject section(s) (' . $timeLimit . ' minutes total) and assigned to the selected teacher.';
+            groupExamSyncStudentEntranceExam($db, (int)$examId);
+            $message = $examCandidateType === 'teacher'
+                ? 'Teacher interview exam created with ' . count($subjectIds) . ' section(s) (' . $timeLimit . ' minutes total) and assigned.'
+                : 'Entrance exam created with ' . count($subjectIds) . ' subject section(s) (' . $timeLimit . ' minutes total) and assigned to the selected teacher.';
         } elseif ($action === 'update_teacher_exam') {
             $examId = (int)($_POST['exam_id'] ?? 0); $title = trim((string)($_POST['title'] ?? '')); $teacherId = (int)($_POST['teacher_id'] ?? 0);
+            $postedSubjectIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['subject_ids'] ?? [])))));
             $timeLimit = max(1, min(600, (int)($_POST['time_limit'] ?? 60))); $marksPerQuestion = max(0.01, min(1000, (float)($_POST['marks_per_question'] ?? 1)));
             [$availabilityStart, $availabilityEnd] = entranceScheduleFromPost();
             if (!$examId || $title === '' || !$teacherId) throw new RuntimeException('Enter an exam title and select an assigned teacher.');
             $teacherCheck = $db->prepare("SELECT id FROM users WHERE id=? AND role IN ('teacher','admin','admin_teacher')"); $teacherCheck->bind_param('i',$teacherId); $teacherCheck->execute(); $validTeacher=(bool)$teacherCheck->get_result()->fetch_row(); $teacherCheck->close();
             if (!$validTeacher) throw new RuntimeException('Select a valid teacher or administrator.');
             $db->begin_transaction();
-            $stmt = $db->prepare('UPDATE exams e JOIN exam_subjects es ON es.exam_id=e.id JOIN entrance_exams ee ON ee.exam_subject_id=es.id SET e.title=?,es.time_limit=?,es.availability_start=?,es.availability_end=?,ee.teacher_id=?,ee.marks_per_question=? WHERE e.id=? AND ee.candidate_type=\'teacher\'');
-            $stmt->bind_param('sissidi', $title, $timeLimit, $availabilityStart, $availabilityEnd, $teacherId, $marksPerQuestion, $examId); $stmt->execute();
-            if ($stmt->affected_rows < 0) throw new RuntimeException('The interview exam could not be updated.');
-            $stmt->close(); $db->commit(); $message = 'Interview exam settings and schedule updated.';
+            $currentStmt = $db->prepare("SELECT ee.id AS entrance_id,ee.target_class_id,es.id AS subject_row_id,es.subject_id FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE es.exam_id=? AND ee.candidate_type='teacher' FOR UPDATE");
+            $currentStmt->bind_param('i', $examId); $currentStmt->execute(); $currentRows = $currentStmt->get_result()->fetch_all(MYSQLI_ASSOC); $currentStmt->close();
+            if (!$currentRows) throw new RuntimeException('Teacher interview exam not found.');
+            $attemptCheck = $db->prepare('SELECT COUNT(*) AS n FROM exam_attempts a JOIN exam_subjects es ON es.id=a.exam_subject_id WHERE es.exam_id=?');
+            $attemptCheck->bind_param('i', $examId); $attemptCheck->execute(); $attemptCount = (int)$attemptCheck->get_result()->fetch_assoc()['n']; $attemptCheck->close();
+            $currentBySubject = []; foreach ($currentRows as $row) $currentBySubject[(int)$row['subject_id']] = $row;
+            $classId = (int)$currentRows[0]['target_class_id'];
+            $currentSubjectIds = array_map('intval', array_keys($currentBySubject)); sort($currentSubjectIds);
+            $subjectIds = $postedSubjectIds ? $postedSubjectIds : $currentSubjectIds;
+            $submittedSubjectIds = $subjectIds; sort($submittedSubjectIds);
+            $structuralChange = $currentSubjectIds !== $submittedSubjectIds;
+            if ($attemptCount > 0 && $structuralChange) {
+                throw new RuntimeException('This interview exam has attempts. Its sections cannot be changed, but you can still update the title, duration, marks, schedule, and assigned teacher.');
+            }
+            $durationSlices = distributeEntranceDuration($timeLimit, count($subjectIds));
+            $sliceBySubject = [];
+            foreach ($submittedSubjectIds as $idx => $sid) $sliceBySubject[$sid] = $durationSlices[$idx];
+            $removedRows = [];
+            $updateExam = $db->prepare('UPDATE exams SET title=?,is_published=IF(?,0,is_published),published_at=IF(?,NULL,published_at) WHERE id=?');
+            $structuralFlag = (int)$structuralChange; $updateExam->bind_param('siii', $title, $structuralFlag, $structuralFlag, $examId); $updateExam->execute(); $updateExam->close();
+            if ($structuralChange) {
+                $unpublishSections = $db->prepare('UPDATE exam_subjects SET is_published=0,published_at=NULL WHERE exam_id=?');
+                $unpublishSections->bind_param('i', $examId); $unpublishSections->execute(); $unpublishSections->close();
+            }
+            $keep = array_fill_keys($subjectIds, true);
+            foreach ($currentRows as $row) {
+                $subjectId = (int)$row['subject_id'];
+                if (!isset($keep[$subjectId])) { $removedRows[] = $row; continue; }
+                $sectionMinutes = $sliceBySubject[$subjectId];
+                $updateSection = $db->prepare('UPDATE exam_subjects es JOIN entrance_exams ee ON ee.exam_subject_id=es.id SET es.time_limit=?,es.availability_start=?,es.availability_end=?,ee.teacher_id=?,ee.marks_per_question=? WHERE es.id=?');
+                $rowId = (int)$row['subject_row_id']; $updateSection->bind_param('issidi', $sectionMinutes, $availabilityStart, $availabilityEnd, $teacherId, $marksPerQuestion, $rowId); $updateSection->execute(); $updateSection->close();
+                unset($keep[$subjectId]);
+            }
+            $adminId = (int)getUserId();
+            foreach (array_keys($keep) as $subjectId) {
+                $sectionMinutes = $sliceBySubject[(int)$subjectId];
+                $insertSection = $db->prepare('INSERT INTO exam_subjects (exam_id,subject_id,class_id,time_limit,availability_start,availability_end) VALUES (?,?,?,?,?,?)');
+                $insertSection->bind_param('iiiiss', $examId, $subjectId, $classId, $sectionMinutes, $availabilityStart, $availabilityEnd); $insertSection->execute(); $subjectRowId = (int)$insertSection->insert_id; $insertSection->close();
+                $insertEntrance = $db->prepare("INSERT INTO entrance_exams (exam_subject_id,target_class_id,teacher_id,created_by,candidate_type,marks_per_question) VALUES (?,?,?,?,'teacher',?)");
+                $insertEntrance->bind_param('iiiid', $subjectRowId, $classId, $teacherId, $adminId, $marksPerQuestion); $insertEntrance->execute(); $insertEntrance->close();
+            }
+            $rootCheck = $db->prepare("SELECT ee.id FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE es.exam_id=? AND ee.candidate_type='teacher' ORDER BY es.id LIMIT 1");
+            $rootCheck->bind_param('i', $examId); $rootCheck->execute(); $rootRow = $rootCheck->get_result()->fetch_assoc(); $rootCheck->close();
+            if (!$rootRow) throw new RuntimeException('At least one interview section must remain in the exam.');
+            $newRootEntranceId = (int)$rootRow['id'];
+            $updateApps = $db->prepare("UPDATE entrance_applications SET entrance_exam_id=?,target_class_id=? WHERE candidate_type='teacher' AND entrance_exam_id IN (SELECT id FROM (SELECT ee.id FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE es.exam_id=? AND ee.candidate_type='teacher') exam_sections)");
+            $updateApps->bind_param('iii', $newRootEntranceId, $classId, $examId); $updateApps->execute(); $updateApps->close();
+            foreach ($removedRows as $row) {
+                $deleteSection = $db->prepare('DELETE FROM exam_subjects WHERE id=?'); $rowId = (int)$row['subject_row_id']; $deleteSection->bind_param('i', $rowId); $deleteSection->execute(); $deleteSection->close();
+            }
+            $db->commit();
+            groupExamSyncStudentEntranceExam($db, $examId);
+            $message = 'Interview exam updated (' . $timeLimit . ' minutes total).' . ($structuralChange ? ' Removed sections and their questions were deleted, and the exam was unpublished until all sections have questions.' : '');
         } elseif ($action === 'update_student_entrance_exam') {
             $examId = (int)($_POST['exam_id'] ?? 0);
             $title = trim((string)($_POST['title'] ?? ''));
@@ -248,27 +313,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->commit();
             $message = 'Candidate assigned to the selected entrance exam and target class. Previous exam attempts and scores were kept in the result history.';
         } elseif ($action === 'grant_entrance_retake') {
-            if ($candidateType !== 'student') throw new RuntimeException('Entrance retakes are only available on the Student tab.');
             $applicationId=(int)($_POST['application_id']??0);
-            if(!$applicationId) throw new RuntimeException('Select a student application.');
+            if(!$applicationId) throw new RuntimeException('Select a candidate application.');
             if(!groupExamRetakeOverridesReady($db)) throw new RuntimeException('The group retake database update is not installed yet. Apply database/group_exam_overrides.sql first.');
-            $stmt=$db->prepare("SELECT ea.user_id,ea.status,es.exam_id FROM entrance_applications ea JOIN entrance_exams ee ON ee.id=ea.entrance_exam_id JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE ea.id=? AND ea.candidate_type='student'");
-            $stmt->bind_param('i',$applicationId); $stmt->execute(); $candidate=$stmt->get_result()->fetch_assoc(); $stmt->close();
-            if(!$candidate) throw new RuntimeException('Student application was not found.');
-            if(!in_array($candidate['status'],['pending','admitted'],true)) throw new RuntimeException('A rejected applicant cannot retake the entrance exam.');
+            $stmt=$db->prepare("SELECT ea.user_id,ea.status,ea.candidate_type,es.exam_id FROM entrance_applications ea JOIN entrance_exams ee ON ee.id=ea.entrance_exam_id JOIN exam_subjects es ON es.id=ee.exam_subject_id WHERE ea.id=? AND ea.candidate_type=?");
+            $stmt->bind_param('is',$applicationId,$candidateType); $stmt->execute(); $candidate=$stmt->get_result()->fetch_assoc(); $stmt->close();
+            if(!$candidate) throw new RuntimeException('Candidate application was not found.');
+            if(!in_array($candidate['status'],['pending','admitted'],true)) throw new RuntimeException('A rejected applicant cannot retake the exam.');
             $examId=(int)$candidate['exam_id']; $studentId=(int)$candidate['user_id']; $group=groupExamGetByExamId($db,$examId);
-            if(!$group) throw new RuntimeException('This entrance exam is not ready as a multi-subject grouped exam yet.');
+            if(!$group) throw new RuntimeException('This exam is not set up as a multi-subject grouped exam yet.');
             $groupId=(int)$group['id'];
             $attemptStmt=$db->prepare("SELECT COUNT(*) AS submitted_count,SUM(submitted_at IS NULL) AS active_count FROM exam_attempts a JOIN exam_subjects es ON es.id=a.exam_subject_id WHERE a.student_id=? AND es.exam_id=?");
             $attemptStmt->bind_param('ii',$studentId,$examId); $attemptStmt->execute(); $attempts=$attemptStmt->get_result()->fetch_assoc(); $attemptStmt->close();
-            if((int)$attempts['submitted_count']<1 || (int)$attempts['active_count']>0) throw new RuntimeException('Retake access is available after the candidate has submitted the entrance exam.');
+            if((int)$attempts['submitted_count']<1 || (int)$attempts['active_count']>0) throw new RuntimeException('Retake access is available after the candidate has submitted the exam.');
             $activeStmt=$db->prepare('SELECT id FROM exam_group_retake_overrides WHERE group_id=? AND student_id=? AND revoked_at IS NULL AND consumed_at IS NULL LIMIT 1');
             $activeStmt->bind_param('ii',$groupId,$studentId); $activeStmt->execute(); $active=$activeStmt->get_result()->fetch_row(); $activeStmt->close();
-            if($active) throw new RuntimeException('This candidate already has an unused entrance retake permission.');
-            $adminId=(int)getUserId(); $reason='Administrator approved entrance examination retake.';
+            if($active) throw new RuntimeException('This candidate already has an unused retake permission.');
+            $adminId=(int)getUserId(); $reason=$candidateType==='teacher'?'Administrator approved interview examination retake.':'Administrator approved entrance examination retake.';
             $insert=$db->prepare('INSERT INTO exam_group_retake_overrides (group_id,student_id,granted_by,reason) VALUES (?,?,?,?)');
             $insert->bind_param('iiis',$groupId,$studentId,$adminId,$reason); $insert->execute(); $insert->close();
-            $message='Entrance examination retake approved. The candidate can start the full grouped exam again.';
+            $message=($candidateType==='teacher'?'Interview':'Entrance').' examination retake approved. The candidate can start the full grouped exam again.';
         } elseif ($action === 'review_application') {
             $applicationId = (int)($_POST['application_id'] ?? 0);
             $decision = (string)($_POST['decision'] ?? '');
@@ -308,8 +372,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $db->prepare("UPDATE exams SET is_published=?,published_at={$publishedAt} WHERE id=?");
             $stmt->bind_param('ii', $published, $examId); $stmt->execute(); $stmt->close();
             $db->commit();
-            if ($candidateType === 'student') groupExamSyncStudentEntranceExam($db, $examId);
-            $message = $publish ? 'Entrance exam published. Candidates can now start all subject sections.' : 'Entrance exam unpublished.';
+            groupExamSyncStudentEntranceExam($db, $examId);
+            $message = $publish ? 'Exam published. Candidates can now start all sections.' : 'Exam unpublished.';
         } elseif ($action === 'delete_entrance_exam') {
             $examId = (int)($_POST['exam_id'] ?? 0);
             if (!$examId) throw new RuntimeException('Select a valid entrance exam.');
@@ -339,16 +403,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $classes = $db->query('SELECT id,name FROM classes ORDER BY name')->fetch_all(MYSQLI_ASSOC);
 $teachers = $db->query("SELECT id,full_name,role FROM users WHERE role IN ('teacher','admin','admin_teacher') ORDER BY full_name")->fetch_all(MYSQLI_ASSOC);
-$subjects = $db->query('SELECT id,name FROM subjects ORDER BY name')->fetch_all(MYSQLI_ASSOC);
+$subjects = $db->query('SELECT id,name FROM subjects ORDER BY name,id')->fetch_all(MYSQLI_ASSOC);
+$subjectNameCounts = [];
+foreach ($subjects as $sRow) {
+    $normNm = mb_strtolower(trim((string)$sRow['name']), 'UTF-8');
+    $subjectNameCounts[$normNm] = ($subjectNameCounts[$normNm] ?? 0) + 1;
+}
 $classSubjectIds = [];
+$classNamesById = [];
+foreach ($classes as $cRow) $classNamesById[(int)$cRow['id']] = (string)$cRow['name'];
 $classSubjectResult = $db->query('SELECT class_id,subject_id FROM subject_class_link');
 while ($classSubjectRow = $classSubjectResult->fetch_assoc()) $classSubjectIds[(int)$classSubjectRow['subject_id']][] = (int)$classSubjectRow['class_id'];
 $entranceExams = $db->query("SELECT e.id AS exam_id, MIN(ee.id) AS id, e.title, MIN(ee.target_class_id) AS target_class_id, c.name AS class_name, GROUP_CONCAT(DISTINCT s.name ORDER BY s.name SEPARATOR ', ') AS subject_names, GROUP_CONCAT(DISTINCT u.full_name ORDER BY u.full_name SEPARATOR ', ') AS teacher_name, MIN(ee.teacher_id) AS teacher_id, MIN(ee.marks_per_question) AS marks_per_question, SUM(es.time_limit) AS time_limit, MIN(es.availability_start) AS availability_start, MAX(es.availability_end) AS availability_end, COUNT(DISTINCT es.id) AS subject_count, SUM((SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id=es.id)) AS question_count, MIN(es.is_published) AS is_published,(SELECT COUNT(*) FROM entrance_applications a JOIN entrance_exams ar ON ar.id=a.entrance_exam_id JOIN exam_subjects ars ON ars.id=ar.exam_subject_id WHERE ars.exam_id=e.id) AS application_count,(SELECT COUNT(*) FROM exam_attempts a JOIN exam_subjects ats ON ats.id=a.exam_subject_id WHERE ats.exam_id=e.id) AS attempt_count FROM entrance_exams ee JOIN exam_subjects es ON es.id=ee.exam_subject_id JOIN exams e ON e.id=es.exam_id JOIN classes c ON c.id=ee.target_class_id JOIN subjects s ON s.id=es.subject_id JOIN users u ON u.id=ee.teacher_id WHERE ee.candidate_type='".$db->real_escape_string($candidateType)."' GROUP BY e.id,e.title,c.name ORDER BY MAX(ee.created_at) DESC")->fetch_all(MYSQLI_ASSOC);
 $entranceExamSubjects = [];
-$examSubjectRows = $db->query("SELECT es.exam_id,es.subject_id FROM exam_subjects es JOIN entrance_exams ee ON ee.exam_subject_id=es.id WHERE ee.candidate_type='student'");
-while ($examSubjectRow = $examSubjectRows->fetch_assoc()) $entranceExamSubjects[(int)$examSubjectRow['exam_id']][] = (int)$examSubjectRow['subject_id'];
+$entranceExamSections = [];
+$examSubjectRows = $db->query("SELECT es.exam_id,es.class_id,es.subject_id,s.name AS subject_name,(SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id=es.id) AS question_count FROM exam_subjects es JOIN entrance_exams ee ON ee.exam_subject_id=es.id JOIN subjects s ON s.id=es.subject_id WHERE ee.candidate_type='".$db->real_escape_string($candidateType)."' ORDER BY es.id ASC");
+while ($examSubjectRow = $examSubjectRows->fetch_assoc()) {
+    $eId = (int)$examSubjectRow['exam_id'];
+    $entranceExamSubjects[$eId][] = (int)$examSubjectRow['subject_id'];
+    $entranceExamSections[$eId][] = $examSubjectRow;
+}
 $publishedInterviewExams = array_values(array_filter($entranceExams, fn($exam) => (int)$exam['is_published'] === 1 && (int)$exam['question_count'] > 0));
-if ($candidateType === 'student') foreach ($entranceExams as $examRow) groupExamSyncStudentEntranceExam($db, (int)$examRow['exam_id']);
+foreach ($entranceExams as $examRow) groupExamSyncStudentEntranceExam($db, (int)$examRow['exam_id']);
 $groupAttemptSelect = $groupTablesReady
     ? "(SELECT ga.id FROM exam_group_attempts ga JOIN exam_groups eg ON eg.id=ga.group_id WHERE eg.exam_id=es.exam_id AND ga.student_id=u.id AND ga.status<>'in_progress' ORDER BY ga.id DESC LIMIT 1) AS group_attempt_id"
     : "NULL AS group_attempt_id";
@@ -381,10 +457,10 @@ unset($_SESSION['entrance_credential_flash']);
     <?php if ($credentialFlash): ?><div class="alert alert-success border-0 shadow-sm"><strong><i class="fas fa-key me-2"></i>Candidate login details</strong><div class="mt-2"><?php echo htmlspecialchars($credentialFlash['name']); ?> · <?php echo htmlspecialchars($credentialFlash['email']); ?> <span class="mx-2">|</span> Password: <code class="fs-6"><?php echo htmlspecialchars($credentialFlash['password']); ?></code></div><small>Copy these details now. The password is shown only once.</small></div><?php endif; ?>
     <div class="row g-3 mb-4"><div class="col-4"><div class="admission-stat pending"><span><?php echo $candidateType==='teacher'?'Interview applicants':'Awaiting decision'; ?></span><strong><?php echo $pendingCount; ?></strong></div></div><div class="col-4"><div class="admission-stat admitted"><span><?php echo $candidateType==='teacher'?'Exams completed':'Admitted'; ?></span><strong><?php echo $candidateType==='teacher'?count(array_filter($applications,fn($row)=>(int)$row['completed_subjects']>=(int)$row['subject_count'])):$admittedCount; ?></strong></div></div><div class="col-4"><div class="admission-stat rejected"><span><?php echo $candidateType==='teacher'?'Exams not started':'Not admitted'; ?></span><strong><?php echo $candidateType==='teacher'?count(array_filter($applications,fn($row)=>(int)$row['completed_subjects']===0)):$rejectedCount; ?></strong></div></div></div>
     <div class="row g-4">
-        <div class="col-lg-6"><div class="card h-100"><div class="card-header"><h2 class="h5 mb-0">Create <?php echo $candidateType==='teacher'?'teacher interview exam':'student entrance exam'; ?></h2></div><div class="card-body"><form method="post"><input type="hidden" name="action" value="create_entrance_exam"><input type="hidden" name="candidate_type" value="<?php echo htmlspecialchars($candidateType); ?>"><label class="form-label">Exam title</label><input class="form-control mb-3" name="title" required><?php if($candidateType==='student'): ?><div class="mb-3"><label class="form-label">Target class</label><select class="form-select" name="class_id" id="entrance_target_class" required><option value="">Select class</option><?php foreach($classes as $r): ?><option value="<?php echo (int)$r['id']; ?>"><?php echo htmlspecialchars($r['name']); ?></option><?php endforeach; ?></select></div><label class="form-label">Subjects included</label><div class="subject-picker mb-1" id="entrance_subject_picker"><?php foreach($subjects as $r): ?><label class="subject-choice" data-class-ids="<?php echo htmlspecialchars(implode(',', $classSubjectIds[(int)$r['id']] ?? [])); ?>" hidden><input type="checkbox" name="subject_ids[]" value="<?php echo (int)$r['id']; ?>"><span><?php echo htmlspecialchars($r['name']); ?></span></label><?php endforeach; ?></div><div id="entrance_subject_hint" class="form-text mb-3">Select a class to see its assigned subjects.</div><?php else: ?><div class="form-text mb-3">No class or subject selection is needed for an interview.</div><?php endif; ?><div class="row"><div class="col-md-6 mb-3"><label class="form-label">Assigned teacher</label><select class="form-select" name="teacher_id" required><option value="">Select teacher or admin</option><?php foreach($teachers as $r): ?><option value="<?php echo (int)$r['id']; ?>"><?php echo htmlspecialchars($r['full_name'].' · '.ucfirst($r['role'])); ?></option><?php endforeach; ?></select></div><div class="col-md-3 mb-3"><label class="form-label"><?php echo $candidateType==='teacher'?'Duration (minutes)':'Total duration (min)'; ?></label><input class="form-control" type="number" name="time_limit" min="1" max="600" value="60" required></div><?php if($candidateType==='teacher'): ?><div class="col-md-3 mb-3"><label class="form-label">Marks per question</label><input class="form-control" type="number" name="marks_per_question" min="0.01" max="1000" step="0.01" value="1" required></div><?php endif; ?></div><div class="row"><div class="col-6 col-md-3 mb-3"><label class="form-label">Start date</label><input class="form-control" type="date" name="start_date" required></div><div class="col-6 col-md-3 mb-3"><label class="form-label">Start time</label><input class="form-control" type="time" name="start_time" required></div><div class="col-6 col-md-3 mb-3"><label class="form-label">End date</label><input class="form-control" type="date" name="end_date" required></div><div class="col-6 col-md-3 mb-3"><label class="form-label">End time</label><input class="form-control" type="time" name="end_time" required></div></div><div class="form-text mb-3">All exam dates and times use Nigeria time (WAT / Africa/Lagos). Total duration applies to the entire exam sitting.</div><button class="btn btn-primary"><i class="fas fa-plus me-2"></i><?php echo $candidateType==='teacher'?'Create interview exam':'Create grouped exam'; ?></button></form></div></div></div>
+        <div class="col-lg-6"><div class="card h-100"><div class="card-header"><h2 class="h5 mb-0">Create <?php echo $candidateType==='teacher'?'teacher interview exam':'student entrance exam'; ?></h2></div><div class="card-body"><form method="post"><input type="hidden" name="action" value="create_entrance_exam"><input type="hidden" name="candidate_type" value="<?php echo htmlspecialchars($candidateType); ?>"><label class="form-label">Exam title</label><input class="form-control mb-3" name="title" required><?php if($candidateType==='student'): ?><div class="mb-3"><label class="form-label">Target class</label><select class="form-select" name="class_id" id="entrance_target_class" required><option value="">Select class</option><?php foreach($classes as $r): ?><option value="<?php echo (int)$r['id']; ?>"><?php echo htmlspecialchars($r['name']); ?></option><?php endforeach; ?></select></div><label class="form-label">Subjects included</label><div class="subject-picker mb-1" id="entrance_subject_picker"><?php foreach($subjects as $r): ?><label class="subject-choice" data-class-ids="<?php echo htmlspecialchars(implode(',', $classSubjectIds[(int)$r['id']] ?? [])); ?>" hidden><input type="checkbox" name="subject_ids[]" value="<?php echo (int)$r['id']; ?>"><span><?php echo htmlspecialchars($r['name']); ?></span></label><?php endforeach; ?></div><div id="entrance_subject_hint" class="form-text mb-3">Select a class to see its assigned subjects.</div><?php else: ?><label class="form-label">Interview subjects / sections <span class="text-muted fw-normal">(pick 2+ for a grouped interview exam)</span></label><div class="subject-picker mb-1"><?php foreach($subjects as $r): $sid=(int)$r['id']; $normNm=mb_strtolower(trim((string)$r['name']),'UTF-8'); $linkedNames=array_values(array_filter(array_map(fn($cid)=>$classNamesById[$cid]??'',$classSubjectIds[$sid]??[]))); ?><label class="subject-choice"><input type="checkbox" name="subject_ids[]" value="<?php echo $sid; ?>"><span><?php echo htmlspecialchars($r['name']); ?><?php if(($subjectNameCounts[$normNm]??1)>1 && $linkedNames): ?> <small class="text-muted">(<?php echo htmlspecialchars($linkedNames[0]); ?>)</small><?php endif; ?></span></label><?php endforeach; ?></div><div class="form-text mb-3">Select 2 or more sections to run as one grouped timed sitting with tabs (no class enrollment is made).</div><?php endif; ?><div class="row"><div class="col-md-6 mb-3"><label class="form-label">Assigned teacher</label><select class="form-select" name="teacher_id" required><option value="">Select teacher or admin</option><?php foreach($teachers as $r): ?><option value="<?php echo (int)$r['id']; ?>"><?php echo htmlspecialchars($r['full_name'].' · '.ucfirst($r['role'])); ?></option><?php endforeach; ?></select></div><div class="col-md-3 mb-3"><label class="form-label">Total duration (min)</label><input class="form-control" type="number" name="time_limit" min="1" max="600" value="60" required></div><?php if($candidateType==='teacher'): ?><div class="col-md-3 mb-3"><label class="form-label">Marks per question</label><input class="form-control" type="number" name="marks_per_question" min="0.01" max="1000" step="0.01" value="1" required></div><?php endif; ?></div><div class="row"><div class="col-6 col-md-3 mb-3"><label class="form-label">Start date</label><input class="form-control" type="date" name="start_date" required></div><div class="col-6 col-md-3 mb-3"><label class="form-label">Start time</label><input class="form-control" type="time" name="start_time" required></div><div class="col-6 col-md-3 mb-3"><label class="form-label">End date</label><input class="form-control" type="date" name="end_date" required></div><div class="col-6 col-md-3 mb-3"><label class="form-label">End time</label><input class="form-control" type="time" name="end_time" required></div></div><div class="form-text mb-3">All exam dates and times use Nigeria time (WAT / Africa/Lagos). Total duration applies to the entire exam sitting.</div><button class="btn btn-primary"><i class="fas fa-plus me-2"></i><?php echo $candidateType==='teacher'?'Create interview exam':'Create grouped exam'; ?></button></form></div></div></div>
         <div class="col-lg-6"><div class="card h-100"><div class="card-header"><h2 class="h5 mb-0">Create <?php echo $candidateType==='teacher'?'interview candidate':'student candidate'; ?> login</h2></div><div class="card-body"><form method="post"><input type="hidden" name="action" value="create_candidate"><label class="form-label">Candidate name</label><input class="form-control mb-3" name="full_name" required><label class="form-label">Email/login</label><input class="form-control mb-3" name="email" type="email" required><label class="form-label">Password to give candidate</label><div class="input-group mb-3"><input class="form-control entrance-password" name="password" minlength="8" required><button class="btn btn-outline-primary generate-entrance-password" type="button">Generate</button></div><label class="form-label">Entrance exam</label><select class="form-select mb-3" name="entrance_exam_id" required><option value="">Select exam</option><?php foreach($candidateType==='teacher'?$publishedInterviewExams:$entranceExams as $r): ?><option value="<?php echo (int)$r['exam_id']; ?>"><?php echo htmlspecialchars($candidateType==='teacher'?$r['title']:$r['title'].' - '.$r['class_name'].' ('.$r['subject_count'].' subjects)'); ?></option><?php endforeach; ?></select><button class="btn btn-success" <?php echo !($candidateType==='teacher'?$publishedInterviewExams:$entranceExams) ? 'disabled' : ''; ?>>Create candidate</button></form><small class="text-muted d-block mt-2">Generated passwords use the normal student format: Famaiis followed by three digits. <?php echo $candidateType==='teacher'?'Interview candidates take the exam and view scores; no class admission is needed.':'Candidates remain outside the class roster until admitted.'; ?></small></div></div></div>
     </div>
-    <div class="card mt-4"><div class="card-header"><h2 class="h5 mb-0"><?php echo $candidateType==='teacher'?'Teacher interview exams':'Student entrance exams'; ?></h2></div><div class="table-responsive"><table class="table table-striped mb-0"><thead><tr><th>Exam</th><th><?php echo $candidateType==='teacher'?'Exam settings':'Target class and subjects'; ?></th><th>Timer &amp; schedule (WAT)</th><th>Assigned staff</th><th>Questions</th><th>Published</th><th>Actions</th></tr></thead><tbody><?php foreach($entranceExams as $r): $rSchedState = examScheduleState($r['availability_start'] ?? null, $r['availability_end'] ?? null); $rStartDt = examScheduleDateTime($r['availability_start'] ?? null); $rEndDt = examScheduleDateTime($r['availability_end'] ?? null); ?><tr><td><strong><?php echo htmlspecialchars($r['title']); ?></strong></td><td><?php if($candidateType==='teacher'): ?>Single interview exam<br><small><?php echo htmlspecialchars((string)$r['marks_per_question']); ?> marks/question</small><?php else: ?><?php echo htmlspecialchars($r['class_name'].' / '.$r['subject_names']); ?><br><small><?php echo (int)$r['subject_count']; ?> subject sections</small><?php endif; ?></td><td><strong><?php echo (int)$r['time_limit']; ?> min</strong> total<br><?php if($rStartDt && $rEndDt): ?><small class="text-muted"><?php echo htmlspecialchars(formatExamSchedule($r['availability_start'])); ?> &ndash;<br><?php echo htmlspecialchars(formatExamSchedule($r['availability_end'])); ?></small><br><span class="badge bg-<?php echo $rSchedState==='open'?'success':($rSchedState==='upcoming'?'warning text-dark':'secondary'); ?>"><?php echo ucfirst($rSchedState); ?></span><?php else: ?><span class="badge bg-danger-subtle text-danger">No schedule set</span><?php endif; ?></td><td><?php echo htmlspecialchars($r['teacher_name']); ?></td><td><?php echo (int)$r['question_count']; ?></td><td><span class="badge bg-<?php echo $r['is_published']?'success':'secondary'; ?>"><?php echo $r['is_published']?'Published':'Draft'; ?></span></td><td class="text-nowrap"><button type="button" class="btn btn-sm btn-primary me-1 mb-1" data-bs-toggle="modal" data-bs-target="#editEntranceExamModal-<?php echo (int)$r['exam_id']; ?>"><i class="fas fa-pen me-1"></i>Edit exam</button><form method="post" class="d-inline me-1"><input type="hidden" name="action" value="publish_entrance_exam"><input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>"><input type="hidden" name="publish" value="<?php echo $r['is_published']?0:1; ?>"><button class="btn btn-sm btn-outline-<?php echo $r['is_published']?'warning':'success'; ?> mb-1"><?php echo $r['is_published']?'Unpublish':'Publish'; ?></button></form><?php if((int)$r['application_count']===0&&(int)$r['attempt_count']===0): ?><form method="post" class="d-inline" data-confirm="Delete this unused entrance exam and its subject sections?"><input type="hidden" name="action" value="delete_entrance_exam"><input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>"><button class="btn btn-sm btn-outline-danger mb-1"><i class="fas fa-trash me-1"></i>Delete</button></form><?php else: ?><button class="btn btn-sm btn-outline-secondary mb-1" disabled title="Exam has candidates or attempts">In use</button><?php endif; ?></td></tr><?php endforeach; ?><?php if(!$entranceExams): ?><tr><td colspan="7" class="text-muted">No exams created yet.</td></tr><?php endif; ?></tbody></table></div></div>
+    <div class="card mt-4"><div class="card-header"><h2 class="h5 mb-0"><?php echo $candidateType==='teacher'?'Teacher interview exams':'Student entrance exams'; ?></h2></div><div class="table-responsive"><table class="table table-striped mb-0"><thead><tr><th>Exam</th><th><?php echo $candidateType==='teacher'?'Sections &amp; marks':'Target class and subjects'; ?></th><th>Timer &amp; schedule (WAT)</th><th>Assigned staff</th><th>Questions</th><th>Published</th><th>Actions</th></tr></thead><tbody><?php foreach($entranceExams as $r): $rSchedState = examScheduleState($r['availability_start'] ?? null, $r['availability_end'] ?? null); $rStartDt = examScheduleDateTime($r['availability_start'] ?? null); $rEndDt = examScheduleDateTime($r['availability_end'] ?? null); $rowSections = $entranceExamSections[(int)$r['exam_id']] ?? []; ?><tr><td><strong><?php echo htmlspecialchars($r['title']); ?></strong></td><td><?php if($candidateType==='teacher'): ?><?php echo htmlspecialchars((int)$r['subject_count'] > 1 ? $r['subject_names'] : 'Single interview exam'); ?><br><small><?php echo (int)$r['subject_count']; ?> section(s) · <?php echo htmlspecialchars((string)$r['marks_per_question']); ?> marks/question</small><?php else: ?><?php echo htmlspecialchars($r['class_name'].' / '.$r['subject_names']); ?><br><small><?php echo (int)$r['subject_count']; ?> subject sections</small><?php endif; ?></td><td><strong><?php echo (int)$r['time_limit']; ?> min</strong> total<br><?php if($rStartDt && $rEndDt): ?><small class="text-muted"><?php echo htmlspecialchars(formatExamSchedule($r['availability_start'])); ?> &ndash;<br><?php echo htmlspecialchars(formatExamSchedule($r['availability_end'])); ?></small><br><span class="badge bg-<?php echo $rSchedState==='open'?'success':($rSchedState==='upcoming'?'warning text-dark':'secondary'); ?>"><?php echo ucfirst($rSchedState); ?></span><?php else: ?><span class="badge bg-danger-subtle text-danger">No schedule set</span><?php endif; ?></td><td><?php echo htmlspecialchars($r['teacher_name']); ?></td><td><strong><?php echo (int)$r['question_count']; ?></strong><?php if(count($rowSections) > 1): ?><div class="mt-1 d-flex flex-wrap gap-1"><?php foreach($rowSections as $sec): ?><a class="badge text-bg-light border text-decoration-none" href="../teacher/question_management.php?exam_id=<?php echo (int)$sec['exam_id']; ?>&amp;class_id=<?php echo (int)$sec['class_id']; ?>&amp;subject_id=<?php echo (int)$sec['subject_id']; ?>&amp;entrance=1" title="Manage <?php echo htmlspecialchars($sec['subject_name']); ?> questions"><?php echo htmlspecialchars($sec['subject_name']); ?>: <?php echo (int)$sec['question_count']; ?></a><?php endforeach; ?></div><?php endif; ?></td><td><span class="badge bg-<?php echo $r['is_published']?'success':'secondary'; ?>"><?php echo $r['is_published']?'Published':'Draft'; ?></span></td><td class="text-nowrap"><?php if(count($rowSections) === 1): $onlySec=$rowSections[0]; ?><a class="btn btn-sm btn-outline-info me-1 mb-1" href="../teacher/question_management.php?exam_id=<?php echo (int)$onlySec['exam_id']; ?>&amp;class_id=<?php echo (int)$onlySec['class_id']; ?>&amp;subject_id=<?php echo (int)$onlySec['subject_id']; ?>&amp;entrance=1"><i class="fas fa-list-check me-1"></i>Questions</a><?php elseif(count($rowSections) > 1): ?><div class="btn-group me-1 mb-1"><button type="button" class="btn btn-sm btn-outline-info dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="fas fa-list-check me-1"></i>Questions</button><ul class="dropdown-menu"><?php foreach($rowSections as $sec): ?><li><a class="dropdown-item" href="../teacher/question_management.php?exam_id=<?php echo (int)$sec['exam_id']; ?>&amp;class_id=<?php echo (int)$sec['class_id']; ?>&amp;subject_id=<?php echo (int)$sec['subject_id']; ?>&amp;entrance=1"><?php echo htmlspecialchars($sec['subject_name']); ?> <span class="badge bg-secondary ms-1"><?php echo (int)$sec['question_count']; ?></span></a></li><?php endforeach; ?></ul></div><?php endif; ?><button type="button" class="btn btn-sm btn-primary me-1 mb-1" data-bs-toggle="modal" data-bs-target="#editEntranceExamModal-<?php echo (int)$r['exam_id']; ?>"><i class="fas fa-pen me-1"></i>Edit exam</button><form method="post" class="d-inline me-1"><input type="hidden" name="action" value="publish_entrance_exam"><input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>"><input type="hidden" name="publish" value="<?php echo $r['is_published']?0:1; ?>"><button class="btn btn-sm btn-outline-<?php echo $r['is_published']?'warning':'success'; ?> mb-1"><?php echo $r['is_published']?'Unpublish':'Publish'; ?></button></form><?php if((int)$r['application_count']===0&&(int)$r['attempt_count']===0): ?><form method="post" class="d-inline" data-confirm="Delete this unused entrance exam and its subject sections?"><input type="hidden" name="action" value="delete_entrance_exam"><input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>"><button class="btn btn-sm btn-outline-danger mb-1"><i class="fas fa-trash me-1"></i>Delete</button></form><?php else: ?><button class="btn btn-sm btn-outline-secondary mb-1" disabled title="Exam has candidates or attempts">In use</button><?php endif; ?></td></tr><?php endforeach; ?><?php if(!$entranceExams): ?><tr><td colspan="7" class="text-muted">No exams created yet.</td></tr><?php endif; ?></tbody></table></div></div>
     <?php foreach($entranceExams as $r):
         $rStartDt = examScheduleDateTime($r['availability_start'] ?? null);
         $rEndDt = examScheduleDateTime($r['availability_end'] ?? null);
@@ -486,6 +562,32 @@ unset($_SESSION['entrance_credential_flash']);
                             <?php if(!$isLocked): ?>
                                 <div class="form-text mt-1">Leave the target class and subjects untouched to keep them exactly as they are. Removing a subject also deletes its questions and unpublishes the exam.</div>
                             <?php endif; ?>
+                        </div>
+                        <?php else: ?>
+                        <div class="mt-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label mb-0">Interview subjects / sections <?php if($isLocked): ?><span class="badge bg-secondary ms-1"><i class="fas fa-lock me-1"></i>Locked</span><?php endif; ?></label>
+                                <span class="badge bg-primary-subtle text-primary entrance-edit-subject-count"><?php echo count($currentSubjectList); ?> selected</span>
+                            </div>
+                            <?php if($isLocked): ?>
+                                <?php foreach($currentSubjectList as $lockedSid): ?>
+                                    <input type="hidden" name="subject_ids[]" value="<?php echo (int)$lockedSid; ?>">
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                            <div class="subject-picker entrance-edit-picker" style="max-height:240px;">
+                                <?php foreach($subjects as $editSubject):
+                                    $sid = (int)$editSubject['id'];
+                                    $isChecked = in_array($sid, $currentSubjectList, true);
+                                    $normNm = mb_strtolower(trim((string)$editSubject['name']), 'UTF-8');
+                                    $linkedNames = array_values(array_filter(array_map(fn($cid)=>$classNamesById[$cid]??'',$classSubjectIds[$sid]??[])));
+                                ?>
+                                    <label class="subject-choice" data-original="<?php echo $isChecked ? '1' : '0'; ?>">
+                                        <input type="checkbox" <?php echo $isLocked ? 'disabled' : 'name="subject_ids[]"'; ?> value="<?php echo $sid; ?>" <?php echo $isChecked ? 'checked' : ''; ?>>
+                                        <span><?php echo htmlspecialchars($editSubject['name']); ?><?php if(($subjectNameCounts[$normNm]??1)>1 && $linkedNames): ?> <small class="text-muted">(<?php echo htmlspecialchars($linkedNames[0]); ?>)</small><?php endif; ?></span>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                            <div class="form-text mt-1">Select 2+ sections to run as a grouped multi-tab interview exam. Untouched sections are preserved automatically.</div>
                         </div>
                         <?php endif; ?>
                 </div>
@@ -591,11 +693,11 @@ unset($_SESSION['entrance_credential_flash']);
                         <?php endif; ?>
                     </div>
 
-                    <?php if($candidateType==='student' && (($r['status']==='pending') || ($r['status']!=='rejected' && $hasSubmitted))): ?>
+                    <?php if(($candidateType==='student' && (($r['status']==='pending') || ($r['status']!=='rejected' && $hasSubmitted))) || ($candidateType==='teacher' && $hasSubmitted)): ?>
                     <div class="border rounded-3 p-3 mb-3">
-                        <h6 class="fw-bold mb-3 text-primary"><i class="fas fa-gavel me-2"></i>Admission &amp; Retake Actions</h6>
+                        <h6 class="fw-bold mb-3 text-primary"><i class="fas fa-gavel me-2"></i><?php echo $candidateType==='teacher'?'Interview Retake':'Admission &amp; Retake Actions'; ?></h6>
                         <div class="d-flex flex-wrap gap-2">
-                            <?php if($r['status']==='pending'): ?>
+                            <?php if($candidateType==='student' && $r['status']==='pending'): ?>
                                 <form method="post" class="d-flex gap-2">
                                     <input type="hidden" name="action" value="review_application">
                                     <input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>">
@@ -604,10 +706,10 @@ unset($_SESSION['entrance_credential_flash']);
                                 </form>
                             <?php endif; ?>
                             <?php if($r['status']!=='rejected' && $hasSubmitted): ?>
-                                <form method="post" data-confirm="Allow this candidate to retake the full entrance exam? Their previous scores will remain in the result history.">
+                                <form method="post" data-confirm="Allow this candidate to retake the full <?php echo $candidateType==='teacher'?'interview':'entrance'; ?> exam? Their previous scores will remain in the result history.">
                                     <input type="hidden" name="action" value="grant_entrance_retake">
                                     <input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>">
-                                    <button class="btn btn-warning"><i class="fas fa-rotate-right me-1"></i>Allow entrance retake</button>
+                                    <button class="btn btn-warning"><i class="fas fa-rotate-right me-1"></i>Allow <?php echo $candidateType==='teacher'?'interview':'entrance'; ?> retake</button>
                                 </form>
                             <?php endif; ?>
                         </div>

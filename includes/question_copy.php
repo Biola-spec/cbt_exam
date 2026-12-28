@@ -12,6 +12,20 @@ function questionCopyNormalizeText(?string $html): string {
     return mb_strtolower(trim((string)$text), 'UTF-8');
 }
 
+function questionCopyNormalizeSubjectName(?string $name): string {
+    $text = preg_replace('/\s+/u', ' ', trim((string)$name));
+    return mb_strtolower((string)$text, 'UTF-8');
+}
+
+function questionCopySubjectsMatch(array $source, array $dest): bool {
+    if ((int)($source['subject_id'] ?? 0) === (int)($dest['subject_id'] ?? 0) && (int)($dest['subject_id'] ?? 0) > 0) {
+        return true;
+    }
+    $srcName = questionCopyNormalizeSubjectName($source['subject_name'] ?? '');
+    $destName = questionCopyNormalizeSubjectName($dest['subject_name'] ?? '');
+    return $srcName !== '' && $srcName === $destName;
+}
+
 function questionCopyCanAccessExamSubject(mysqli $mysqli, int $examSubjectId, int $userId, string $role): ?array {
     if ($examSubjectId <= 0 || $userId <= 0) {
         return null;
@@ -45,20 +59,36 @@ function questionCopyCanAccessExamSubject(mysqli $mysqli, int $examSubjectId, in
     $chk = $mysqli->prepare(
         'SELECT 1 FROM teacher_allocations WHERE teacher_id = ? AND class_id = ? AND subject_id = ? LIMIT 1'
     );
-    if (!$chk) {
-        return null;
+    if ($chk) {
+        $cid = (int)$row['class_id'];
+        $sid = (int)$row['subject_id'];
+        $chk->bind_param('iii', $userId, $cid, $sid);
+        $chk->execute();
+        $allowed = (bool)$chk->get_result()->fetch_row();
+        $chk->close();
+        if ($allowed) {
+            return $row;
+        }
     }
-    $cid = (int)$row['class_id'];
-    $sid = (int)$row['subject_id'];
-    $chk->bind_param('iii', $userId, $cid, $sid);
-    $chk->execute();
-    $allowed = (bool)$chk->get_result()->fetch_row();
-    $chk->close();
-    return $allowed ? $row : null;
+    // Also allow teachers assigned directly to an entrance / interview exam.
+    $entChk = $mysqli->prepare(
+        'SELECT 1 FROM entrance_exams WHERE exam_subject_id = ? AND teacher_id = ? LIMIT 1'
+    );
+    if ($entChk) {
+        $esId = (int)$row['id'];
+        $entChk->bind_param('ii', $esId, $userId);
+        $entChk->execute();
+        $allowed = (bool)$entChk->get_result()->fetch_row();
+        $entChk->close();
+        if ($allowed) {
+            return $row;
+        }
+    }
+    return null;
 }
 
 /**
- * List eligible source exam_subjects with the exact same subject_id and >= 1 question.
+ * List eligible source exam_subjects matching the same subject_id OR normalized subject name, with >= 1 question.
  */
 function questionCopyListSources(
     mysqli $mysqli,
@@ -69,20 +99,41 @@ function questionCopyListSources(
     string $role,
     bool $includeOtherClasses = false
 ): array {
-    $params = [$subjectId, $destExamSubjectId];
-    $types = 'ii';
+    $subjectName = '';
+    $sStmt = $mysqli->prepare('SELECT name FROM subjects WHERE id = ? LIMIT 1');
+    if ($sStmt) {
+        $sStmt->bind_param('i', $subjectId);
+        $sStmt->execute();
+        $subjectName = questionCopyNormalizeSubjectName($sStmt->get_result()->fetch_assoc()['name'] ?? '');
+        $sStmt->close();
+    }
+
+    $params = [$subjectId];
+    $types = 'i';
+    $subjectMatchSql = 'es.subject_id = ?';
+    if ($subjectName !== '') {
+        $subjectMatchSql = '(es.subject_id = ? OR LOWER(TRIM(s.name)) = ?)';
+        $types .= 's';
+        $params[] = $subjectName;
+    }
+
+    $params[] = $destExamSubjectId;
+    $types .= 'i';
+
     $classClause = '';
     if (!$includeOtherClasses) {
         $classClause = ' AND es.class_id = ?';
         $types .= 'i';
         $params[] = $destClassId;
     }
-    $teacherJoin = '';
+
     $teacherClause = '';
     if ($role === 'teacher') {
-        $teacherJoin = ' JOIN teacher_allocations ta ON ta.class_id = es.class_id AND ta.subject_id = es.subject_id AND ta.teacher_id = ?';
-        $types = 'i' . $types;
-        array_unshift($params, $userId);
+        $teacherClause = ' AND (EXISTS (SELECT 1 FROM teacher_allocations ta WHERE ta.class_id = es.class_id AND ta.subject_id = es.subject_id AND ta.teacher_id = ?)
+                                OR EXISTS (SELECT 1 FROM entrance_exams ee_acc WHERE ee_acc.exam_subject_id = es.id AND ee_acc.teacher_id = ?))';
+        $types .= 'ii';
+        $params[] = $userId;
+        $params[] = $userId;
     }
 
     $sql = "SELECT es.id AS exam_subject_id, es.exam_id, es.class_id, es.subject_id,
@@ -95,13 +146,13 @@ function questionCopyListSources(
             FROM exam_subjects es
             JOIN exams e ON e.id = es.exam_id
             JOIN classes c ON c.id = es.class_id
-            {$teacherJoin}
-            WHERE es.subject_id = ?
+            JOIN subjects s ON s.id = es.subject_id
+            WHERE {$subjectMatchSql}
               AND es.id <> ?
+              AND EXISTS (SELECT 1 FROM questions q_any WHERE q_any.exam_subject_id = es.id)
               {$classClause}
               {$teacherClause}
-            HAVING total_questions > 0
-            ORDER BY (es.class_id = {$destClassId}) DESC, e.created_at DESC, e.title ASC, c.name ASC";
+            ORDER BY (es.class_id = {$destClassId}) DESC, (es.subject_id = {$subjectId}) DESC, e.created_at DESC, e.title ASC, c.name ASC";
 
     $stmt = $mysqli->prepare($sql);
     if (!$stmt) {
@@ -229,8 +280,21 @@ function questionCopyExecute(
     if ((int)$source['id'] === (int)$dest['id']) {
         return ['ok' => false, 'error' => 'Source and destination exams must be different.'];
     }
-    if ((int)$source['subject_id'] !== (int)$dest['subject_id']) {
+    if (!questionCopySubjectsMatch($source, $dest)) {
         return ['ok' => false, 'error' => 'Questions can only be copied between exams of the same subject.'];
+    }
+
+    // If copying into a teacher interview section, link new questions to its entrance_exam_id.
+    $destEntranceExamId = null;
+    $entDestStmt = $mysqli->prepare("SELECT id FROM entrance_exams WHERE exam_subject_id = ? AND candidate_type = 'teacher' LIMIT 1");
+    if ($entDestStmt) {
+        $entDestStmt->bind_param('i', $destEsId);
+        $entDestStmt->execute();
+        $entRow = $entDestStmt->get_result()->fetch_assoc();
+        $entDestStmt->close();
+        if ($entRow) {
+            $destEntranceExamId = (int)$entRow['id'];
+        }
     }
 
     $selectedIds = array_values(array_unique(array_filter(array_map('intval', $selectedQuestionIds))));
@@ -297,7 +361,7 @@ function questionCopyExecute(
                 (exam_subject_id, entrance_exam_id, order_position, question_type, question_text,
                  option_a, option_b, option_c, option_d, option_e, option_f,
                  correct_answer, theory_marks, marking_scheme, created_by)
-             VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+             VALUES (?, NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
 
         $copied = 0;
@@ -335,9 +399,11 @@ function questionCopyExecute(
             $theoryMarks = $q['theory_marks'];
             $scheme = $q['marking_scheme'];
 
+            $bindEntranceId = (int)($destEntranceExamId ?? 0);
             $insQ->bind_param(
-                'iisssssssssssi',
+                'iiisssssssssssi',
                 $destEsId,
+                $bindEntranceId,
                 $newOrder,
                 $qType,
                 $qText,

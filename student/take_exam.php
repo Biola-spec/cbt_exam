@@ -158,7 +158,7 @@ try {
         $regular_exam_filter = "es.class_id = {$student_class_id} AND e.is_published = 1 AND es.is_published = 1";
         if (!$public_exam_access) {
             $safeStudentId = (int)$current_user_id;
-            $regular_exam_filter = "(({$regular_exam_filter} AND NOT EXISTS (SELECT 1 FROM entrance_exams x WHERE x.exam_subject_id=es.id)) OR (e.is_published=1 AND es.is_published=1 AND EXISTS (SELECT 1 FROM entrance_applications ea JOIN entrance_exams root_ee ON root_ee.id=ea.entrance_exam_id JOIN exam_subjects root_es ON root_es.id=root_ee.exam_subject_id JOIN entrance_exams target_ee ON target_ee.exam_subject_id=es.id JOIN exam_subjects target_es ON target_es.id=target_ee.exam_subject_id WHERE ea.user_id={$safeStudentId} AND ea.status IN ('pending','admitted') AND root_es.exam_id=target_es.exam_id)))";
+            $regular_exam_filter = "(({$regular_exam_filter} AND NOT EXISTS (SELECT 1 FROM entrance_exams x WHERE x.exam_subject_id=es.id)) OR (e.is_published=1 AND es.is_published=1 AND EXISTS (SELECT 1 FROM entrance_applications ea JOIN entrance_exams root_ee ON root_ee.id=ea.entrance_exam_id JOIN exam_subjects root_es ON root_es.id=root_ee.exam_subject_id JOIN exam_subjects target_es ON target_es.exam_id=root_es.exam_id JOIN entrance_exams target_ee ON target_ee.exam_subject_id=target_es.id WHERE ea.user_id={$safeStudentId} AND ea.status IN ('pending','admitted') AND target_ee.exam_subject_id=es.id)))";
         }
         if ($public_exam_access) {
             $regular_exam_filter .= " AND s.subject_code = ?";
@@ -989,7 +989,7 @@ if (!empty($questions)) {
             <div class="row align-items-center">
                 <div class="col-md-8">
                     <div class="exam-kicker">Exam workspace</div>
-                    <h1><?php echo htmlspecialchars($exam_subject['exam_title'] ?? 'Exam Unavailable'); ?></h1>
+                    <h1 style="color:#fff;"><?php echo htmlspecialchars($exam_subject['exam_title'] ?? 'Exam Unavailable'); ?></h1>
                     <p class="text-muted mb-0"><?php echo $exam_subject ? htmlspecialchars($exam_subject['subject_name']) . ' | Question ' . ($current_question_index + 1) . ' of ' . count($questions) : 'Unable to load exam details'; ?></p>
                 </div>
                 <div class="col-md-4 text-end">

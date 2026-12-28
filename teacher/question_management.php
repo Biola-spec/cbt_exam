@@ -177,7 +177,7 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         $sourceEsId = (int)($_GET['source_es_id'] ?? 0);
         $srcAccess = questionCopyCanAccessExamSubject($mysqli, $sourceEsId, (int)getUserId(), (string)getUserRole());
-        if (!$srcAccess || (int)$srcAccess['subject_id'] !== (int)$exam_subject['subject_id'] || (int)$srcAccess['id'] === $dest_es_id) {
+        if (!$srcAccess || !questionCopySubjectsMatch($srcAccess, $exam_subject) || (int)$srcAccess['id'] === $dest_es_id) {
             http_response_code(403);
             echo json_encode(['ok' => false, 'error' => 'Selected source exam is not accessible or is a different subject.']);
             exit();
@@ -2130,9 +2130,13 @@ if (($_GET['tab'] ?? '') === 'copy') $active_tab = 'copy';
 <div class="row">
     <div class="col-md-12">
         <div class="card mb-4">
-            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <h4 class="mb-0"><?php echo htmlspecialchars($exam_subject['exam_title']); ?> - Questions</h4>
-                <a href="dashboard.php" class="btn btn-light btn-sm">Back to Dashboard</a>
+                <?php if (getUserRole() === 'admin' && !empty($entrance_editor)): ?>
+                    <a href="../admin/entrance_admissions.php?tab=<?php echo $interview_exam_id ? 'teachers' : 'students'; ?>" class="btn btn-light btn-sm"><i class="fas fa-arrow-left me-1"></i>Back to Entrance Admissions</a>
+                <?php else: ?>
+                    <a href="dashboard.php" class="btn btn-light btn-sm">Back to Dashboard</a>
+                <?php endif; ?>
             </div>
             <div class="card-body">
                 <p><strong>Subject:</strong> <?php echo htmlspecialchars($exam_subject['subject_name']); ?> | <strong>Class:</strong> <?php echo htmlspecialchars($exam_subject['class_name']); ?></p>
@@ -3049,11 +3053,14 @@ document.addEventListener('DOMContentLoaded', function() {
         try {
             const url = baseUrl + '&copy_action=list_sources&include_other_classes=' + (includeOther.checked ? '1' : '0');
             const resp = await fetch(url, { credentials: 'same-origin' });
+            if (!resp.ok) throw new Error('Server returned HTTP ' + resp.status);
             const data = await resp.json();
             if (request !== listRequest) return;
+            if (data.ok === false) throw new Error(data.error || 'Could not load source exams');
             let list = data.sources || [];
             if (!list.length && !includeOther.checked && allowFallback) {
                 const expandedResponse = await fetch(baseUrl + '&copy_action=list_sources&include_other_classes=1', { credentials: 'same-origin' });
+                if (!expandedResponse.ok) throw new Error('Server returned HTTP ' + expandedResponse.status);
                 const expandedData = await expandedResponse.json();
                 if (request !== listRequest) return;
                 list = expandedData.sources || [];

@@ -98,13 +98,13 @@ function groupExamEnsureGroupCode(mysqli $mysqli, int $groupId): string {
     return $newCode;
 }
 
-/** Keep a multi-subject student entrance exam backed by the normal one-sitting group exam flow. */
+/** Keep a multi-subject entrance or teacher interview exam backed by the normal one-sitting group exam flow. */
 function groupExamSyncStudentEntranceExam(mysqli $mysqli, int $examId): ?int {
     if ($examId <= 0 || !groupExamTablesReady($mysqli)) return null;
-    $stmt = $mysqli->prepare("SELECT e.title,e.is_published,ee.target_class_id,es.id AS exam_subject_id,es.time_limit,es.availability_start,es.availability_end,
+    $stmt = $mysqli->prepare("SELECT e.title,e.is_published,ee.candidate_type,ee.target_class_id,es.id AS exam_subject_id,es.time_limit,es.availability_start,es.availability_end,
         (SELECT COUNT(*) FROM questions q WHERE q.exam_subject_id=es.id AND COALESCE(q.question_type,'objective')='objective') AS question_count
         FROM exams e JOIN exam_subjects es ON es.exam_id=e.id JOIN entrance_exams ee ON ee.exam_subject_id=es.id
-        WHERE e.id=? AND ee.candidate_type='student' ORDER BY es.id");
+        WHERE e.id=? AND ee.candidate_type IN ('student','teacher') ORDER BY es.id");
     $stmt->bind_param('i',$examId); $stmt->execute(); $rows=$stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
     $hasReadyObjectiveBank = count($rows) >= 2;
     foreach ($rows as $row) if ((int)$row['question_count'] < 1) $hasReadyObjectiveBank = false;
@@ -116,12 +116,13 @@ function groupExamSyncStudentEntranceExam(mysqli $mysqli, int $examId): ?int {
         }
         return null;
     }
+    $isTeacherInterview = ($rows[0]['candidate_type'] ?? 'student') === 'teacher';
     $classId=(int)$rows[0]['target_class_id'];
     $duration=0;
     $starts=[];
     $ends=[];
     foreach($rows as $row){
-        if((int)$row['target_class_id']!==$classId) return null;
+        if(!$isTeacherInterview && (int)$row['target_class_id']!==$classId) return null;
         $duration+=(int)$row['time_limit'];
         if(!empty($row['availability_start'])) $starts[]=(string)$row['availability_start'];
         if(!empty($row['availability_end'])) $ends[]=(string)$row['availability_end'];
@@ -131,6 +132,7 @@ function groupExamSyncStudentEntranceExam(mysqli $mysqli, int $examId): ?int {
     $start=$starts?min($starts):'2000-01-01 00:00:00';
     $end=$ends?max($ends):'2099-12-31 23:59:59';
     $title=(string)$rows[0]['title'];
+    $desc=$isTeacherInterview ? 'Teacher interview examination' : 'Student entrance examination';
     $stmt=$mysqli->prepare('SELECT id FROM exam_groups WHERE exam_id=? LIMIT 1'); $stmt->bind_param('i',$examId); $stmt->execute(); $group=$stmt->get_result()->fetch_assoc(); $stmt->close();
     if($group){
         $groupId=(int)$group['id'];
@@ -140,13 +142,13 @@ function groupExamSyncStudentEntranceExam(mysqli $mysqli, int $examId): ?int {
             $updateMeta->bind_param('sissii',$title,$duration,$start,$end,$enabled,$groupId); $updateMeta->execute(); $updateMeta->close();
             return $groupId;
         }
-        $update=$mysqli->prepare('UPDATE exam_groups SET title=?,class_id=?,duration_minutes=?,availability_start=?,availability_end=?,is_enabled=? WHERE id=?');
-        $update->bind_param('siissii',$title,$classId,$duration,$start,$end,$enabled,$groupId); $update->execute(); $update->close();
+        $update=$mysqli->prepare('UPDATE exam_groups SET title=?,description=?,class_id=?,duration_minutes=?,availability_start=?,availability_end=?,is_enabled=? WHERE id=?');
+        $update->bind_param('ssiissii',$title,$desc,$classId,$duration,$start,$end,$enabled,$groupId); $update->execute(); $update->close();
         $delete=$mysqli->prepare('DELETE FROM exam_group_items WHERE group_id=?'); $delete->bind_param('i',$groupId); $delete->execute(); $delete->close();
     }else{
         $code=groupExamGenerateCode($mysqli); $creator=(int)($mysqli->query('SELECT id FROM users WHERE role=\'admin\' ORDER BY id LIMIT 1')->fetch_assoc()['id']??0);
-        $insert=$mysqli->prepare('INSERT INTO exam_groups (exam_id,title,group_code,description,class_id,duration_minutes,availability_start,availability_end,show_calculator,is_enabled,created_by) VALUES (?,?,?,\'Student entrance examination\',?,?,?,?,0,?,NULLIF(?,0))');
-        $insert->bind_param('issiissii',$examId,$title,$code,$classId,$duration,$start,$end,$enabled,$creator); $insert->execute(); $groupId=(int)$insert->insert_id; $insert->close();
+        $insert=$mysqli->prepare('INSERT INTO exam_groups (exam_id,title,group_code,description,class_id,duration_minutes,availability_start,availability_end,show_calculator,is_enabled,created_by) VALUES (?,?,?,?,?,?,?,?,0,?,NULLIF(?,0))');
+        $insert->bind_param('isssiissii',$examId,$title,$code,$desc,$classId,$duration,$start,$end,$enabled,$creator); $insert->execute(); $groupId=(int)$insert->insert_id; $insert->close();
     }
     $itemInsert=$mysqli->prepare('INSERT INTO exam_group_items (group_id,exam_subject_id,question_count,tab_order) VALUES (?,?,?,?)');
     foreach($rows as $index=>$row){ $subjectId=(int)$row['exam_subject_id']; $count=(int)$row['question_count']; $order=$index+1; $itemInsert->bind_param('iiii',$groupId,$subjectId,$count,$order); $itemInsert->execute(); }
@@ -442,8 +444,9 @@ function groupExamStudentAccessSql(string $userAlias='u', string $groupAlias='eg
         SELECT 1 FROM entrance_applications ea
         JOIN entrance_exams root_ee ON root_ee.id=ea.entrance_exam_id
         JOIN exam_subjects root_es ON root_es.id=root_ee.exam_subject_id
-        WHERE ea.user_id={$userAlias}.id AND ea.candidate_type='student'
-          AND ea.status IN ('pending','admitted') AND ea.target_class_id={$groupAlias}.class_id
+        WHERE ea.user_id={$userAlias}.id AND ea.candidate_type IN ('student','teacher')
+          AND ea.status IN ('pending','admitted')
+          AND (ea.candidate_type='teacher' OR ea.target_class_id={$groupAlias}.class_id)
           AND root_es.exam_id={$groupAlias}.exam_id
     ))";
 }
@@ -1263,7 +1266,8 @@ function groupExamFinalizeAttempt(mysqli $mysqli, int $groupAttemptId, bool $isA
     $mysqli->begin_transaction();
     try {
         $stmt = $mysqli->prepare(
-            "SELECT ga.*, eg.class_id, c.marks_per_question
+            "SELECT ga.*, eg.class_id,
+                    COALESCE((SELECT MIN(ee.marks_per_question) FROM entrance_exams ee JOIN exam_subjects esx ON esx.id = ee.exam_subject_id WHERE esx.exam_id = eg.exam_id), c.marks_per_question) AS marks_per_question
              FROM exam_group_attempts ga
              JOIN exam_groups eg ON eg.id = ga.group_id
              JOIN classes c ON c.id = eg.class_id
@@ -1418,7 +1422,8 @@ function groupExamLoadCompletionSummary(mysqli $mysqli, int $groupAttemptId, int
 
     $sql = "SELECT ga.*, eg.title, eg.description, eg.duration_minutes, eg.exam_id,
                    eg.availability_start, eg.availability_end, eg.show_calculator,
-                   c.name AS class_name, c.marks_per_question,
+                   c.name AS class_name,
+                   COALESCE((SELECT MIN(ee.marks_per_question) FROM entrance_exams ee JOIN exam_subjects esx ON esx.id = ee.exam_subject_id WHERE esx.exam_id = eg.exam_id), c.marks_per_question) AS marks_per_question,
                    COALESCE(e.academic_session, (SELECT ex.academic_session FROM exam_group_items egi JOIN exam_subjects esx ON esx.id = egi.exam_subject_id JOIN exams ex ON ex.id = esx.exam_id WHERE egi.group_id = eg.id ORDER BY egi.tab_order ASC LIMIT 1)) AS academic_session,
                    COALESCE(e.result_term, (SELECT ex.result_term FROM exam_group_items egi JOIN exam_subjects esx ON esx.id = egi.exam_subject_id JOIN exams ex ON ex.id = esx.exam_id WHERE egi.group_id = eg.id ORDER BY egi.tab_order ASC LIMIT 1)) AS result_term,
                    u.full_name AS student_name, u.email AS student_email,
