@@ -497,7 +497,144 @@ unset($_SESSION['entrance_credential_flash']);
         </div>
     </div>
     <?php endforeach; ?>
-    <div class="card mt-4"><div class="card-header"><h2 class="h5 mb-0"><?php echo $candidateType==='teacher'?'Teacher interview applicants':'Candidate applications'; ?></h2></div><div class="table-responsive"><table class="table table-striped align-middle mb-0"><thead><tr><th>Candidate</th><th><?php echo $candidateType==='teacher'?'Interview exam':'Entrance exam'; ?></th><th>Progress</th><th>Total score</th><th><?php echo $candidateType==='teacher'?'Interview status':'Admission status'; ?></th><th>Results &amp; Print</th><th>Actions</th></tr></thead><tbody><?php foreach($applications as $r): $hasSubmitted = (int)$r['completed_subjects'] > 0; $gaId = (int)($r['group_attempt_id'] ?? 0); $resultUrl = $gaId > 0 ? '../student/group_exam_completion.php?group_attempt_id='.$gaId : 'entrance_result_view.php?application_id='.(int)$r['id']; $qaUrl = $gaId > 0 ? '../student/group_exam_review.php?group_attempt_id='.$gaId.'&from=entrance&tab='.urlencode($activeTab) : 'entrance_result_view.php?application_id='.(int)$r['id']; $pdfUrl = $gaId > 0 ? '../student/group_exam_pdf.php?group_attempt_id='.$gaId : 'entrance_result_view.php?application_id='.(int)$r['id'].'&pdf=1'; ?><tr><td><?php echo htmlspecialchars($r['full_name'].' · '.$r['email']); ?><br><small class="text-muted"><?php echo $candidateType==='teacher'?'Interview candidate · not enrolled in a class':'Target class: '.htmlspecialchars($r['class_name']); ?></small></td><td><?php echo htmlspecialchars($r['exam_title']); ?></td><td><?php echo $candidateType==='teacher'?($hasSubmitted?'Exam submitted':'Not started'):((int)$r['completed_subjects'].' / '.(int)$r['subject_count'].' subjects submitted'); ?></td><td><strong><?php echo $r['score_total']===null?'-':htmlspecialchars(number_format((float)$r['score_total'],2)); ?></strong></td><td><?php if($candidateType==='teacher'): ?><span class="badge bg-<?php echo (int)$r['completed_subjects']>=(int)$r['subject_count']?'success':'info text-dark'; ?>"><?php echo (int)$r['completed_subjects']>=(int)$r['subject_count']?'Exam completed':'Interview applicant'; ?></span><?php else: ?><span class="badge bg-<?php echo $r['status']==='admitted'?'success':($r['status']==='rejected'?'danger':'warning text-dark'); ?>"><?php echo htmlspecialchars(ucfirst($r['status'])); ?></span><?php endif; ?></td><td><?php if($hasSubmitted): ?><div class="d-flex flex-wrap gap-1"><a class="btn btn-sm btn-outline-primary" href="<?php echo htmlspecialchars($qaUrl); ?>" title="View Q & A and Print"><i class="fas fa-print me-1"></i>Q &amp; A</a><?php if($gaId>0): ?><a class="btn btn-sm btn-outline-secondary" href="<?php echo htmlspecialchars($resultUrl); ?>" title="Score summary">Summary</a><?php endif; ?><a class="btn btn-sm btn-outline-success" href="<?php echo htmlspecialchars($pdfUrl); ?>" title="Download Result PDF"><i class="fas fa-file-pdf me-1"></i>PDF</a></div><?php else: ?><span class="text-muted small">Not submitted</span><?php endif; ?></td><td><details class="candidate-actions"><summary>Manage</summary><div class="candidate-action-panel"><form method="post" class="mb-2"><input type="hidden" name="action" value="update_candidate"><input type="hidden" name="student_id" value="<?php echo (int)$r['user_id']; ?>"><label class="form-label">Name</label><input class="form-control form-control-sm mb-2" name="full_name" value="<?php echo htmlspecialchars($r['full_name']); ?>" required><label class="form-label">Email</label><input class="form-control form-control-sm mb-2" type="email" name="email" value="<?php echo htmlspecialchars($r['email']); ?>" required><label class="form-label">Replace password (optional)</label><div class="input-group input-group-sm mb-2"><input class="form-control entrance-password" name="password" minlength="8"><button class="btn btn-outline-primary generate-entrance-password" type="button">Generate</button></div><button class="btn btn-sm btn-primary">Save candidate</button></form><?php if($candidateType==='teacher'): ?><form method="post" class="mb-2"><input type="hidden" name="action" value="update_candidate_exam"><input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>"><label class="form-label">Change interview exam</label><select class="form-select form-select-sm mb-2" name="exam_id" required><?php foreach($publishedInterviewExams as $interviewExam): ?><option value="<?php echo (int)$interviewExam['exam_id']; ?>" <?php echo (int)$interviewExam['exam_id']===(int)$r['exam_id']?'selected':''; ?>><?php echo htmlspecialchars($interviewExam['title']); ?></option><?php endforeach; ?></select><button class="btn btn-sm btn-outline-primary" >Save exam assignment</button></form><?php elseif($candidateType==='student'): ?><form method="post" class="mb-2"><input type="hidden" name="action" value="update_student_candidate_exam"><input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>"><label class="form-label">Change entrance class / exam</label><select class="form-select form-select-sm mb-2" name="exam_id" required><?php foreach($entranceExams as $studentEntranceExam): ?><option value="<?php echo (int)$studentEntranceExam['exam_id']; ?>" <?php echo (int)$studentEntranceExam['exam_id']===(int)$r['exam_id']?'selected':''; ?>><?php echo htmlspecialchars($studentEntranceExam['class_name'].' · '.$studentEntranceExam['title']); ?></option><?php endforeach; ?></select><button class="btn btn-sm btn-outline-primary">Save class assignment</button></form><?php endif; ?><?php if($candidateType==='student'&&$r['status']!=='rejected'&&(int)$r['completed_subjects']>0): ?><form method="post" class="mb-2" data-confirm="Allow this candidate to retake the full entrance exam? Their previous scores will remain in the result history."><input type="hidden" name="action" value="grant_entrance_retake"><input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm btn-warning"><i class="fas fa-rotate-right me-1"></i>Allow entrance retake</button></form><?php endif; ?><?php if($candidateType==='student'&&$r['status']==='pending'): ?><form method="post" class="d-flex gap-2 mb-2"><input type="hidden" name="action" value="review_application"><input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm btn-success" name="decision" value="admitted">Admit</button><button class="btn btn-sm btn-outline-danger" name="decision" value="rejected">Reject</button></form><?php endif; ?><form method="post" data-confirm="Delete this candidate account, application, and all exam records?"><input type="hidden" name="action" value="delete_candidate"><input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash me-1"></i>Delete candidate</button></form></div></details></td></tr><?php endforeach; ?><?php if(!$applications): ?><tr><td colspan="7" class="text-muted">No applicants yet.</td></tr><?php endif; ?></tbody></table></div></div>
+    <div class="card mt-4"><div class="card-header"><h2 class="h5 mb-0"><?php echo $candidateType==='teacher'?'Teacher interview applicants':'Candidate applications'; ?></h2></div><div class="table-responsive"><table class="table table-striped align-middle mb-0"><thead><tr><th>Candidate</th><th><?php echo $candidateType==='teacher'?'Interview exam':'Entrance exam'; ?></th><th>Progress</th><th>Total score</th><th><?php echo $candidateType==='teacher'?'Interview status':'Admission status'; ?></th><th>Results &amp; Print</th><th>Actions</th></tr></thead><tbody><?php foreach($applications as $r): $hasSubmitted = (int)$r['completed_subjects'] > 0; $gaId = (int)($r['group_attempt_id'] ?? 0); $resultUrl = $gaId > 0 ? '../student/group_exam_completion.php?group_attempt_id='.$gaId : 'entrance_result_view.php?application_id='.(int)$r['id']; $qaUrl = $gaId > 0 ? '../student/group_exam_review.php?group_attempt_id='.$gaId.'&from=entrance&tab='.urlencode($activeTab) : 'entrance_result_view.php?application_id='.(int)$r['id']; $pdfUrl = $gaId > 0 ? '../student/group_exam_pdf.php?group_attempt_id='.$gaId : 'entrance_result_view.php?application_id='.(int)$r['id'].'&pdf=1'; ?><tr><td><strong><?php echo htmlspecialchars($r['full_name']); ?></strong><br><small class="text-muted"><?php echo htmlspecialchars($r['email']); ?></small><br><small class="text-muted"><?php echo $candidateType==='teacher'?'Interview candidate · not enrolled in a class':'Target class: '.htmlspecialchars($r['class_name']); ?></small></td><td><?php echo htmlspecialchars($r['exam_title']); ?></td><td><?php echo $candidateType==='teacher'?($hasSubmitted?'Exam submitted':'Not started'):((int)$r['completed_subjects'].' / '.(int)$r['subject_count'].' subjects submitted'); ?></td><td><strong><?php echo $r['score_total']===null?'-':htmlspecialchars(number_format((float)$r['score_total'],2)); ?></strong></td><td><?php if($candidateType==='teacher'): ?><span class="badge bg-<?php echo (int)$r['completed_subjects']>=(int)$r['subject_count']?'success':'info text-dark'; ?>"><?php echo (int)$r['completed_subjects']>=(int)$r['subject_count']?'Exam completed':'Interview applicant'; ?></span><?php else: ?><span class="badge bg-<?php echo $r['status']==='admitted'?'success':($r['status']==='rejected'?'danger':'warning text-dark'); ?>"><?php echo htmlspecialchars(ucfirst($r['status'])); ?></span><?php endif; ?></td><td><?php if($hasSubmitted): ?><div class="d-flex flex-wrap gap-1"><a class="btn btn-sm btn-outline-primary" href="<?php echo htmlspecialchars($qaUrl); ?>" title="View Q & A and Print"><i class="fas fa-print me-1"></i>Q &amp; A</a><?php if($gaId>0): ?><a class="btn btn-sm btn-outline-secondary" href="<?php echo htmlspecialchars($resultUrl); ?>" title="Score summary">Summary</a><?php endif; ?><a class="btn btn-sm btn-outline-success" href="<?php echo htmlspecialchars($pdfUrl); ?>" title="Download Result PDF"><i class="fas fa-file-pdf me-1"></i>PDF</a></div><?php else: ?><span class="text-muted small">Not submitted</span><?php endif; ?></td><td class="text-nowrap"><button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#manageCandidateModal-<?php echo (int)$r['id']; ?>"><i class="fas fa-user-cog me-1"></i>Manage</button></td></tr><?php endforeach; ?><?php if(!$applications): ?><tr><td colspan="7" class="text-muted">No applicants yet.</td></tr><?php endif; ?></tbody></table></div></div>
+    <?php foreach($applications as $r):
+        $hasSubmitted = (int)$r['completed_subjects'] > 0;
+        $statusBadge = $candidateType==='teacher'
+            ? ((int)$r['completed_subjects']>=(int)$r['subject_count'] ? '<span class="badge bg-success">Exam completed</span>' : '<span class="badge bg-info text-dark">Interview applicant</span>')
+            : '<span class="badge bg-'.($r['status']==='admitted'?'success':($r['status']==='rejected'?'danger':'warning text-dark')).'">'.htmlspecialchars(ucfirst($r['status'])).'</span>';
+    ?>
+    <div class="modal fade" id="manageCandidateModal-<?php echo (int)$r['id']; ?>" tabindex="-1" aria-labelledby="manageCandidateLabel-<?php echo (int)$r['id']; ?>" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg" style="border-radius:16px;overflow:hidden;">
+                <div class="modal-header text-white" style="background:var(--brand-navy);">
+                    <div>
+                        <h5 class="modal-title mb-0 fw-bold text-white" id="manageCandidateLabel-<?php echo (int)$r['id']; ?>" style="color:#fff !important;">
+                            <i class="fas fa-user-pen me-2"></i>Manage Candidate
+                        </h5>
+                        <small class="text-white-50"><?php echo htmlspecialchars($r['full_name'].' · '.$r['email']); ?></small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-3 mb-3 border-bottom">
+                        <div>
+                            <div class="fw-bold"><?php echo htmlspecialchars($r['exam_title']); ?></div>
+                            <small class="text-muted"><?php echo $candidateType==='teacher'?'Teacher interview candidate':('Target class: '.htmlspecialchars($r['class_name'])); ?> &middot; Score: <strong><?php echo $r['score_total']===null?'-':htmlspecialchars(number_format((float)$r['score_total'],2)); ?></strong></small>
+                        </div>
+                        <?php echo $statusBadge; ?>
+                    </div>
+
+                    <div class="border rounded-3 p-3 mb-3">
+                        <h6 class="fw-bold mb-3 text-primary"><i class="fas fa-id-card me-2"></i>Candidate Details &amp; Password</h6>
+                        <form method="post">
+                            <input type="hidden" name="action" value="update_candidate">
+                            <input type="hidden" name="student_id" value="<?php echo (int)$r['user_id']; ?>">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">Full name</label>
+                                    <input class="form-control" name="full_name" value="<?php echo htmlspecialchars($r['full_name']); ?>" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Email / login</label>
+                                    <input class="form-control" type="email" name="email" value="<?php echo htmlspecialchars($r['email']); ?>" required>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label">Replace password <span class="text-muted fw-normal">(leave blank to keep current password)</span></label>
+                                    <div class="input-group">
+                                        <input class="form-control entrance-password" name="password" minlength="8" placeholder="Minimum 8 characters">
+                                        <button class="btn btn-outline-primary generate-entrance-password" type="button">Generate</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mt-3 text-end">
+                                <button class="btn btn-primary px-4"><i class="fas fa-save me-1"></i>Save candidate</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div class="border rounded-3 p-3 mb-3 bg-light">
+                        <?php if($candidateType==='teacher'): ?>
+                            <h6 class="fw-bold mb-3 text-primary"><i class="fas fa-file-signature me-2"></i>Assigned Interview Exam</h6>
+                            <form method="post" class="row g-2 align-items-end">
+                                <input type="hidden" name="action" value="update_candidate_exam">
+                                <input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>">
+                                <div class="col-md-8">
+                                    <label class="form-label">Interview exam</label>
+                                    <select class="form-select" name="exam_id" required>
+                                        <?php foreach($publishedInterviewExams as $interviewExam): ?>
+                                            <option value="<?php echo (int)$interviewExam['exam_id']; ?>" <?php echo (int)$interviewExam['exam_id']===(int)$r['exam_id']?'selected':''; ?>><?php echo htmlspecialchars($interviewExam['title']); ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <button class="btn btn-outline-primary w-100">Save assignment</button>
+                                </div>
+                            </form>
+                        <?php else: ?>
+                            <h6 class="fw-bold mb-3 text-primary"><i class="fas fa-school me-2"></i>Assigned Entrance Class / Exam</h6>
+                            <form method="post" class="row g-2 align-items-end">
+                                <input type="hidden" name="action" value="update_student_candidate_exam">
+                                <input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>">
+                                <div class="col-md-8">
+                                    <label class="form-label">Entrance class &amp; exam</label>
+                                    <select class="form-select" name="exam_id" required>
+                                        <?php foreach($entranceExams as $studentEntranceExam): ?>
+                                            <option value="<?php echo (int)$studentEntranceExam['exam_id']; ?>" <?php echo (int)$studentEntranceExam['exam_id']===(int)$r['exam_id']?'selected':''; ?>><?php echo htmlspecialchars($studentEntranceExam['class_name'].' · '.$studentEntranceExam['title']); ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <button class="btn btn-outline-primary w-100">Save assignment</button>
+                                </div>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+
+                    <?php if($candidateType==='student' && (($r['status']==='pending') || ($r['status']!=='rejected' && $hasSubmitted))): ?>
+                    <div class="border rounded-3 p-3 mb-3">
+                        <h6 class="fw-bold mb-3 text-primary"><i class="fas fa-gavel me-2"></i>Admission &amp; Retake Actions</h6>
+                        <div class="d-flex flex-wrap gap-2">
+                            <?php if($r['status']==='pending'): ?>
+                                <form method="post" class="d-flex gap-2">
+                                    <input type="hidden" name="action" value="review_application">
+                                    <input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>">
+                                    <button class="btn btn-success" name="decision" value="admitted"><i class="fas fa-check me-1"></i>Admit to Class</button>
+                                    <button class="btn btn-outline-danger" name="decision" value="rejected"><i class="fas fa-times me-1"></i>Reject</button>
+                                </form>
+                            <?php endif; ?>
+                            <?php if($r['status']!=='rejected' && $hasSubmitted): ?>
+                                <form method="post" data-confirm="Allow this candidate to retake the full entrance exam? Their previous scores will remain in the result history.">
+                                    <input type="hidden" name="action" value="grant_entrance_retake">
+                                    <input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>">
+                                    <button class="btn btn-warning"><i class="fas fa-rotate-right me-1"></i>Allow entrance retake</button>
+                                </form>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    <?php endif; ?>
+
+                    <div class="border border-danger-subtle rounded-3 p-3 bg-danger-subtle">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <div class="fw-bold text-danger">Delete candidate</div>
+                                <small class="text-danger-emphasis">Permanently removes this account, application, and all exam records.</small>
+                            </div>
+                            <form method="post" data-confirm="Delete this candidate account, application, and all exam records?">
+                                <input type="hidden" name="action" value="delete_candidate">
+                                <input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>">
+                                <button class="btn btn-outline-danger"><i class="fas fa-trash me-1"></i>Delete candidate</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <?php endforeach; ?>
 </div>
 <script>
 document.querySelectorAll('.generate-entrance-password').forEach(function(button){button.addEventListener('click',function(){var input=button.closest('.input-group').querySelector('.entrance-password');input.value='Famaiis'+(100+crypto.getRandomValues(new Uint32Array(1))[0]%900);input.type='text';input.focus();});});
