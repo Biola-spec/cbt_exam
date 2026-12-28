@@ -143,8 +143,17 @@ try {
         
     } else {
         // Verify exam subject exists and user has access through subject code
+        $resit_table_check = $mysqli->query("SHOW TABLES LIKE 'resit_requests'");
+        $has_resit_table = $resit_table_check && $resit_table_check->num_rows > 0;
         $resit_column_check = $mysqli->query("SHOW COLUMNS FROM exam_subjects LIKE 'resit_request_id'");
-        $resit_schema_available = $resit_column_check && $resit_column_check->num_rows > 0;
+        $resit_schema_available = $has_resit_table && $resit_column_check && $resit_column_check->num_rows > 0;
+        $legacy_resit_clause = '';
+        if ($resit_schema_available) {
+            $legacy_resit_check = $mysqli->query("SHOW COLUMNS FROM resit_requests LIKE 'legacy_resit_exam_subject_id'");
+            if ($legacy_resit_check && $legacy_resit_check->num_rows > 0) {
+                $legacy_resit_clause = ' OR group_check.legacy_resit_exam_subject_id=es.id';
+            }
+        }
         $resit_request_select = $resit_schema_available ? 'es.resit_request_id' : 'NULL';
         $regular_exam_filter = "es.class_id = {$student_class_id} AND e.is_published = 1 AND es.is_published = 1";
         if (!$public_exam_access) {
@@ -156,7 +165,7 @@ try {
         }
         $student_access_filter = $resit_schema_available ? "
                               AND (
-                                  (es.resit_request_id IS NULL AND NOT EXISTS (SELECT 1 FROM resit_requests group_check WHERE group_check.resit_exam_subject_id=es.id OR group_check.legacy_resit_exam_subject_id=es.id) AND {$regular_exam_filter})
+                                  (es.resit_request_id IS NULL AND NOT EXISTS (SELECT 1 FROM resit_requests group_check WHERE group_check.resit_exam_subject_id=es.id{$legacy_resit_clause}) AND {$regular_exam_filter})
                                   OR (
                                       EXISTS (
                                           SELECT 1 FROM resit_requests rr
@@ -672,6 +681,9 @@ try {
     }
 } catch (Exception $e) {
     $error = 'Error: ' . $e->getMessage();
+    if (function_exists('logMessage')) {
+        logMessage("take_exam.php failed (exam_subject_id={$exam_subject_id}, user_id=" . (int)getUserId() . "): " . $e->getMessage(), 'ERROR');
+    }
 }
 
 // Count unanswered questions - moved to global scope so it's always available
@@ -977,8 +989,8 @@ if (!empty($questions)) {
             <div class="row align-items-center">
                 <div class="col-md-8">
                     <div class="exam-kicker">Exam workspace</div>
-                    <h1><?php echo htmlspecialchars($exam_subject['exam_title']); ?></h1>
-                    <p class="text-muted mb-0"><?php echo htmlspecialchars($exam_subject['subject_name']); ?> | Question <?php echo $current_question_index + 1; ?> of <?php echo count($questions); ?></p>
+                    <h1><?php echo htmlspecialchars($exam_subject['exam_title'] ?? 'Exam Unavailable'); ?></h1>
+                    <p class="text-muted mb-0"><?php echo $exam_subject ? htmlspecialchars($exam_subject['subject_name']) . ' | Question ' . ($current_question_index + 1) . ' of ' . count($questions) : 'Unable to load exam details'; ?></p>
                 </div>
                 <div class="col-md-4 text-end">
                     <div id="timerDisplay" class="timer-box">
@@ -1044,7 +1056,15 @@ if (!empty($questions)) {
 
             <!-- Main Content Area -->
             <div class="col-md-9 order-1 order-md-2">
-                <?php if ($exam_subject && count($questions) > 0): 
+                <?php if (!empty($error)): ?>
+                    <div class="card question-card border-danger">
+                        <div class="card-body p-4">
+                            <h5 class="text-danger mb-3"><i class="fas fa-exclamation-triangle me-2"></i>Unable to load this exam</h5>
+                            <div class="alert alert-danger mb-3" role="alert"><?php echo htmlspecialchars($error); ?></div>
+                            <a href="<?php echo $public_exam_access ? 'public_exams.php' : 'dashboard.php?tab=available'; ?>" class="btn btn-primary">Back to Available Exams</a>
+                        </div>
+                    </div>
+                <?php elseif ($exam_subject && count($questions) > 0): 
                     $current_question = $questions[$current_question_index] ?? null;
                     if ($current_question): ?>
                     
@@ -1204,6 +1224,11 @@ var timerElement = document.getElementById('timeRemaining');
 var unansweredCount = <?php echo $unanswered_count ?? 0; ?>;
 
 function updateTimer() {
+    if (!document.getElementById('questionForm')) {
+        timerElement.textContent = 'Time: --:--:--';
+        return;
+    }
+
     var hours = Math.floor(timeRemaining / 3600);
     var minutes = Math.floor((timeRemaining % 3600) / 60);
     var seconds = timeRemaining % 60;
