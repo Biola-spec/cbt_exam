@@ -129,13 +129,14 @@ $statusBg = match ($eval['status']) {
         <?php echo schoolLetterheadCss(); ?>
         .rec-headline {
             font-family: "Roboto", "Segoe UI", sans-serif;
-            font-size: 10.5pt;
+            font-size: 10pt;
             font-weight: 700;
             text-transform: uppercase;
-            text-align: center;
+            text-align: right;
             color: #00264d;
-            margin: 0 0 6px;
-            letter-spacing: 0.02em;
+            margin: 6px 0 8px 150px;
+            letter-spacing: 0.015em;
+            line-height: 1.3;
         }
         .rec-date-row {
             text-align: right;
@@ -211,7 +212,7 @@ $statusBg = match ($eval['status']) {
             color: #374151;
         }
         @media print {
-            .rec-headline { margin: 0 0 4px; }
+            .rec-headline { margin: 4px 0 6px 150px; }
             .rec-date-row { margin-bottom: 6px; }
             .rec-to { margin-bottom: 6px; }
             .rec-body p { margin: 0 0 7px; font-size: 9.4pt; line-height: 1.42; }
@@ -312,23 +313,6 @@ $statusBg = match ($eval['status']) {
                         <div style="height:26px;"></div>
                         <div class="officer-name"><?php echo htmlspecialchars($officerName); ?></div>
                         <div class="officer-role"><?php echo htmlspecialchars($officerTitle); ?></div>
-                    </div>
-
-                    <div aria-label="School stamp and principal signature">
-                        <?php if ($stampUrl !== ''): ?>
-                            <div class="report-stamp-box">
-                                <img class="report-stamp" src="<?php echo htmlspecialchars($stampUrl); ?>" alt="School stamp">
-                                <span class="report-stamp-date"><?php echo htmlspecialchars($stampDate); ?></span>
-                                <?php if ($principalSigUrl !== ''): ?>
-                                    <img class="report-stamp-signature" src="<?php echo htmlspecialchars($principalSigUrl); ?>" alt="Principal signature">
-                                <?php endif; ?>
-                            </div>
-                        <?php elseif ($principalSigUrl !== ''): ?>
-                            <div class="report-authority-signature">
-                                <img src="<?php echo htmlspecialchars($principalSigUrl); ?>" alt="Principal signature">
-                                <span class="report-approval-label">Principal &middot; <?php echo htmlspecialchars($stampDate); ?></span>
-                            </div>
-                        <?php endif; ?>
                     </div>
                 </div>
             </main>

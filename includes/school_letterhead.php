@@ -108,7 +108,7 @@ body.lh-page {
     position: relative;
     z-index: 2;
     width: 100%;
-    height: 176px;
+    height: 190px;
     flex-shrink: 0;
 }
 .lh-top-strokes {
@@ -439,10 +439,10 @@ body.lh-page {
     }
     .lh-header {
         width: 100%;
-        height: 172px;
+        height: 188px;
     }
     .lh-body {
-        padding: 2px 48px 180px;
+        padding: 6px 48px 180px;
         font-size: 9.6pt;
         line-height: 1.44;
     }
