@@ -129,14 +129,14 @@ $statusBg = match ($eval['status']) {
         <?php echo schoolLetterheadCss(); ?>
         .rec-headline {
             font-family: "Roboto", "Segoe UI", sans-serif;
-            font-size: 10pt;
-            font-weight: 700;
+            font-size: 10.5pt;
+            font-weight: 800;
             text-transform: uppercase;
-            text-align: right;
+            text-align: center;
             color: #00264d;
-            margin: 6px 0 8px 150px;
+            margin: 0 0 6px;
             letter-spacing: 0.015em;
-            line-height: 1.3;
+            line-height: 1.28;
         }
         .rec-date-row {
             text-align: right;
@@ -212,7 +212,7 @@ $statusBg = match ($eval['status']) {
             color: #374151;
         }
         @media print {
-            .rec-headline { margin: 4px 0 6px 150px; }
+            .rec-headline { margin: 0 0 5px; }
             .rec-date-row { margin-bottom: 6px; }
             .rec-to { margin-bottom: 6px; }
             .rec-body p { margin: 0 0 7px; font-size: 9.4pt; line-height: 1.42; }
