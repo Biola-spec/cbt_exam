@@ -447,6 +447,9 @@ function schoolLetterheadSplitName(string $schoolName): array {
     if ($upper === '') {
         return ['FAMA', 'ISLAMIC INTERNATIONAL SCHOOL'];
     }
+    // Keep the shield subtitle crisp like the official letterhead (e.g. drop trailing ", ABUJA" / "ABUJA" after "SCHOOL").
+    $upper = preg_replace('/\b(SCHOOL)(?:[\s,.\-]+(?:ABUJA|FCT|GWARI[MN]PA(?:\s*(?:II|2))?|NIGERIA))+\.?$/i', '$1', $upper);
+    $upper = trim((string)$upper, " \t\n\r\0\x0B,.-");
     $parts = explode(' ', $upper, 2);
     return [
         $parts[0],
@@ -457,8 +460,17 @@ function schoolLetterheadSplitName(string $schoolName): array {
 function schoolLetterheadRenderHeader(string $schoolName, string $logoUrl, string $rcNumber, string $bannerTitle): void {
     [$mainName, $subName] = schoolLetterheadSplitName($schoolName);
     $subLen = mb_strlen($subName, 'UTF-8');
-    // Use exact 12px requested by user; slightly tighten letter-spacing if name is very long.
-    $subTracking = $subLen > 24 ? '-0.03em' : '-0.015em';
+    // Fit subtitle cleanly inside the 202px shield (190px inner width) across all fonts/browsers.
+    if ($subLen > 28) {
+        $subScale = round(max(0.55, 0.80 * (26 / $subLen)), 2);
+        $subTracking = '-0.03em';
+    } elseif ($subLen >= 22) {
+        $subScale = 0.80;
+        $subTracking = '-0.025em';
+    } else {
+        $subScale = 0.90;
+        $subTracking = '-0.015em';
+    }
     ?>
     <header class="lh-header">
         <!-- Exact top parallel strokes (SVG ensures identical angles on screen and print) -->
@@ -485,7 +497,7 @@ function schoolLetterheadRenderHeader(string $schoolName, string $logoUrl, strin
             <div class="lh-shield-content">
                 <div class="lh-school-main"><?php echo htmlspecialchars($mainName); ?></div>
                 <?php if ($subName !== ''): ?>
-                    <div class="lh-school-sub" style="letter-spacing:<?php echo $subTracking; ?>;"><?php echo htmlspecialchars($subName); ?></div>
+                    <div class="lh-school-sub" style="letter-spacing:<?php echo $subTracking; ?>;transform:scaleX(<?php echo $subScale; ?>);"><?php echo htmlspecialchars($subName); ?></div>
                 <?php endif; ?>
                 <?php if ($logoUrl !== ''): ?>
                     <img class="lh-shield-logo" src="<?php echo htmlspecialchars($logoUrl); ?>" alt="School Logo">
