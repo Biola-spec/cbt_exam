@@ -210,6 +210,16 @@ $statusBg = match ($eval['status']) {
         .officer-sign .officer-role {
             color: #374151;
         }
+        @media print {
+            .rec-headline { margin: 0 0 4px; }
+            .rec-date-row { margin-bottom: 6px; }
+            .rec-to { margin-bottom: 6px; }
+            .rec-body p { margin: 0 0 7px; font-size: 9.4pt; line-height: 1.42; }
+            .rec-section-heading { margin: 8px 0 4px; }
+            .scores-table { margin: 4px 0 9px; font-size: 9.4pt; }
+            .scores-table th, .scores-table td { padding: 5px 9px; }
+            .rec-sign-row { margin-top: 10px; }
+        }
     </style>
 </head>
 <body class="lh-page">

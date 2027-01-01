@@ -107,8 +107,8 @@ body.lh-page {
 .lh-header {
     position: relative;
     z-index: 2;
-    width: 210mm;
-    height: 186px;
+    width: 100%;
+    height: 176px;
     flex-shrink: 0;
 }
 .lh-top-strokes {
@@ -243,11 +243,11 @@ body.lh-page {
 .lh-body {
     position: relative;
     z-index: 2;
-    padding: 8px 54px 10px;
+    padding: 6px 52px 10px;
     flex: 1 1 auto;
     font-family: "Roboto", "Segoe UI", Arial, sans-serif;
     font-size: 10pt;
-    line-height: 1.58;
+    line-height: 1.5;
     color: #111;
 }
 .lh-body p {
@@ -328,7 +328,7 @@ body.lh-page {
 .lh-footer {
     position: relative;
     z-index: 2;
-    width: 210mm;
+    width: 100%;
     flex-shrink: 0;
     margin-top: auto;
 }
@@ -337,13 +337,13 @@ body.lh-page {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    padding: 4px 52px 8px 0;
+    padding: 4px 52px 4px 0;
 }
 .lh-contacts {
     display: flex;
     flex-direction: column;
-    gap: 9px;
-    max-width: 390px;
+    gap: 6px;
+    max-width: 410px;
 }
 .lh-contact-row {
     display: flex;
@@ -352,7 +352,7 @@ body.lh-page {
 }
 .lh-icon-box {
     width: 78px;
-    height: 36px;
+    height: 30px;
     background: var(--lh-navy);
     display: flex;
     align-items: center;
@@ -365,15 +365,15 @@ body.lh-page {
     background: var(--lh-cyan);
 }
 .lh-icon-box svg {
-    width: 21px;
-    height: 21px;
+    width: 18px;
+    height: 18px;
     display: block;
 }
 .lh-contact-text {
     font-family: "Roboto", "Segoe UI", Arial, sans-serif;
-    font-size: 10pt;
+    font-size: 9.2pt;
     font-weight: 500;
-    line-height: 1.24;
+    line-height: 1.2;
     color: #00264d;
 }
 .lh-contact-text.is-cyan {
@@ -382,8 +382,8 @@ body.lh-page {
 /* Raw untouched footer logo */
 .lh-footer-logo {
     display: block;
-    max-width: 118px;
-    max-height: 92px;
+    max-width: 104px;
+    max-height: 78px;
     width: auto;
     height: auto;
     object-fit: contain;
@@ -391,13 +391,13 @@ body.lh-page {
     border: 0;
     border-radius: 0;
     padding: 0;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
 }
 .lh-bottom-strokes {
     display: block;
     width: 100%;
-    height: 92px;
-    margin-top: -12px;
+    height: 68px;
+    margin-top: -4px;
     pointer-events: none;
 }
 
@@ -407,6 +407,8 @@ body.lh-page {
 }
 @media print {
     html, body.lh-page {
+        width: 210mm;
+        height: 296mm;
         margin: 0 !important;
         padding: 0 !important;
         background: #fff !important;
@@ -422,12 +424,39 @@ body.lh-page {
         padding: 0 !important;
     }
     .lh-sheet {
-        width: 210mm;
-        height: 297mm;
-        min-height: 297mm;
+        position: relative;
+        display: block;
+        width: 100%;
+        height: 296mm;
+        min-height: 0;
+        max-height: 296mm;
         margin: 0;
         box-shadow: none;
         border-radius: 0;
+        overflow: hidden;
+        page-break-after: avoid;
+        break-after: avoid;
+    }
+    .lh-header {
+        width: 100%;
+        height: 172px;
+    }
+    .lh-body {
+        padding: 2px 48px 180px;
+        font-size: 9.6pt;
+        line-height: 1.44;
+    }
+    .report-stamp-box {
+        width: 202px;
+    }
+    .lh-footer {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        margin: 0;
+        background: #fff;
     }
 }
 CSS;

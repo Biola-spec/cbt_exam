@@ -218,6 +218,17 @@ $recUrl = 'entrance_recommendation.php?application_id=' . $applicationId;
             color: #00264d;
             text-transform: uppercase;
         }
+        @media print {
+            .adm-name-banner { margin: 2px 0 12px; }
+            .adm-date-row { margin-bottom: 10px; }
+            .adm-recipient { margin-bottom: 12px; line-height: 1.4; }
+            .adm-subject-heading { margin: 10px 0 12px; }
+            .adm-body p { margin: 0 0 9px; font-size: 9.6pt; line-height: 1.48; }
+            .adm-list { margin: 6px 0 14px; font-size: 9.6pt; line-height: 1.48; }
+            .adm-list li { margin-bottom: 9px; }
+            .adm-welcome { margin: 14px 0 8px; }
+            .adm-principal-row { margin-top: 14px; }
+        }
     </style>
 </head>
 <body class="lh-page">
