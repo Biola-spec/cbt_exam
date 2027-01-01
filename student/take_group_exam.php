@@ -429,7 +429,8 @@ $clientState = [
             font-size: 0.95rem;
             line-height: 1.7;
         }
-        .passage-card img, .passage-card svg { max-width: 100%; height: auto; }
+        .passage-card img { display: block; width: auto; height: auto; max-width: min(100%, 460px); max-height: 260px; object-fit: contain; border-radius: 10px; margin: 0.6rem 0; }
+        .passage-card svg { max-width: min(100%, 460px); max-height: 260px; height: auto; }
 
         .q-stem {
             font-size: clamp(1rem, 1.45vw, 1.14rem);
@@ -443,7 +444,8 @@ $clientState = [
             from { opacity: 0.45; transform: translateY(4px); }
             to { opacity: 1; transform: translateY(0); }
         }
-        .q-stem img, .q-stem svg { max-width: 100%; height: auto; border-radius: 10px; margin: 0.4rem 0; }
+        .q-stem img { display: block; width: auto; height: auto; max-width: min(100%, 420px); max-height: 280px; object-fit: contain; border-radius: 10px; margin: 0.65rem 0; }
+        .q-stem svg { max-width: min(100%, 420px); max-height: 280px; height: auto; border-radius: 10px; margin: 0.4rem 0; }
         .q-stem math, .opt-text math { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }
 
         /* Modern Option Cards */
@@ -502,7 +504,8 @@ $clientState = [
             line-height: 1.52;
             color: #1e293b;
         }
-        .opt-text img, .opt-text svg { max-width: 100%; height: auto; }
+        .opt-text img { display: block; width: auto; height: auto; max-width: min(100%, 240px); max-height: 150px; object-fit: contain; border-radius: 8px; margin: 0.35rem 0; }
+        .opt-text svg { max-width: min(100%, 240px); max-height: 150px; height: auto; }
         .opt-tick {
             flex: 0 0 26px;
             width: 26px;

@@ -60,6 +60,87 @@ body.exam-workspace {
     .exam-workspace *, .group-exam-workspace #calcPanel { transition: none !important; }
 }
 
+/* Auto-adjust question, passage, and option images to a moderate, readable size. */
+.exam-workspace .question-text img,
+.group-exam-workspace .q-stem img {
+    width: auto !important;
+    height: auto !important;
+    max-width: min(100%, 420px) !important;
+    max-height: 280px !important;
+    object-fit: contain;
+    border-radius: 10px;
+}
+.exam-workspace .question-text svg,
+.group-exam-workspace .q-stem svg {
+    max-width: min(100%, 420px) !important;
+    max-height: 280px !important;
+    height: auto !important;
+}
+.exam-workspace .passage-card .card-body img,
+.group-exam-workspace .passage-card img {
+    display: block;
+    width: auto !important;
+    height: auto !important;
+    max-width: min(100%, 460px) !important;
+    max-height: 260px !important;
+    object-fit: contain;
+    border-radius: 10px;
+    margin: 0.6rem 0;
+}
+.exam-workspace .passage-card .card-body svg,
+.group-exam-workspace .passage-card svg {
+    max-width: min(100%, 460px) !important;
+    max-height: 260px !important;
+    height: auto !important;
+}
+.exam-workspace .option-copy img,
+.group-exam-workspace .opt-text img {
+    display: block;
+    width: auto !important;
+    height: auto !important;
+    max-width: min(100%, 240px) !important;
+    max-height: 150px !important;
+    object-fit: contain;
+    border-radius: 8px;
+    margin: 0.35rem 0;
+}
+.exam-workspace .option-copy svg,
+.group-exam-workspace .opt-text svg {
+    max-width: min(100%, 240px) !important;
+    max-height: 150px !important;
+    height: auto !important;
+}
+.exam-workspace .student-question-layout .question-text img,
+.exam-workspace .student-question-layout .question-text svg {
+    max-width: min(100%, 340px) !important;
+    max-height: 260px !important;
+}
+@media (max-width: 767.98px) {
+    .exam-workspace .question-text img,
+    .exam-workspace .student-question-layout .question-text img,
+    .group-exam-workspace .q-stem img,
+    .exam-workspace .passage-card .card-body img,
+    .group-exam-workspace .passage-card img {
+        max-width: 100% !important;
+        max-height: 220px !important;
+    }
+    .exam-workspace .question-text svg,
+    .exam-workspace .student-question-layout .question-text svg,
+    .group-exam-workspace .q-stem svg,
+    .exam-workspace .passage-card .card-body svg,
+    .group-exam-workspace .passage-card svg {
+        max-width: 100% !important;
+        max-height: 220px !important;
+    }
+    .exam-workspace .option-copy img,
+    .group-exam-workspace .opt-text img,
+    .exam-workspace .option-copy svg,
+    .group-exam-workspace .opt-text svg {
+        max-width: min(100%, 200px) !important;
+        max-height: 130px !important;
+    }
+}
+
 /* Keep the group calculator movable and non-modal on small screens too. */
 .group-exam-workspace #calcPanel { touch-action: auto; }
 .group-exam-workspace #calcBackdrop { display: none !important; }

@@ -2,14 +2,21 @@
 require_once '../config/database.php';
 require_once '../config/session.php';
 require_once '../includes/group_exams.php';
+require_once '../includes/entrance_recommendation.php';
 requireLogin();
 if (getUserRole() !== 'admin') { http_response_code(403); exit('Forbidden'); }
 
 $db = getDBConnection();
 $message = '';
 if (!$db) { http_response_code(503); exit('Database unavailable.'); }
-$activeTab = (($_GET['tab'] ?? 'students') === 'teachers') ? 'teachers' : 'students';
+entranceRecommendationEnsureTable($db);
+entranceRecommendationEnsureApplicationColumns($db);
+$rawTab = (string)($_GET['tab'] ?? 'students');
+$activeTab = in_array($rawTab, ['students', 'student_exams', 'applications', 'recommendation', 'teachers'], true) ? $rawTab : 'students';
 $candidateType = $activeTab === 'teachers' ? 'teacher' : 'student';
+$showCreateSection = in_array($activeTab, ['students', 'teachers'], true);
+$showExamsSection = in_array($activeTab, ['student_exams', 'teachers'], true);
+$showApplicationsSection = in_array($activeTab, ['applications', 'teachers'], true);
 $groupTablesReady = groupExamTablesReady($db);
 
 function entranceScheduleFromPost(): array {
@@ -252,6 +259,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->commit();
             groupExamSyncStudentEntranceExam($db, $examId);
             $message = 'Student entrance exam updated (' . $timeLimit . ' minutes total).' . ($structuralChange ? ' Removed subject sections and their question banks were deleted, and the exam was unpublished until its sections are ready.' : ' Target class and subjects were preserved.');
+        } elseif ($action === 'save_recommendation_settings') {
+            $directVal = (float)($_POST['rec_direct_cutoff'] ?? 50);
+            $intVal = (float)($_POST['rec_intervention_min'] ?? 40);
+            $stepVal = (float)($_POST['rec_step_down_max'] ?? 39);
+            if ($directVal < 1 || $directVal > 100) throw new RuntimeException('Direct cut-off must be between 1% and 100%.');
+            if ($intVal < 0 || $intVal > $directVal) throw new RuntimeException('Intervention minimum must be between 0% and the Direct cut-off.');
+            if ($stepVal < 0 || $stepVal >= $directVal) throw new RuntimeException('One step backward grade must be between 0% and below the Direct cut-off.');
+            if ($stepVal >= $intVal && $intVal < $directVal) {
+                throw new RuntimeException('One step backward grade must be below the Intervention minimum (e.g., 39% when Intervention starts at 40%).');
+            }
+            entranceRecommendationSaveSettings($db, $_POST, (int)getUserId());
+            $message = 'Global placement grade & recommendation settings saved.';
         } elseif ($action === 'create_candidate') {
             $name = trim((string)($_POST['full_name'] ?? ''));
             $email = strtolower(trim((string)($_POST['email'] ?? '')));
@@ -347,23 +366,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'review_application') {
             $applicationId = (int)($_POST['application_id'] ?? 0);
             $decision = (string)($_POST['decision'] ?? '');
+            $postedClassId = (int)($_POST['admitted_class_id'] ?? 0);
             if (!$applicationId || !in_array($decision, ['admitted','rejected'], true)) throw new RuntimeException('Invalid admission decision.');
             $db->begin_transaction();
             $stmt = $db->prepare('SELECT user_id,target_class_id,candidate_type FROM entrance_applications WHERE id=? FOR UPDATE');
             $stmt->bind_param('i', $applicationId); $stmt->execute(); $app = $stmt->get_result()->fetch_assoc(); $stmt->close();
             if (!$app) throw new RuntimeException('Application not found.');
             if ($app['candidate_type'] !== 'student') throw new RuntimeException('Teacher interview candidates are not admitted into student classes. Review their exam score only.');
-            $studentId = (int)$app['user_id']; $classId = (int)$app['target_class_id']; $adminId = (int)getUserId();
+            $studentId = (int)$app['user_id'];
+            $classId = $postedClassId > 0 ? $postedClassId : (int)$app['target_class_id'];
+            $adminId = (int)getUserId();
             if ($decision === 'admitted') {
+                $clsChk = $db->prepare('SELECT id, name FROM classes WHERE id=? LIMIT 1');
+                $clsChk->bind_param('i', $classId); $clsChk->execute(); $chosenClass = $clsChk->get_result()->fetch_assoc(); $clsChk->close();
+                if (!$chosenClass) throw new RuntimeException('Select a valid class to admit this candidate into.');
                 $stmt = $db->prepare("UPDATE users SET class_id=? WHERE id=? AND role='student'");
                 $stmt->bind_param('ii', $classId, $studentId); $stmt->execute(); $stmt->close();
+                $stmt = $db->prepare('UPDATE entrance_applications SET status=?,admitted_class_id=?,reviewed_by=?,reviewed_at=NOW() WHERE id=?');
+                $stmt->bind_param('siii', $decision, $classId, $adminId, $applicationId); $stmt->execute(); $stmt->close();
+                $db->commit();
+                header('Location: entrance_admission_letter.php?application_id=' . $applicationId . '&admitted=1');
+                exit();
             } else {
                 $stmt = $db->prepare("UPDATE users SET class_id=NULL WHERE id=? AND role='student'");
                 $stmt->bind_param('i', $studentId); $stmt->execute(); $stmt->close();
+                $stmt = $db->prepare('UPDATE entrance_applications SET status=?,admitted_class_id=NULL,reviewed_by=?,reviewed_at=NOW() WHERE id=?');
+                $stmt->bind_param('sii', $decision, $adminId, $applicationId); $stmt->execute(); $stmt->close();
+                $db->commit();
+                $message = 'Candidate application rejected.';
             }
-            $stmt = $db->prepare('UPDATE entrance_applications SET status=?,reviewed_by=?,reviewed_at=NOW() WHERE id=?');
-            $stmt->bind_param('sii', $decision, $adminId, $applicationId); $stmt->execute(); $stmt->close();
-            $db->commit(); $message = $decision === 'admitted' ? 'Candidate admitted to the assigned class.' : 'Candidate application rejected.';
         } elseif ($action === 'publish_entrance_exam') {
             $examId = (int)($_POST['exam_id'] ?? 0);
             $publish = (int)($_POST['publish'] ?? 0) === 1;
@@ -439,7 +470,19 @@ foreach ($entranceExams as $examRow) groupExamSyncStudentEntranceExam($db, (int)
 $groupAttemptSelect = $groupTablesReady
     ? "(SELECT ga.id FROM exam_group_attempts ga JOIN exam_groups eg ON eg.id=ga.group_id WHERE eg.exam_id=es.exam_id AND ga.student_id=u.id AND ga.status<>'in_progress' ORDER BY ga.id DESC LIMIT 1) AS group_attempt_id"
     : "NULL AS group_attempt_id";
-$applications = $db->query("SELECT ea.id,ea.status,ea.candidate_type,ea.created_at,u.id AS user_id,u.full_name,u.email,c.name AS class_name,e.id AS exam_id,e.title AS exam_title,ea.entrance_exam_id,{$groupAttemptSelect},(SELECT COUNT(DISTINCT a.exam_subject_id) FROM exam_attempts a JOIN exam_subjects sx ON sx.id=a.exam_subject_id JOIN entrance_exams ex ON ex.exam_subject_id=sx.id WHERE a.student_id=u.id AND sx.exam_id=es.exam_id AND a.submitted_at IS NOT NULL) AS completed_subjects,(SELECT COUNT(*) FROM entrance_exams ex JOIN exam_subjects sx ON sx.id=ex.exam_subject_id WHERE sx.exam_id=es.exam_id) AS subject_count,(SELECT COUNT(*) FROM exam_attempts a WHERE a.student_id=u.id) AS attempt_count,(SELECT SUM(a.score) FROM exam_attempts a JOIN exam_subjects sx ON sx.id=a.exam_subject_id WHERE a.student_id=u.id AND sx.exam_id=es.exam_id AND a.submitted_at IS NOT NULL AND a.id=(SELECT MAX(a2.id) FROM exam_attempts a2 WHERE a2.student_id=u.id AND a2.exam_subject_id=a.exam_subject_id AND a2.submitted_at IS NOT NULL)) AS score_total FROM entrance_applications ea JOIN users u ON u.id=ea.user_id JOIN classes c ON c.id=ea.target_class_id JOIN entrance_exams ee ON ee.id=ea.entrance_exam_id JOIN exam_subjects es ON es.id=ee.exam_subject_id JOIN exams e ON e.id=es.exam_id WHERE ea.candidate_type='".$db->real_escape_string($candidateType)."' ORDER BY FIELD(ea.status,'pending','admitted','rejected'),ea.created_at DESC")->fetch_all(MYSQLI_ASSOC);
+$applications = $db->query("SELECT ea.id,ea.status,ea.candidate_type,ea.created_at,ea.target_class_id,ea.admitted_class_id,u.id AS user_id,u.full_name,u.email,u.class_id AS current_class_id,c.name AS class_name,COALESCE(ac.name,uc.name,c.name) AS admitted_class_name,e.id AS exam_id,e.title AS exam_title,ea.entrance_exam_id,{$groupAttemptSelect},(SELECT COUNT(DISTINCT a.exam_subject_id) FROM exam_attempts a JOIN exam_subjects sx ON sx.id=a.exam_subject_id JOIN entrance_exams ex ON ex.exam_subject_id=sx.id WHERE a.student_id=u.id AND sx.exam_id=es.exam_id AND a.submitted_at IS NOT NULL) AS completed_subjects,(SELECT COUNT(*) FROM entrance_exams ex JOIN exam_subjects sx ON sx.id=ex.exam_subject_id WHERE sx.exam_id=es.exam_id) AS subject_count,(SELECT COUNT(*) FROM exam_attempts a WHERE a.student_id=u.id) AS attempt_count,(SELECT SUM(a.score) FROM exam_attempts a JOIN exam_subjects sx ON sx.id=a.exam_subject_id WHERE a.student_id=u.id AND sx.exam_id=es.exam_id AND a.submitted_at IS NOT NULL AND a.id=(SELECT MAX(a2.id) FROM exam_attempts a2 WHERE a2.student_id=u.id AND a2.exam_subject_id=a.exam_subject_id AND a2.submitted_at IS NOT NULL)) AS score_total FROM entrance_applications ea JOIN users u ON u.id=ea.user_id JOIN classes c ON c.id=ea.target_class_id LEFT JOIN classes ac ON ac.id=ea.admitted_class_id LEFT JOIN classes uc ON uc.id=u.class_id JOIN entrance_exams ee ON ee.id=ea.entrance_exam_id JOIN exam_subjects es ON es.id=ee.exam_subject_id JOIN exams e ON e.id=es.exam_id WHERE ea.candidate_type='".$db->real_escape_string($candidateType)."' ORDER BY FIELD(ea.status,'pending','admitted','rejected'),ea.created_at DESC")->fetch_all(MYSQLI_ASSOC);
+$entranceRecSettings = entranceRecommendationGetSettings($db);
+$entranceAppRecommendations = [];
+if ($candidateType === 'student') {
+    foreach ($applications as $appRow) {
+        if ((int)$appRow['completed_subjects'] > 0) {
+            $loadedRec = entranceRecommendationLoadApplicationData($db, (int)$appRow['id']);
+            if ($loadedRec) {
+                $entranceAppRecommendations[(int)$appRow['id']] = $loadedRec;
+            }
+        }
+    }
+}
 $pendingCount = count(array_filter($applications, fn($row) => $row['status'] === 'pending'));
 $admittedCount = count(array_filter($applications, fn($row) => $row['status'] === 'admitted'));
 $rejectedCount = count(array_filter($applications, fn($row) => $row['status'] === 'rejected'));
@@ -456,22 +499,166 @@ unset($_SESSION['entrance_credential_flash']);
 .admission-stat{height:100%;padding:1.15rem 1.3rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 4px 12px rgba(26,36,104,.045)}.admission-stat span{display:block;color:var(--admissions-muted);font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.admission-stat strong{display:block;margin-top:.2rem;font-family:var(--font-display);font-size:1.7rem;line-height:1.2;color:var(--brand-navy)}.admission-stat.pending strong{color:#b87913}.admission-stat.admitted strong{color:var(--brand-green)}.admission-stat.rejected strong{color:var(--brand-red)}
 .admissions-page .card{border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 5px 16px rgba(26,36,104,.05);overflow:hidden}.admissions-page .card-header{padding:1.1rem 1.35rem;background:#f7fbfe;border-bottom:1px solid var(--line)}.admissions-page .card-header h2{font-family:var(--font-display);font-weight:800;color:var(--brand-navy-deep)}.admissions-page .card-body{padding:1.4rem}
 .admissions-page .form-label{font-size:.86rem;font-weight:700;color:var(--brand-navy-deep)}.admissions-page .form-control,.admissions-page .form-select{min-height:45px;border-color:#cfd8ee;border-radius:11px;background-color:#fff}.admissions-page .form-control:focus,.admissions-page .form-select:focus{border-color:var(--brand-sky);box-shadow:0 0 0 .22rem rgba(61,184,216,.18)}.admissions-page .btn{border-radius:10px;font-weight:700}.admissions-page .btn-primary{background:var(--brand-navy);border-color:var(--brand-navy)}.admissions-page .btn-primary:hover{background:var(--brand-navy-deep);border-color:var(--brand-navy-deep)}.admissions-page .btn-success{background:var(--brand-green);border-color:var(--brand-green)}.admissions-page .btn-outline-primary{color:var(--brand-navy);border-color:var(--brand-navy)}.admissions-page .btn-outline-primary:hover{color:#fff;background:var(--brand-navy)}
-.admissions-page .table{margin:0}.admissions-page .table thead th{padding:.9rem 1rem;background:var(--brand-sky-soft);color:var(--brand-navy-deep);border-bottom:1px solid var(--line);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}.admissions-page .table td{padding:.9rem 1rem;border-color:#e8ecf7;vertical-align:middle}.admissions-page .table tbody tr{transition:background .15s ease}.admissions-page .table tbody tr:hover{background:#f6fbfd}.admissions-page .badge{padding:.48em .72em;border-radius:20px;font-weight:700}
+.admissions-page .table{margin:0}.admissions-page .table thead th{padding:.85rem .9rem;background:var(--brand-sky-soft);color:var(--brand-navy-deep);border-bottom:1px solid var(--line);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}.admissions-page .table td{padding:.85rem .9rem;border-color:#e8ecf7;vertical-align:middle}.admissions-page .table tbody tr{transition:background .15s ease}.admissions-page .table tbody tr:hover{background:#f6fbfd}.admissions-page .badge{padding:.44em .7em;border-radius:20px;font-weight:700}
+.app-meta-line{display:block;font-size:.8rem;color:var(--muted);line-height:1.4}
+.app-meta-admitted{display:inline-flex;align-items:center;gap:.25rem;margin-top:.2rem;font-size:.78rem;font-weight:700;color:#087f5b}
+.app-progress-chip{display:inline-flex;align-items:center;gap:.3rem;padding:.3em .65em;border-radius:8px;background:#f1f5fb;border:1px solid #d5e1f0;color:#1e3a5c;font-size:.78rem;font-weight:700;white-space:nowrap}
+.app-progress-chip.is-done{background:#e6f7f0;border-color:#b2e2cf;color:#065f46}
+.app-rec-badge{display:inline-block;margin-top:.3rem;padding:.26em .58em;border-radius:6px;font-size:.69rem;font-weight:700;line-height:1.25;white-space:nowrap}
+.app-print-grid{display:grid;grid-template-columns:repeat(2,minmax(92px,1fr));gap:.35rem;max-width:230px}
+.app-print-grid .btn{display:inline-flex;align-items:center;justify-content:center;gap:.3rem;font-size:.76rem;padding:.32rem .5rem;border-radius:8px;white-space:nowrap}
+.app-print-grid .btn-span-2{grid-column:span 2}
+.app-actions-col{width:1%;white-space:nowrap}
 .candidate-actions{position:relative}.candidate-actions summary{cursor:pointer;list-style:none;padding:.5rem .78rem;border:1px solid #cfd8ee;border-radius:10px;color:var(--brand-navy);font-size:.84rem;font-weight:700;white-space:nowrap;transition:all .15s ease}.candidate-actions summary::-webkit-details-marker{display:none}.candidate-actions summary:hover,.candidate-actions[open] summary{border-color:var(--brand-sky);background:var(--brand-sky-soft)}.candidate-action-panel{position:relative;z-index:2;width:min(340px,80vw);margin-top:.4rem;padding:1rem;border:1px solid var(--line);border-radius:15px;background:#fff;box-shadow:var(--shadow-soft)}.candidate-action-panel .form-label{margin-bottom:.25rem;font-size:.75rem}
 .subject-picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.55rem;padding:.85rem;border:1px solid var(--line);border-radius:14px;background:var(--brand-sky-soft);max-height:190px;overflow:auto}.subject-choice{display:flex;align-items:center;gap:.55rem;padding:.6rem .68rem;border:1px solid #dfe8f2;border-radius:10px;background:#fff;color:var(--muted);font-size:.86rem;cursor:pointer;transition:all .15s ease}.subject-choice:hover{border-color:var(--brand-sky)}.subject-choice[hidden]{display:none!important}.subject-choice:has(input:checked){border-color:var(--brand-sky);background:#e8f8fc;color:var(--brand-navy-deep);box-shadow:0 0 0 2px rgba(61,184,216,.1)}.subject-choice input{accent-color:var(--brand-navy);width:16px;height:16px}
 @media(max-width:767px){.admissions-hero{padding:1.5rem;border-radius:17px}.admission-stat{padding:.9rem}.admissions-page .card-body{padding:1.1rem}.subject-picker{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <div class="container py-4 admissions-page">
-    <div class="admissions-hero d-flex justify-content-between align-items-center gap-3 mb-4"><div><div class="text-uppercase small fw-bold opacity-75 mb-2">Entrance workspace</div><h1 class="mb-1"><?php echo $candidateType==='teacher'?'Teacher interview exams':'Student admissions'; ?></h1><p class="mb-0"><?php echo $candidateType==='teacher'?'Manage teacher interview exams and review scores. Interview candidates are not enrolled in classes.':'Set up student entrance exams and review class admission decisions.'; ?></p></div><a class="btn" href="dashboard.php"><i class="fas fa-arrow-left me-2"></i>Admin dashboard</a></div>
-    <ul class="nav nav-pills admissions-tabs mb-4"><li class="nav-item"><a class="nav-link <?php echo $activeTab==='students'?'active':''; ?>" href="entrance_admissions.php?tab=students"><i class="fas fa-user-graduate me-2"></i>Student</a></li><li class="nav-item"><a class="nav-link <?php echo $activeTab==='teachers'?'active':''; ?>" href="entrance_admissions.php?tab=teachers"><i class="fas fa-chalkboard-teacher me-2"></i>Teacher Interview</a></li></ul>
+    <div class="admissions-hero d-flex justify-content-between align-items-center gap-3 mb-4"><div><div class="text-uppercase small fw-bold opacity-75 mb-2">Entrance workspace</div><h1 class="mb-1"><?php
+        echo match ($activeTab) {
+            'student_exams' => 'Student entrance exams',
+            'applications' => 'Candidate applications',
+            'recommendation' => 'Recommendation Settings',
+            'teachers' => 'Teacher interview exams',
+            default => 'Student admissions',
+        };
+    ?></h1><p class="mb-0"><?php
+        echo match ($activeTab) {
+            'student_exams' => 'Manage student entrance exams, questions, schedules, and publication status.',
+            'applications' => 'Review submitted results, auto-generated placement recommendations, and admission decisions.',
+            'recommendation' => 'Configure placement grade cut-offs, intervention bands, step-down class, and letterhead details for each student entrance exam.',
+            'teachers' => 'Manage teacher interview exams and review scores. Interview candidates are not enrolled in classes.',
+            default => 'Create student entrance exams and generate candidate login accounts.',
+        };
+    ?></p></div><a class="btn" href="dashboard.php"><i class="fas fa-arrow-left me-2"></i>Admin dashboard</a></div>
+    <ul class="nav nav-pills admissions-tabs flex-wrap mb-4"><li class="nav-item"><a class="nav-link <?php echo $activeTab==='students'?'active':''; ?>" href="entrance_admissions.php?tab=students"><i class="fas fa-user-plus me-2"></i>Student</a></li><li class="nav-item"><a class="nav-link <?php echo $activeTab==='student_exams'?'active':''; ?>" href="entrance_admissions.php?tab=student_exams"><i class="fas fa-file-alt me-2"></i>Student Entrance Exams<?php if($candidateType==='student'): ?> <span class="badge <?php echo $activeTab==='student_exams'?'bg-light text-dark':'bg-secondary-subtle text-secondary'; ?> ms-1"><?php echo count($entranceExams); ?></span><?php endif; ?></a></li><li class="nav-item"><a class="nav-link <?php echo $activeTab==='applications'?'active':''; ?>" href="entrance_admissions.php?tab=applications"><i class="fas fa-users me-2"></i>Candidate Applications<?php if($candidateType==='student'): ?> <span class="badge <?php echo $activeTab==='applications'?'bg-light text-dark':'bg-secondary-subtle text-secondary'; ?> ms-1"><?php echo count($applications); ?></span><?php endif; ?></a></li><li class="nav-item"><a class="nav-link <?php echo $activeTab==='recommendation'?'active':''; ?>" href="entrance_admissions.php?tab=recommendation"><i class="fas fa-award me-2"></i>Recommendation Settings</a></li><li class="nav-item"><a class="nav-link <?php echo $activeTab==='teachers'?'active':''; ?>" href="entrance_admissions.php?tab=teachers"><i class="fas fa-chalkboard-teacher me-2"></i>Teacher Interview</a></li></ul>
     <?php if ($message): ?><div class="alert alert-info"><?php echo htmlspecialchars($message); ?></div><?php endif; ?>
     <?php if ($credentialFlash): ?><div class="alert alert-success border-0 shadow-sm"><strong><i class="fas fa-key me-2"></i>Candidate login details</strong><div class="mt-2"><?php echo htmlspecialchars($credentialFlash['name']); ?> · <?php echo htmlspecialchars($credentialFlash['email']); ?> <span class="mx-2">|</span> Password: <code class="fs-6"><?php echo htmlspecialchars($credentialFlash['password']); ?></code></div><small>Copy these details now. The password is shown only once.</small></div><?php endif; ?>
+    <?php if ($activeTab === 'recommendation'):
+        $recCfg = $entranceRecSettings;
+        $stepDownPreview = [];
+        foreach ($classes as $clsRow) {
+            if (stripos((string)$clsRow['name'], 'interview') !== false) continue;
+            $sug = entranceRecommendationSuggestStepDownClass($classes, (int)$clsRow['id'], (string)$clsRow['name']);
+            $stepDownPreview[] = [
+                'target' => (string)$clsRow['name'],
+                'lower' => $sug ? $sug['name'] : entranceRecommendationFallbackLowerLabel((string)$clsRow['name']),
+                'is_auto_db' => (bool)$sug,
+            ];
+        }
+    ?>
+        <div class="card">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <h2 class="h5 mb-0"><i class="fas fa-award me-2 text-primary"></i>Global Entrance Recommendation Settings</h2>
+                    <small class="text-muted">One shared setting applies to all student entrance exams. One step backward class is detected automatically from the student's target class.</small>
+                </div>
+                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                    Direct &ge;<?php echo htmlspecialchars(entranceRecommendationFmtPct((float)$recCfg['direct_cutoff'])); ?>
+                    &middot; Int. &ge;<?php echo htmlspecialchars(entranceRecommendationFmtPct((float)$recCfg['intervention_min'])); ?>
+                    &middot; Step Back &le;<?php echo htmlspecialchars(entranceRecommendationFmtPct((float)$recCfg['step_down_max'])); ?>
+                </span>
+            </div>
+            <div class="card-body">
+                <form method="post" action="entrance_admissions.php?tab=recommendation">
+                    <input type="hidden" name="action" value="save_recommendation_settings">
+
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-4">
+                            <div class="h-100 border border-success-subtle rounded-3 p-3 bg-success-subtle">
+                                <div class="fw-bold text-success mb-2"><i class="fas fa-check-circle me-1"></i>Direct Placement</div>
+                                <label class="form-label small fw-semibold" for="rec_direct_cutoff">Minimum score / cut-off (%)</label>
+                                <input class="form-control" id="rec_direct_cutoff" type="number" name="rec_direct_cutoff" min="1" max="100" step="0.5" value="<?php echo htmlspecialchars((string)(float)$recCfg['direct_cutoff']); ?>" required>
+                                <div class="form-text text-success-emphasis mt-2">Students scoring at or above this mark in every subject and overall are recommended directly into their target class.</div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="h-100 border border-warning-subtle rounded-3 p-3 bg-warning-subtle">
+                                <div class="fw-bold text-warning-emphasis mb-2"><i class="fas fa-chalkboard-teacher me-1"></i>Intervention Class</div>
+                                <div class="row g-2">
+                                    <div class="col-7">
+                                        <label class="form-label small fw-semibold" for="rec_intervention_min">Minimum score (%)</label>
+                                        <input class="form-control" id="rec_intervention_min" type="number" name="rec_intervention_min" min="0" max="100" step="0.5" value="<?php echo htmlspecialchars((string)(float)$recCfg['intervention_min']); ?>" required>
+                                    </div>
+                                    <div class="col-5">
+                                        <label class="form-label small fw-semibold" for="rec_max_intervention_subjects">Max subjects</label>
+                                        <input class="form-control" id="rec_max_intervention_subjects" type="number" name="rec_max_intervention_subjects" min="0" max="20" value="<?php echo (int)$recCfg['max_intervention_subjects']; ?>" required>
+                                    </div>
+                                </div>
+                                <div class="form-text text-warning-emphasis mt-2">Scores between this minimum and below the direct cut-off on up to the max subjects trigger targeted intervention classes.</div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="h-100 border border-danger-subtle rounded-3 p-3 bg-danger-subtle">
+                                <div class="fw-bold text-danger mb-2"><i class="fas fa-level-down-alt me-1"></i>One Step Backward</div>
+                                <label class="form-label small fw-semibold" for="rec_step_down_max">Maximum score / threshold (%)</label>
+                                <input class="form-control" id="rec_step_down_max" type="number" name="rec_step_down_max" min="0" max="99.9" step="0.5" value="<?php echo htmlspecialchars((string)(float)$recCfg['step_down_max']); ?>" required>
+                                <div class="form-text text-danger-emphasis mt-2">Any subject or overall score at or below this grade (or more than max intervention subjects below direct cut-off) recommends one class lower.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <?php if ($stepDownPreview): ?>
+                    <div class="border rounded-3 p-3 mb-4 bg-light">
+                        <div class="fw-bold small text-uppercase text-muted mb-2"><i class="fas fa-sitemap me-1"></i>Auto-Detected One Step Backward Classes</div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <?php foreach ($stepDownPreview as $sd): ?>
+                                <span class="badge bg-white text-dark border px-3 py-2 fw-semibold">
+                                    <?php echo htmlspecialchars($sd['target']); ?>
+                                    <i class="fas fa-arrow-right mx-1 text-danger"></i>
+                                    <?php echo htmlspecialchars($sd['lower']); ?>
+                                </span>
+                            <?php endforeach; ?>
+                        </div>
+                        <div class="form-text mt-2">Detected automatically from each student's target class. No manual per-exam class selection needed.</div>
+                    </div>
+                    <?php endif; ?>
+
+                    <div class="fw-bold small text-uppercase text-muted mb-2"><i class="fas fa-user-tie me-1"></i>Signatory Details</div>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label class="form-label" for="rec_officer_name">Examination Officer name</label>
+                            <input class="form-control" id="rec_officer_name" type="text" name="rec_officer_name" maxlength="150" value="<?php echo htmlspecialchars($recCfg['officer_name']); ?>" placeholder="e.g. Ahmad Abiola O.">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="rec_officer_title">Officer title</label>
+                            <input class="form-control" id="rec_officer_title" type="text" name="rec_officer_title" maxlength="150" value="<?php echo htmlspecialchars($recCfg['officer_title']); ?>">
+                        </div>
+                    </div>
+
+                    <div class="fw-bold small text-uppercase text-muted mb-2"><i class="fas fa-university me-1"></i>Bank Payment Details (for Admission Notification)</div>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label" for="rec_bank_name">Bank name</label>
+                            <input class="form-control" id="rec_bank_name" type="text" name="rec_bank_name" maxlength="150" value="<?php echo htmlspecialchars($recCfg['bank_name']); ?>" placeholder="e.g. Jaiz bank">
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label" for="rec_bank_account_name">Account name</label>
+                            <input class="form-control" id="rec_bank_account_name" type="text" name="rec_bank_account_name" maxlength="150" value="<?php echo htmlspecialchars($recCfg['bank_account_name']); ?>" placeholder="e.g. Fama Islamic International School">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="rec_bank_account_number">Account number</label>
+                            <input class="form-control" id="rec_bank_account_number" type="text" name="rec_bank_account_number" maxlength="50" value="<?php echo htmlspecialchars($recCfg['bank_account_number']); ?>" placeholder="e.g. 0000102602">
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-4 pt-3 border-top">
+                        <small class="text-muted">School heading, logo, watermark, principal signature, and school stamp are fetched automatically from <strong>School Settings</strong>. Changes apply immediately to all generated recommendation letters.</small>
+                        <button type="submit" class="btn btn-primary px-4"><i class="fas fa-save me-1"></i>Save Recommendation Settings</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    <?php else: ?>
+    <?php if ($showCreateSection): ?>
     <div class="row g-3 mb-4"><div class="col-4"><div class="admission-stat pending"><span><?php echo $candidateType==='teacher'?'Interview applicants':'Awaiting decision'; ?></span><strong><?php echo $pendingCount; ?></strong></div></div><div class="col-4"><div class="admission-stat admitted"><span><?php echo $candidateType==='teacher'?'Exams completed':'Admitted'; ?></span><strong><?php echo $candidateType==='teacher'?count(array_filter($applications,fn($row)=>(int)$row['completed_subjects']>=(int)$row['subject_count'])):$admittedCount; ?></strong></div></div><div class="col-4"><div class="admission-stat rejected"><span><?php echo $candidateType==='teacher'?'Exams not started':'Not admitted'; ?></span><strong><?php echo $candidateType==='teacher'?count(array_filter($applications,fn($row)=>(int)$row['completed_subjects']===0)):$rejectedCount; ?></strong></div></div></div>
     <div class="row g-4">
         <div class="col-lg-6"><div class="card h-100"><div class="card-header"><h2 class="h5 mb-0">Create <?php echo $candidateType==='teacher'?'teacher interview exam':'student entrance exam'; ?></h2></div><div class="card-body"><form method="post"><input type="hidden" name="action" value="create_entrance_exam"><input type="hidden" name="candidate_type" value="<?php echo htmlspecialchars($candidateType); ?>"><label class="form-label">Exam title</label><input class="form-control mb-3" name="title" required><?php if($candidateType==='student'): ?><div class="mb-3"><label class="form-label">Target class</label><select class="form-select" name="class_id" id="entrance_target_class" required><option value="">Select class</option><?php foreach($classes as $r): ?><option value="<?php echo (int)$r['id']; ?>"><?php echo htmlspecialchars($r['name']); ?></option><?php endforeach; ?></select></div><label class="form-label">Subjects included</label><div class="subject-picker mb-1" id="entrance_subject_picker"><?php foreach($subjects as $r): ?><label class="subject-choice" data-class-ids="<?php echo htmlspecialchars(implode(',', $classSubjectIds[(int)$r['id']] ?? [])); ?>" hidden><input type="checkbox" name="subject_ids[]" value="<?php echo (int)$r['id']; ?>"><span><?php echo htmlspecialchars($r['name']); ?></span></label><?php endforeach; ?></div><div id="entrance_subject_hint" class="form-text mb-3">Select a class to see its assigned subjects.</div><?php else: ?><label class="form-label">Interview subjects / sections <span class="text-muted fw-normal">(pick 2+ for a grouped interview exam)</span></label><div class="subject-picker mb-1"><?php foreach($subjects as $r): $sid=(int)$r['id']; $normNm=mb_strtolower(trim((string)$r['name']),'UTF-8'); $linkedNames=array_values(array_filter(array_map(fn($cid)=>$classNamesById[$cid]??'',$classSubjectIds[$sid]??[]))); ?><label class="subject-choice"><input type="checkbox" name="subject_ids[]" value="<?php echo $sid; ?>"><span><?php echo htmlspecialchars($r['name']); ?><?php if(($subjectNameCounts[$normNm]??1)>1 && $linkedNames): ?> <small class="text-muted">(<?php echo htmlspecialchars($linkedNames[0]); ?>)</small><?php endif; ?></span></label><?php endforeach; ?></div><div class="form-text mb-3">Select 2 or more sections to run as one grouped timed sitting with tabs (no class enrollment is made).</div><?php endif; ?><div class="row"><div class="col-md-6 mb-3"><label class="form-label">Assigned teacher</label><select class="form-select" name="teacher_id" required><option value="">Select teacher or admin</option><?php foreach($teachers as $r): ?><option value="<?php echo (int)$r['id']; ?>"><?php echo htmlspecialchars($r['full_name'].' · '.ucfirst($r['role'])); ?></option><?php endforeach; ?></select></div><div class="col-md-3 mb-3"><label class="form-label">Total duration (min)</label><input class="form-control" type="number" name="time_limit" min="1" max="600" value="60" required></div><?php if($candidateType==='teacher'): ?><div class="col-md-3 mb-3"><label class="form-label">Marks per question</label><input class="form-control" type="number" name="marks_per_question" min="0.01" max="1000" step="0.01" value="1" required></div><?php endif; ?></div><div class="row"><div class="col-6 col-md-3 mb-3"><label class="form-label">Start date</label><input class="form-control" type="date" name="start_date" required></div><div class="col-6 col-md-3 mb-3"><label class="form-label">Start time</label><input class="form-control" type="time" name="start_time" required></div><div class="col-6 col-md-3 mb-3"><label class="form-label">End date</label><input class="form-control" type="date" name="end_date" required></div><div class="col-6 col-md-3 mb-3"><label class="form-label">End time</label><input class="form-control" type="time" name="end_time" required></div></div><div class="form-text mb-2">All exam dates and times use Nigeria time (WAT / Africa/Lagos). Total duration applies to the entire exam sitting.</div><div class="d-flex flex-wrap gap-4 mb-3"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="create_entrance_calc" name="show_calculator" value="1"><label class="form-check-label fw-semibold" for="create_entrance_calc"><i class="fas fa-calculator me-1 text-primary"></i>Enable Scientific Calculator</label></div><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="create_entrance_ff" name="show_four_figure_table" value="1"><label class="form-check-label fw-semibold" for="create_entrance_ff"><i class="fas fa-table me-1 text-success"></i>Enable Nigerian 4-Figure Table</label></div></div><button class="btn btn-primary"><i class="fas fa-plus me-2"></i><?php echo $candidateType==='teacher'?'Create interview exam':'Create grouped exam'; ?></button></form></div></div></div>
         <div class="col-lg-6"><div class="card h-100"><div class="card-header"><h2 class="h5 mb-0">Create <?php echo $candidateType==='teacher'?'interview candidate':'student candidate'; ?> login</h2></div><div class="card-body"><form method="post"><input type="hidden" name="action" value="create_candidate"><label class="form-label">Candidate name</label><input class="form-control mb-3" name="full_name" required><label class="form-label">Email/login</label><input class="form-control mb-3" name="email" type="email" required><label class="form-label">Password to give candidate</label><div class="input-group mb-3"><input class="form-control entrance-password" name="password" minlength="8" required><button class="btn btn-outline-primary generate-entrance-password" type="button">Generate</button></div><label class="form-label">Entrance exam</label><select class="form-select mb-3" name="entrance_exam_id" required><option value="">Select exam</option><?php foreach($candidateType==='teacher'?$publishedInterviewExams:$entranceExams as $r): ?><option value="<?php echo (int)$r['exam_id']; ?>"><?php echo htmlspecialchars($candidateType==='teacher'?$r['title']:$r['title'].' - '.$r['class_name'].' ('.$r['subject_count'].' subjects)'); ?></option><?php endforeach; ?></select><button class="btn btn-success" <?php echo !($candidateType==='teacher'?$publishedInterviewExams:$entranceExams) ? 'disabled' : ''; ?>>Create candidate</button></form><small class="text-muted d-block mt-2">Generated passwords use the normal student format: Famaiis followed by three digits. <?php echo $candidateType==='teacher'?'Interview candidates take the exam and view scores; no class admission is needed.':'Candidates remain outside the class roster until admitted.'; ?></small></div></div></div>
     </div>
-    <div class="card mt-4"><div class="card-header"><h2 class="h5 mb-0"><?php echo $candidateType==='teacher'?'Teacher interview exams':'Student entrance exams'; ?></h2></div><div class="table-responsive"><table class="table table-striped mb-0"><thead><tr><th>Exam</th><th><?php echo $candidateType==='teacher'?'Sections &amp; marks':'Target class and subjects'; ?></th><th>Timer &amp; schedule (WAT)</th><th>Assigned staff</th><th>Questions</th><th>Published</th><th>Actions</th></tr></thead><tbody><?php foreach($entranceExams as $r): $rSchedState = examScheduleState($r['availability_start'] ?? null, $r['availability_end'] ?? null); $rStartDt = examScheduleDateTime($r['availability_start'] ?? null); $rEndDt = examScheduleDateTime($r['availability_end'] ?? null); $rowSections = $entranceExamSections[(int)$r['exam_id']] ?? []; ?><tr><td><strong><?php echo htmlspecialchars($r['title']); ?></strong></td><td><?php if($candidateType==='teacher'): ?><?php echo htmlspecialchars((int)$r['subject_count'] > 1 ? $r['subject_names'] : 'Single interview exam'); ?><br><small><?php echo (int)$r['subject_count']; ?> section(s) · <?php echo htmlspecialchars((string)$r['marks_per_question']); ?> marks/question</small><?php else: ?><?php echo htmlspecialchars($r['class_name'].' / '.$r['subject_names']); ?><br><small><?php echo (int)$r['subject_count']; ?> subject sections</small><?php endif; ?></td><td><strong><?php echo (int)$r['time_limit']; ?> min</strong> total<br><?php if($rStartDt && $rEndDt): ?><small class="text-muted"><?php echo htmlspecialchars(formatExamSchedule($r['availability_start'])); ?> &ndash;<br><?php echo htmlspecialchars(formatExamSchedule($r['availability_end'])); ?></small><br><span class="badge bg-<?php echo $rSchedState==='open'?'success':($rSchedState==='upcoming'?'warning text-dark':'secondary'); ?>"><?php echo ucfirst($rSchedState); ?></span><?php else: ?><span class="badge bg-danger-subtle text-danger">No schedule set</span><?php endif; ?><?php $rToolFlags = examToolsGetExamFlags($db, (int)$r['exam_id']); if($rToolFlags['show_calculator'] || $rToolFlags['show_four_figure_table']): ?><div class="mt-1 d-flex flex-wrap gap-1"><?php if($rToolFlags['show_calculator']): ?><span class="badge bg-primary-subtle text-primary"><i class="fas fa-calculator me-1"></i>Calc</span><?php endif; ?><?php if($rToolFlags['show_four_figure_table']): ?><span class="badge bg-success-subtle text-success"><i class="fas fa-table me-1"></i>4-Fig</span><?php endif; ?></div><?php endif; ?></td><td><?php echo htmlspecialchars($r['teacher_name']); ?></td><td><strong><?php echo (int)$r['question_count']; ?></strong><?php if(count($rowSections) > 1): ?><div class="mt-1 d-flex flex-wrap gap-1"><?php foreach($rowSections as $sec): ?><a class="badge text-bg-light border text-decoration-none" href="../teacher/question_management.php?exam_id=<?php echo (int)$sec['exam_id']; ?>&amp;class_id=<?php echo (int)$sec['class_id']; ?>&amp;subject_id=<?php echo (int)$sec['subject_id']; ?>&amp;entrance=1" title="Manage <?php echo htmlspecialchars($sec['subject_name']); ?> questions"><?php echo htmlspecialchars($sec['subject_name']); ?>: <?php echo (int)$sec['question_count']; ?></a><?php endforeach; ?></div><?php endif; ?></td><td><span class="badge bg-<?php echo $r['is_published']?'success':'secondary'; ?>"><?php echo $r['is_published']?'Published':'Draft'; ?></span></td><td class="text-nowrap"><?php if(count($rowSections) === 1): $onlySec=$rowSections[0]; ?><a class="btn btn-sm btn-outline-info me-1 mb-1" href="../teacher/question_management.php?exam_id=<?php echo (int)$onlySec['exam_id']; ?>&amp;class_id=<?php echo (int)$onlySec['class_id']; ?>&amp;subject_id=<?php echo (int)$onlySec['subject_id']; ?>&amp;entrance=1"><i class="fas fa-list-check me-1"></i>Questions</a><?php elseif(count($rowSections) > 1): ?><div class="btn-group me-1 mb-1"><button type="button" class="btn btn-sm btn-outline-info dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="fas fa-list-check me-1"></i>Questions</button><ul class="dropdown-menu"><?php foreach($rowSections as $sec): ?><li><a class="dropdown-item" href="../teacher/question_management.php?exam_id=<?php echo (int)$sec['exam_id']; ?>&amp;class_id=<?php echo (int)$sec['class_id']; ?>&amp;subject_id=<?php echo (int)$sec['subject_id']; ?>&amp;entrance=1"><?php echo htmlspecialchars($sec['subject_name']); ?> <span class="badge bg-secondary ms-1"><?php echo (int)$sec['question_count']; ?></span></a></li><?php endforeach; ?></ul></div><?php endif; ?><button type="button" class="btn btn-sm btn-primary me-1 mb-1" data-bs-toggle="modal" data-bs-target="#editEntranceExamModal-<?php echo (int)$r['exam_id']; ?>"><i class="fas fa-pen me-1"></i>Edit exam</button><form method="post" class="d-inline me-1"><input type="hidden" name="action" value="publish_entrance_exam"><input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>"><input type="hidden" name="publish" value="<?php echo $r['is_published']?0:1; ?>"><button class="btn btn-sm btn-outline-<?php echo $r['is_published']?'warning':'success'; ?> mb-1"><?php echo $r['is_published']?'Unpublish':'Publish'; ?></button></form><?php if((int)$r['application_count']===0&&(int)$r['attempt_count']===0): ?><form method="post" class="d-inline" data-confirm="Delete this unused entrance exam and its subject sections?"><input type="hidden" name="action" value="delete_entrance_exam"><input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>"><button class="btn btn-sm btn-outline-danger mb-1"><i class="fas fa-trash me-1"></i>Delete</button></form><?php else: ?><button class="btn btn-sm btn-outline-secondary mb-1" disabled title="Exam has candidates or attempts">In use</button><?php endif; ?></td></tr><?php endforeach; ?><?php if(!$entranceExams): ?><tr><td colspan="7" class="text-muted">No exams created yet.</td></tr><?php endif; ?></tbody></table></div></div>
+    <?php endif; ?>
+    <?php if ($showExamsSection): ?>
+    <div class="card <?php echo $activeTab==='teachers'?'mt-4':''; ?>"><div class="card-header"><h2 class="h5 mb-0"><?php echo $candidateType==='teacher'?'Teacher interview exams':'Student entrance exams'; ?></h2></div><div class="table-responsive"><table class="table table-striped mb-0"><thead><tr><th>Exam</th><th><?php echo $candidateType==='teacher'?'Sections &amp; marks':'Target class and subjects'; ?></th><th>Timer &amp; schedule (WAT)</th><th>Assigned staff</th><th>Questions</th><th>Published</th><th>Actions</th></tr></thead><tbody><?php foreach($entranceExams as $r): $rSchedState = examScheduleState($r['availability_start'] ?? null, $r['availability_end'] ?? null); $rStartDt = examScheduleDateTime($r['availability_start'] ?? null); $rEndDt = examScheduleDateTime($r['availability_end'] ?? null); $rowSections = $entranceExamSections[(int)$r['exam_id']] ?? []; ?><tr><td><strong><?php echo htmlspecialchars($r['title']); ?></strong></td><td><?php if($candidateType==='teacher'): ?><?php echo htmlspecialchars((int)$r['subject_count'] > 1 ? $r['subject_names'] : 'Single interview exam'); ?><br><small><?php echo (int)$r['subject_count']; ?> section(s) · <?php echo htmlspecialchars((string)$r['marks_per_question']); ?> marks/question</small><?php else: ?><?php echo htmlspecialchars($r['class_name'].' / '.$r['subject_names']); ?><br><small><?php echo (int)$r['subject_count']; ?> subject sections</small><?php $recS = $entranceRecSettings; ?><div class="mt-1"><a href="entrance_admissions.php?tab=recommendation" class="badge bg-info-subtle text-info-emphasis border border-info-subtle text-decoration-none" title="Edit global placement grade thresholds">Direct &ge;<?php echo htmlspecialchars(entranceRecommendationFmtPct((float)$recS['direct_cutoff'])); ?> &middot; Int. &ge;<?php echo htmlspecialchars(entranceRecommendationFmtPct((float)$recS['intervention_min'])); ?> &middot; Step &le;<?php echo htmlspecialchars(entranceRecommendationFmtPct((float)$recS['step_down_max'])); ?></a></div><?php endif; ?></td><td><strong><?php echo (int)$r['time_limit']; ?> min</strong> total<br><?php if($rStartDt && $rEndDt): ?><small class="text-muted"><?php echo htmlspecialchars(formatExamSchedule($r['availability_start'])); ?> &ndash;<br><?php echo htmlspecialchars(formatExamSchedule($r['availability_end'])); ?></small><br><span class="badge bg-<?php echo $rSchedState==='open'?'success':($rSchedState==='upcoming'?'warning text-dark':'secondary'); ?>"><?php echo ucfirst($rSchedState); ?></span><?php else: ?><span class="badge bg-danger-subtle text-danger">No schedule set</span><?php endif; ?><?php $rToolFlags = examToolsGetExamFlags($db, (int)$r['exam_id']); if($rToolFlags['show_calculator'] || $rToolFlags['show_four_figure_table']): ?><div class="mt-1 d-flex flex-wrap gap-1"><?php if($rToolFlags['show_calculator']): ?><span class="badge bg-primary-subtle text-primary"><i class="fas fa-calculator me-1"></i>Calc</span><?php endif; ?><?php if($rToolFlags['show_four_figure_table']): ?><span class="badge bg-success-subtle text-success"><i class="fas fa-table me-1"></i>4-Fig</span><?php endif; ?></div><?php endif; ?></td><td><?php echo htmlspecialchars($r['teacher_name']); ?></td><td><strong><?php echo (int)$r['question_count']; ?></strong><?php if(count($rowSections) > 1): ?><div class="mt-1 d-flex flex-wrap gap-1"><?php foreach($rowSections as $sec): ?><a class="badge text-bg-light border text-decoration-none" href="../teacher/question_management.php?exam_id=<?php echo (int)$sec['exam_id']; ?>&amp;class_id=<?php echo (int)$sec['class_id']; ?>&amp;subject_id=<?php echo (int)$sec['subject_id']; ?>&amp;entrance=1" title="Manage <?php echo htmlspecialchars($sec['subject_name']); ?> questions"><?php echo htmlspecialchars($sec['subject_name']); ?>: <?php echo (int)$sec['question_count']; ?></a><?php endforeach; ?></div><?php endif; ?></td><td><span class="badge bg-<?php echo $r['is_published']?'success':'secondary'; ?>"><?php echo $r['is_published']?'Published':'Draft'; ?></span></td><td class="text-nowrap"><?php if(count($rowSections) === 1): $onlySec=$rowSections[0]; ?><a class="btn btn-sm btn-outline-info me-1 mb-1" href="../teacher/question_management.php?exam_id=<?php echo (int)$onlySec['exam_id']; ?>&amp;class_id=<?php echo (int)$onlySec['class_id']; ?>&amp;subject_id=<?php echo (int)$onlySec['subject_id']; ?>&amp;entrance=1"><i class="fas fa-list-check me-1"></i>Questions</a><?php elseif(count($rowSections) > 1): ?><div class="btn-group me-1 mb-1"><button type="button" class="btn btn-sm btn-outline-info dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="fas fa-list-check me-1"></i>Questions</button><ul class="dropdown-menu"><?php foreach($rowSections as $sec): ?><li><a class="dropdown-item" href="../teacher/question_management.php?exam_id=<?php echo (int)$sec['exam_id']; ?>&amp;class_id=<?php echo (int)$sec['class_id']; ?>&amp;subject_id=<?php echo (int)$sec['subject_id']; ?>&amp;entrance=1"><?php echo htmlspecialchars($sec['subject_name']); ?> <span class="badge bg-secondary ms-1"><?php echo (int)$sec['question_count']; ?></span></a></li><?php endforeach; ?></ul></div><?php endif; ?><button type="button" class="btn btn-sm btn-primary me-1 mb-1" data-bs-toggle="modal" data-bs-target="#editEntranceExamModal-<?php echo (int)$r['exam_id']; ?>"><i class="fas fa-pen me-1"></i>Edit exam</button><form method="post" class="d-inline me-1"><input type="hidden" name="action" value="publish_entrance_exam"><input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>"><input type="hidden" name="publish" value="<?php echo $r['is_published']?0:1; ?>"><button class="btn btn-sm btn-outline-<?php echo $r['is_published']?'warning':'success'; ?> mb-1"><?php echo $r['is_published']?'Unpublish':'Publish'; ?></button></form><?php if((int)$r['application_count']===0&&(int)$r['attempt_count']===0): ?><form method="post" class="d-inline" data-confirm="Delete this unused entrance exam and its subject sections?"><input type="hidden" name="action" value="delete_entrance_exam"><input type="hidden" name="exam_id" value="<?php echo (int)$r['exam_id']; ?>"><button class="btn btn-sm btn-outline-danger mb-1"><i class="fas fa-trash me-1"></i>Delete</button></form><?php else: ?><button class="btn btn-sm btn-outline-secondary mb-1" disabled title="Exam has candidates or attempts">In use</button><?php endif; ?></td></tr><?php endforeach; ?><?php if(!$entranceExams): ?><tr><td colspan="7" class="text-muted">No exams created yet.</td></tr><?php endif; ?></tbody></table></div></div>
     <?php foreach($entranceExams as $r):
         $rStartDt = examScheduleDateTime($r['availability_start'] ?? null);
         $rEndDt = examScheduleDateTime($r['availability_end'] ?? null);
@@ -624,7 +811,12 @@ unset($_SESSION['entrance_credential_flash']);
         </div>
     </div>
     <?php endforeach; ?>
-    <div class="card mt-4"><div class="card-header"><h2 class="h5 mb-0"><?php echo $candidateType==='teacher'?'Teacher interview applicants':'Candidate applications'; ?></h2></div><div class="table-responsive"><table class="table table-striped align-middle mb-0"><thead><tr><th>Candidate</th><th><?php echo $candidateType==='teacher'?'Interview exam':'Entrance exam'; ?></th><th>Progress</th><th>Total score</th><th><?php echo $candidateType==='teacher'?'Interview status':'Admission status'; ?></th><th>Results &amp; Print</th><th>Actions</th></tr></thead><tbody><?php foreach($applications as $r): $hasSubmitted = (int)$r['completed_subjects'] > 0; $gaId = (int)($r['group_attempt_id'] ?? 0); $resultUrl = $gaId > 0 ? '../student/group_exam_completion.php?group_attempt_id='.$gaId : 'entrance_result_view.php?application_id='.(int)$r['id'].'&summary=1'; $qaUrl = $gaId > 0 ? '../student/group_exam_review.php?group_attempt_id='.$gaId.'&from=entrance&tab='.urlencode($activeTab) : 'entrance_result_view.php?application_id='.(int)$r['id']; $pdfUrl = $gaId > 0 ? '../student/group_exam_pdf.php?group_attempt_id='.$gaId : 'entrance_result_view.php?application_id='.(int)$r['id'].'&pdf=1'; ?><tr><td><strong><?php echo htmlspecialchars($r['full_name']); ?></strong><br><small class="text-muted"><?php echo htmlspecialchars($r['email']); ?></small><br><small class="text-muted"><?php echo $candidateType==='teacher'?'Interview candidate · not enrolled in a class':'Target class: '.htmlspecialchars($r['class_name']); ?></small></td><td><?php echo htmlspecialchars($r['exam_title']); ?></td><td><?php echo $candidateType==='teacher'?($hasSubmitted?'Exam submitted':'Not started'):((int)$r['completed_subjects'].' / '.(int)$r['subject_count'].' subjects submitted'); ?></td><td><strong><?php echo $r['score_total']===null?'-':htmlspecialchars(number_format((float)$r['score_total'],2)); ?></strong></td><td><?php if($candidateType==='teacher'): ?><span class="badge bg-<?php echo (int)$r['completed_subjects']>=(int)$r['subject_count']?'success':'info text-dark'; ?>"><?php echo (int)$r['completed_subjects']>=(int)$r['subject_count']?'Exam completed':'Interview applicant'; ?></span><?php else: ?><span class="badge bg-<?php echo $r['status']==='admitted'?'success':($r['status']==='rejected'?'danger':'warning text-dark'); ?>"><?php echo htmlspecialchars(ucfirst($r['status'])); ?></span><?php endif; ?></td><td><?php if($hasSubmitted): ?><div class="d-flex flex-wrap gap-1"><a class="btn btn-sm btn-outline-primary" href="<?php echo htmlspecialchars($qaUrl); ?>" title="View Q & A and Print"><i class="fas fa-print me-1"></i>Q &amp; A</a><a class="btn btn-sm btn-outline-secondary" href="<?php echo htmlspecialchars($resultUrl); ?>" title="Score summary">Summary</a><a class="btn btn-sm btn-outline-success" href="<?php echo htmlspecialchars($pdfUrl); ?>" title="Download Result PDF"><i class="fas fa-file-pdf me-1"></i>PDF</a></div><?php else: ?><span class="text-muted small">Not submitted</span><?php endif; ?></td><td class="text-nowrap"><button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#manageCandidateModal-<?php echo (int)$r['id']; ?>"><i class="fas fa-user-cog me-1"></i>Manage</button></td></tr><?php endforeach; ?><?php if(!$applications): ?><tr><td colspan="7" class="text-muted">No applicants yet.</td></tr><?php endif; ?></tbody></table></div></div>
+    <?php endif; ?>
+    <?php if ($showApplicationsSection): ?>
+    <?php if ($activeTab === 'applications'): ?>
+    <div class="row g-3 mb-4"><div class="col-4"><div class="admission-stat pending"><span>Awaiting decision</span><strong><?php echo $pendingCount; ?></strong></div></div><div class="col-4"><div class="admission-stat admitted"><span>Admitted</span><strong><?php echo $admittedCount; ?></strong></div></div><div class="col-4"><div class="admission-stat rejected"><span>Not admitted</span><strong><?php echo $rejectedCount; ?></strong></div></div></div>
+    <?php endif; ?>
+    <div class="card <?php echo $activeTab==='teachers'?'mt-4':''; ?>"><div class="card-header"><h2 class="h5 mb-0"><?php echo $candidateType==='teacher'?'Teacher interview applicants':'Candidate applications'; ?></h2></div><div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead><tr><th>Candidate</th><th><?php echo $candidateType==='teacher'?'Interview exam':'Entrance exam'; ?></th><th>Progress</th><th>Total score</th><th><?php echo $candidateType==='teacher'?'Interview status':'Admission status'; ?></th><th>Results &amp; Print</th><th class="app-actions-col text-end">Actions</th></tr></thead><tbody><?php foreach($applications as $r): $hasSubmitted = (int)$r['completed_subjects'] > 0; $isComplete = (int)$r['subject_count'] > 0 && (int)$r['completed_subjects'] >= (int)$r['subject_count']; $gaId = (int)($r['group_attempt_id'] ?? 0); $resultUrl = $gaId > 0 ? '../student/group_exam_completion.php?group_attempt_id='.$gaId : 'entrance_result_view.php?application_id='.(int)$r['id'].'&summary=1'; $qaUrl = $gaId > 0 ? '../student/group_exam_review.php?group_attempt_id='.$gaId.'&from=entrance&tab='.urlencode($activeTab) : 'entrance_result_view.php?application_id='.(int)$r['id']; $pdfUrl = $gaId > 0 ? '../student/group_exam_pdf.php?group_attempt_id='.$gaId : 'entrance_result_view.php?application_id='.(int)$r['id'].'&pdf=1'; ?><tr><td><strong class="d-block"><?php echo htmlspecialchars($r['full_name']); ?></strong><span class="app-meta-line"><?php echo htmlspecialchars($r['email']); ?></span><span class="app-meta-line"><?php echo $candidateType==='teacher'?'Interview candidate · not enrolled':'Target: '.htmlspecialchars($r['class_name']); ?></span><?php if($candidateType==='student' && $r['status']==='admitted' && !empty($r['admitted_class_name'])): ?><span class="app-meta-admitted"><i class="fas fa-check-circle"></i>Admitted: <?php echo htmlspecialchars($r['admitted_class_name']); ?></span><?php endif; ?></td><td><span class="fw-semibold text-dark" style="font-size:.88rem;line-height:1.35;display:inline-block;max-width:190px;"><?php echo htmlspecialchars($r['exam_title']); ?></span></td><td><?php if($candidateType==='teacher'): ?><span class="app-progress-chip <?php echo $hasSubmitted?'is-done':''; ?>"><?php echo $hasSubmitted?'Submitted':'Not started'; ?></span><?php else: ?><span class="app-progress-chip <?php echo $isComplete?'is-done':''; ?>"><?php echo (int)$r['completed_subjects'].' / '.(int)$r['subject_count']; ?> submitted</span><?php endif; ?></td><td><div class="fw-bold text-dark"><?php echo $r['score_total']===null?'—':htmlspecialchars(number_format((float)$r['score_total'],2)); ?></div><?php if($candidateType==='student' && isset($entranceAppRecommendations[(int)$r['id']])): $ev=$entranceAppRecommendations[(int)$r['id']]['evaluation']; ?><span class="app-rec-badge bg-<?php echo htmlspecialchars($ev['badge_class']); ?>"><?php echo htmlspecialchars($ev['short_label']); ?></span><?php endif; ?></td><td><?php if($candidateType==='teacher'): ?><span class="badge bg-<?php echo $isComplete?'success':'info text-dark'; ?>"><?php echo $isComplete?'Completed':'Applicant'; ?></span><?php else: ?><span class="badge bg-<?php echo $r['status']==='admitted'?'success':($r['status']==='rejected'?'danger':'warning text-dark'); ?>"><?php echo htmlspecialchars(ucfirst($r['status'])); ?></span><?php endif; ?></td><td><?php if($hasSubmitted || ($candidateType==='student' && $r['status']==='admitted')): ?><div class="app-print-grid"><?php if($hasSubmitted): ?><a class="btn btn-outline-primary" href="<?php echo htmlspecialchars($qaUrl); ?>" title="View Q & A and Print"><i class="fas fa-print"></i>Q &amp; A</a><a class="btn btn-outline-secondary" href="<?php echo htmlspecialchars($resultUrl); ?>" title="Score summary">Summary</a><a class="btn btn-outline-success<?php echo $candidateType==='student'?'':' btn-span-2'; ?>" href="<?php echo htmlspecialchars($pdfUrl); ?>" title="Download Result PDF"><i class="fas fa-file-pdf"></i>PDF</a><?php if($candidateType==='student'): ?><a class="btn btn-dark" href="entrance_recommendation.php?application_id=<?php echo (int)$r['id']; ?>" target="_blank" title="Auto-generated Recommendation Letter"><i class="fas fa-file-signature"></i>Recommend</a><?php endif; ?><?php endif; ?><?php if($candidateType==='student' && $r['status']==='admitted'): ?><a class="btn btn-success btn-span-2" href="entrance_admission_letter.php?application_id=<?php echo (int)$r['id']; ?>" target="_blank" title="Printable Notification of Admission"><i class="fas fa-envelope-open-text"></i>Admission Letter</a><?php endif; ?></div><?php else: ?><span class="text-muted small">Not submitted</span><?php endif; ?></td><td class="app-actions-col text-end"><button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#manageCandidateModal-<?php echo (int)$r['id']; ?>"><i class="fas fa-user-cog me-1"></i>Manage</button></td></tr><?php endforeach; ?><?php if(!$applications): ?><tr><td colspan="7" class="text-muted">No applicants yet.</td></tr><?php endif; ?></tbody></table></div></div>
     <?php foreach($applications as $r):
         $hasSubmitted = (int)$r['completed_subjects'] > 0;
         $statusBadge = $candidateType==='teacher'
@@ -718,26 +910,85 @@ unset($_SESSION['entrance_credential_flash']);
                         <?php endif; ?>
                     </div>
 
-                    <?php if(($candidateType==='student' && (($r['status']==='pending') || ($r['status']!=='rejected' && $hasSubmitted))) || ($candidateType==='teacher' && $hasSubmitted)): ?>
-                    <div class="border rounded-3 p-3 mb-3">
-                        <h6 class="fw-bold mb-3 text-primary"><i class="fas fa-gavel me-2"></i><?php echo $candidateType==='teacher'?'Interview Retake':'Admission &amp; Retake Actions'; ?></h6>
-                        <div class="d-flex flex-wrap gap-2">
-                            <?php if($candidateType==='student' && $r['status']==='pending'): ?>
-                                <form method="post" class="d-flex gap-2">
-                                    <input type="hidden" name="action" value="review_application">
-                                    <input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>">
-                                    <button class="btn btn-success" name="decision" value="admitted"><i class="fas fa-check me-1"></i>Admit to Class</button>
-                                    <button class="btn btn-outline-danger" name="decision" value="rejected"><i class="fas fa-times me-1"></i>Reject</button>
-                                </form>
-                            <?php endif; ?>
-                            <?php if($r['status']!=='rejected' && $hasSubmitted): ?>
-                                <form method="post" data-confirm="Allow this candidate to retake the full <?php echo $candidateType==='teacher'?'interview':'entrance'; ?> exam? Their previous scores will remain in the result history.">
-                                    <input type="hidden" name="action" value="grant_entrance_retake">
-                                    <input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>">
-                                    <button class="btn btn-warning"><i class="fas fa-rotate-right me-1"></i>Allow <?php echo $candidateType==='teacher'?'interview':'entrance'; ?> retake</button>
-                                </form>
-                            <?php endif; ?>
+                    <?php if($candidateType==='student' && isset($entranceAppRecommendations[(int)$r['id']])):
+                        $mRec = $entranceAppRecommendations[(int)$r['id']];
+                        $mEval = $mRec['evaluation'];
+                    ?>
+                    <div class="border rounded-3 p-3 mb-3 bg-light">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <h6 class="fw-bold mb-0 text-primary"><i class="fas fa-file-signature me-2"></i>Auto-Generated Recommendation</h6>
+                            <span class="badge bg-<?php echo htmlspecialchars($mEval['badge_class']); ?>"><?php echo htmlspecialchars($mEval['label']); ?></span>
                         </div>
+                        <p class="small text-muted mb-2">
+                            Overall: <strong><?php echo htmlspecialchars(entranceRecommendationFmtPct((float)$mRec['overall_percentage'])); ?></strong>
+                            &middot; Cut-off: <strong><?php echo htmlspecialchars(entranceRecommendationFmtPct((float)$mEval['direct_cutoff'])); ?></strong>
+                            <?php if(!empty($mEval['below_cutoff_subjects'])): ?>
+                                &middot; Below cut-off: <strong><?php echo htmlspecialchars(implode(', ', $mEval['below_cutoff_subjects'])); ?></strong>
+                            <?php endif; ?>
+                        </p>
+                        <a class="btn btn-sm btn-dark" href="entrance_recommendation.php?application_id=<?php echo (int)$r['id']; ?>" target="_blank">
+                            <i class="fas fa-print me-1"></i>Open &amp; Print Recommendation Letter
+                        </a>
+                    </div>
+                    <?php endif; ?>
+
+                    <?php if(($candidateType==='student' && (in_array($r['status'], ['pending','admitted'], true) || ($r['status']!=='rejected' && $hasSubmitted))) || ($candidateType==='teacher' && $hasSubmitted)):
+                        $defaultAdmitClassId = (int)($r['admitted_class_id'] ?: $r['target_class_id']);
+                        $recSuggestedName = '';
+                        if ($candidateType === 'student' && $r['status'] === 'pending' && isset($entranceAppRecommendations[(int)$r['id']])) {
+                            $recDataForSelect = $entranceAppRecommendations[(int)$r['id']];
+                            $recSuggestedName = (string)($recDataForSelect['evaluation']['recommended_class'] ?? '');
+                            foreach ($classes as $clsOpt) {
+                                if (strcasecmp(trim((string)$clsOpt['name']), trim($recSuggestedName)) === 0) {
+                                    $defaultAdmitClassId = (int)$clsOpt['id'];
+                                    break;
+                                }
+                            }
+                        }
+                    ?>
+                    <div class="border rounded-3 p-3 mb-3">
+                        <h6 class="fw-bold mb-3 text-primary"><i class="fas fa-gavel me-2"></i><?php echo $candidateType==='teacher'?'Interview Retake':'Admission Decision &amp; Retake Actions'; ?></h6>
+                        <?php if($candidateType==='student' && in_array($r['status'], ['pending','admitted'], true)): ?>
+                            <form method="post" class="mb-3">
+                                <input type="hidden" name="action" value="review_application">
+                                <input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>">
+                                <div class="mb-2">
+                                    <label class="form-label small fw-semibold" for="admit_class_<?php echo (int)$r['id']; ?>">
+                                        <?php echo $r['status']==='admitted' ? 'Update admitted class' : 'Select class to admit student into'; ?>
+                                        <?php if($recSuggestedName !== ''): ?>
+                                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1">Recommended: <?php echo htmlspecialchars($recSuggestedName); ?></span>
+                                        <?php endif; ?>
+                                    </label>
+                                    <select class="form-select" id="admit_class_<?php echo (int)$r['id']; ?>" name="admitted_class_id" required>
+                                        <?php foreach($classes as $clsOpt): ?>
+                                            <option value="<?php echo (int)$clsOpt['id']; ?>" <?php echo (int)$clsOpt['id'] === $defaultAdmitClassId ? 'selected' : ''; ?>>
+                                                <?php echo htmlspecialchars($clsOpt['name']); ?><?php echo (int)$clsOpt['id']===(int)$r['target_class_id']?' (Applied class)':''; ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <div class="form-text">After clicking <strong><?php echo $r['status']==='admitted' ? 'Update & Open Letter' : 'Admit to Class'; ?></strong>, the printable Notification of Admission letter will open immediately.</div>
+                                </div>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <button class="btn btn-success" name="decision" value="admitted">
+                                        <i class="fas fa-check me-1"></i><?php echo $r['status']==='admitted' ? 'Update Class &amp; Open Notification' : 'Admit to Class'; ?>
+                                    </button>
+                                    <?php if($r['status']==='admitted'): ?>
+                                        <a class="btn btn-outline-success" href="entrance_admission_letter.php?application_id=<?php echo (int)$r['id']; ?>" target="_blank">
+                                            <i class="fas fa-print me-1"></i>Print Notification of Admission
+                                        </a>
+                                    <?php else: ?>
+                                        <button class="btn btn-outline-danger" name="decision" value="rejected"><i class="fas fa-times me-1"></i>Reject</button>
+                                    <?php endif; ?>
+                                </div>
+                            </form>
+                        <?php endif; ?>
+                        <?php if($r['status']!=='rejected' && $hasSubmitted): ?>
+                            <form method="post" data-confirm="Allow this candidate to retake the full <?php echo $candidateType==='teacher'?'interview':'entrance'; ?> exam? Their previous scores will remain in the result history.">
+                                <input type="hidden" name="action" value="grant_entrance_retake">
+                                <input type="hidden" name="application_id" value="<?php echo (int)$r['id']; ?>">
+                                <button class="btn btn-warning"><i class="fas fa-rotate-right me-1"></i>Allow <?php echo $candidateType==='teacher'?'interview':'entrance'; ?> retake</button>
+                            </form>
+                        <?php endif; ?>
                     </div>
                     <?php endif; ?>
 
@@ -762,6 +1013,8 @@ unset($_SESSION['entrance_credential_flash']);
         </div>
     </div>
     <?php endforeach; ?>
+    <?php endif; ?>
+    <?php endif; ?>
 </div>
 <script>
 document.querySelectorAll('.generate-entrance-password').forEach(function(button){button.addEventListener('click',function(){var input=button.closest('.input-group').querySelector('.entrance-password');input.value='Famaiis'+(100+crypto.getRandomValues(new Uint32Array(1))[0]%900);input.type='text';input.focus();});});

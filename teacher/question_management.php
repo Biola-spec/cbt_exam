@@ -2,6 +2,7 @@
 require_once '../config/database.php';
 require_once '../config/session.php'; // Added this to ensure session functions are available
 require_once '../includes/question_copy.php';
+require_once '../includes/group_exams.php';
 
 // Check if user is logged in and is a teacher or admin
 requireLogin();
@@ -213,6 +214,9 @@ try {
                 $includePassages
             );
             if ($copyRes['ok']) {
+                if (function_exists('groupExamSyncStudentEntranceExam')) {
+                    groupExamSyncStudentEntranceExam($mysqli, (int)$exam_id);
+                }
                 $parts = [$copyRes['copied'] . ' question' . ($copyRes['copied'] === 1 ? '' : 's') . ' copied from ' . $copyRes['source_label']];
                 if ($copyRes['skipped'] > 0) {
                     $parts[] = $copyRes['skipped'] . ' duplicate' . ($copyRes['skipped'] === 1 ? '' : 's') . ' skipped';
@@ -385,6 +389,9 @@ try {
                     $linkStmt = $mysqli->prepare('UPDATE questions SET entrance_exam_id=? WHERE id=?');
                     $linkStmt->bind_param('ii', $interview_exam_id, $questionId); $linkStmt->execute(); $linkStmt->close();
                 }
+                if (function_exists('groupExamSyncStudentEntranceExam')) {
+                    groupExamSyncStudentEntranceExam($mysqli, (int)$exam_id);
+                }
                 $message = 'Question added successfully';
                 
                 // Refresh questions list
@@ -427,6 +434,9 @@ try {
                 $stmt->bind_param("sssssssssdsii", $question_type, $question_text, $option_a, $option_b, $option_c, $option_d, $option_e, $option_f, $correct_answer, $theory_marks, $marking_scheme, $question_id, $exam_subject['exam_subject_id']);
                 
                 if ($stmt->execute()) {
+                    if (function_exists('groupExamSyncStudentEntranceExam')) {
+                        groupExamSyncStudentEntranceExam($mysqli, (int)$exam_id);
+                    }
                     $message = 'Question updated successfully';
                 } else {
                     $message = 'Error updating question: ' . $stmt->error;
@@ -461,6 +471,9 @@ try {
             $stmt = $mysqli->prepare("DELETE FROM questions WHERE id = ? AND exam_subject_id = ?");
             $stmt->bind_param("ii", $question_id, $exam_subject['exam_subject_id']);
             $stmt->execute();
+            if (function_exists('groupExamSyncStudentEntranceExam')) {
+                groupExamSyncStudentEntranceExam($mysqli, (int)$exam_id);
+            }
             $message = 'Question deleted successfully';
             
             // Refresh questions list
@@ -486,6 +499,9 @@ try {
             $stmt = $mysqli->prepare("DELETE FROM questions WHERE exam_subject_id = ?");
             $stmt->bind_param("i", $exam_subject['exam_subject_id']);
             $stmt->execute();
+            if (function_exists('groupExamSyncStudentEntranceExam')) {
+                groupExamSyncStudentEntranceExam($mysqli, (int)$exam_id);
+            }
             $message = 'All questions deleted successfully';
             
             // Refresh questions list (should be empty now)
@@ -696,6 +712,9 @@ try {
                                 }
                                 if ($upload_passage_saved) $message .= ' Comprehension passage imported and linked to these questions.';
                                 if ($upload_passage_save_error) $message .= ' The questions imported, but the comprehension passage could not be saved.';
+                                if (function_exists('groupExamSyncStudentEntranceExam')) {
+                                    groupExamSyncStudentEntranceExam($mysqli, (int)$exam_id);
+                                }
                                 
                                 // Refresh questions list
                                 $stmt = $mysqli->prepare("SELECT id, exam_subject_id, question_text, question_type, option_a, option_b, option_c, option_d, option_e, option_f, correct_answer, theory_marks, marking_scheme, created_by, created_at 

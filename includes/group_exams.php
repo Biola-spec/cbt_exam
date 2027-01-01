@@ -146,6 +146,9 @@ function groupExamSyncStudentEntranceExam(mysqli $mysqli, int $examId): ?int {
             $updateMeta=$mysqli->prepare('UPDATE exam_groups SET title=?,duration_minutes=?,availability_start=?,availability_end=?,show_calculator=?,is_enabled=? WHERE id=?');
             $updateMeta->bind_param('sissiii',$title,$duration,$start,$end,$showCalc,$enabled,$groupId); $updateMeta->execute(); $updateMeta->close();
             examToolsSetFourFigure($mysqli,'group',$groupId,$showFourFig);
+            $itemUpsert=$mysqli->prepare('INSERT INTO exam_group_items (group_id,exam_subject_id,question_count,tab_order) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE question_count=VALUES(question_count),tab_order=VALUES(tab_order)');
+            foreach($rows as $index=>$row){ $subjectId=(int)$row['exam_subject_id']; $count=(int)$row['question_count']; $order=$index+1; $itemUpsert->bind_param('iiii',$groupId,$subjectId,$count,$order); $itemUpsert->execute(); }
+            $itemUpsert->close();
             return $groupId;
         }
         $update=$mysqli->prepare('UPDATE exam_groups SET title=?,description=?,class_id=?,duration_minutes=?,availability_start=?,availability_end=?,show_calculator=?,is_enabled=? WHERE id=?');

@@ -915,14 +915,16 @@ if (!empty($questions)) {
         .student-question-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: clamp(1rem, 2vw, 1.75rem); align-items: start; }
         .student-question-layout .question-text { min-width: 0; }
         .student-question-layout .question-answer-panel { min-width: 0; }
-        .student-question-layout .question-text img,
-        .student-question-layout .question-text svg { float: left; display: block; max-width: min(48%, 320px); height: auto; margin: .15rem 1rem .65rem 0; }
+        .student-question-layout .question-text img { float: left; display: block; width: auto; height: auto; max-width: min(100%, 340px); max-height: 260px; object-fit: contain; margin: .15rem 1rem .65rem 0; border-radius: 10px; }
+        .student-question-layout .question-text svg { float: left; display: block; max-width: min(100%, 340px); max-height: 260px; height: auto; margin: .15rem 1rem .65rem 0; }
         .student-question-layout .question-text::after { content: ""; display: block; clear: both; }
         .option-container { margin-bottom: .7rem; }
         .option-label { position: relative; display: flex; align-items: center; gap: .8rem; padding: .75rem .9rem; border: 1px solid #dce5ef; border-radius: 12px; background: #fff; line-height: 1.5; }
         .option-label input { position: absolute; width: 1px; height: 1px; opacity: 0; }
         .option-key { display: inline-flex; flex: 0 0 34px; width: 34px; height: 34px; align-items: center; justify-content: center; border: 1px solid #cbd5e1; border-radius: 10px; background: #f1f5f9; color: #334155; font-size: .84rem; font-weight: 800; }
         .option-copy { flex: 1; min-width: 0; color: #253b56; font-size: .95rem; }
+        .option-copy img { display: block; width: auto; height: auto; max-width: min(100%, 240px); max-height: 150px; object-fit: contain; border-radius: 8px; margin: .35rem 0; }
+        .option-copy svg { max-width: min(100%, 240px); max-height: 150px; height: auto; }
         .option-label:hover { border-color: #8bb7e0; background: #f7fbff; }
         .option-label:focus-within { outline: 3px solid rgba(40,119,183,.24); outline-offset: 2px; }
         .option-label.active { border-color: #2877b7; background: #edf6ff; color: #123e67; box-shadow: 0 0 0 2px rgba(40,119,183,.1); }
@@ -946,7 +948,8 @@ if (!empty($questions)) {
         .question-nav-legend .legend-current { background: #174ea6; border-color: #174ea6; }
         .passage-card .card-header { background: #eaf4fb !important; color: #174e78 !important; padding: .85rem 1rem; }
         .passage-card .card-body { max-height: min(42vh, 360px) !important; overflow-y: auto; line-height: 1.7; }
-        .passage-card .card-body img, .passage-card .card-body svg { max-width: 100%; height: auto; }
+        .passage-card .card-body img { display: block; width: auto; height: auto; max-width: min(100%, 460px); max-height: 260px; object-fit: contain; border-radius: 10px; margin: .6rem 0; }
+        .passage-card .card-body svg { max-width: min(100%, 460px); max-height: 260px; height: auto; }
         @media (max-width: 767.98px) {
             .exam-header { margin-bottom: .75rem; }
             .exam-header .text-end { text-align: left !important; margin-top: .5rem; }
@@ -955,7 +958,7 @@ if (!empty($questions)) {
             .question-text { font-size: .98rem; }
             .student-question-layout { grid-template-columns: minmax(0, 1fr); }
             .student-question-layout .question-text img,
-            .student-question-layout .question-text svg { max-width: min(46%, 240px); }
+            .student-question-layout .question-text svg { max-width: 100%; max-height: 220px; }
             .option-label { padding: .75rem; }
         }
     </style>

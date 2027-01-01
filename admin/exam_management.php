@@ -667,7 +667,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
             $upd->close();
             examToolsSetFourFigure($mysqli, 'group', $gId, $gFourFig);
 
-            if (!$gLocked && !empty($postedCounts)) {
+            if (!empty($postedCounts)) {
                 $updItem = $mysqli->prepare('UPDATE exam_group_items SET question_count = ?, tab_order = ? WHERE id = ? AND group_id = ?');
                 foreach ($postedCounts as $itemIdRaw => $cntRaw) {
                     $itemId = (int)$itemIdRaw;
@@ -1518,7 +1518,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                             </div>
                         </div>
                         <?php if ($gItems): ?>
-                            <h6 class="small fw-bold mb-2">Subjects in this group<?php echo $gLocked ? ' (locked — students already started)' : ''; ?>:</h6>
+                            <h6 class="small fw-bold mb-2">Subjects in this group<?php echo $gLocked ? ' (updates apply to future attempts)' : ''; ?>:</h6>
                             <div class="table-responsive">
                                 <table class="table table-sm table-bordered align-middle mb-0">
                                     <thead class="table-light"><tr><th>Subject</th><th>Bank (Obj.)</th><th style="width:130px;">Questions Drawn</th><th style="width:90px;">Tab Order</th></tr></thead>
@@ -1527,8 +1527,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
                                         <tr>
                                             <td><strong><?php echo htmlspecialchars($gi['subject_name']); ?></strong></td>
                                             <td><span class="badge <?php echo (int)$gi['bank_objective_count'] >= (int)$gi['question_count'] ? 'bg-success' : 'bg-warning text-dark'; ?>"><?php echo (int)$gi['bank_objective_count']; ?> obj.</span></td>
-                                            <td><input type="number" class="form-control form-control-sm" name="question_counts[<?php echo (int)$gi['id']; ?>]" min="1" max="500" value="<?php echo (int)$gi['question_count']; ?>" <?php echo $gLocked ? 'disabled' : ''; ?>></td>
-                                            <td><input type="number" class="form-control form-control-sm" name="tab_orders[<?php echo (int)$gi['id']; ?>]" min="1" max="50" value="<?php echo (int)$gi['tab_order']; ?>" <?php echo $gLocked ? 'disabled' : ''; ?>></td>
+                                            <td><input type="number" class="form-control form-control-sm" name="question_counts[<?php echo (int)$gi['id']; ?>]" min="1" max="500" value="<?php echo (int)$gi['question_count']; ?>"></td>
+                                            <td><input type="number" class="form-control form-control-sm" name="tab_orders[<?php echo (int)$gi['id']; ?>]" min="1" max="50" value="<?php echo (int)$gi['tab_order']; ?>"></td>
                                         </tr>
                                     <?php endforeach; ?>
                                     </tbody>
