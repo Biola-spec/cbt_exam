@@ -751,7 +751,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
 .exam-group-subject-info{display:flex;align-items:baseline;gap:.4rem;flex-wrap:wrap;min-width:0}
 .exam-group-subject-actions{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
 .exam-group-subject-actions .btn{border-radius:7px}
-@media(max-width:575.98px){.exam-groups-panel>.card-body{padding:.55rem!important}.exam-class-row{padding:.65rem}.exam-group-card{padding:.65rem}.exam-class-action{margin-left:0}.exam-group-subject{align-items:flex-start}.exam-group-subject-actions{width:100%}.exam-group-subject-actions .btn{flex:1}}
+.exam-mgmt-tabs{gap:.45rem;padding:.35rem;border:1px solid #d8e5f7;border-radius:12px;background:#fff;box-shadow:0 4px 12px rgba(22,75,145,.05);display:inline-flex;flex-wrap:wrap}
+.exam-mgmt-tabs .nav-link{padding:.55rem 1rem;border-radius:8px;color:#4f6482;font-weight:700;font-size:.88rem;transition:background-color .15s ease,color .15s ease}
+.exam-mgmt-tabs .nav-link:hover{background:#eef5ff;color:#164b91}
+.exam-mgmt-tabs .nav-link.active{background:#164b91;color:#fff}
+.exam-mgmt-tabs .nav-link .badge{font-size:.72rem;vertical-align:middle}
+.exam-mgmt-tabs .nav-link.active .badge{background:#fff!important;color:#164b91!important}
+@media(max-width:575.98px){.exam-groups-panel>.card-body{padding:.55rem!important}.exam-class-row{padding:.65rem}.exam-group-card{padding:.65rem}.exam-class-action{margin-left:0}.exam-group-subject{align-items:flex-start}.exam-group-subject-actions{width:100%}.exam-group-subject-actions .btn{flex:1}.exam-mgmt-tabs{display:flex;width:100%}.exam-mgmt-tabs .nav-item{flex:1 1 auto}.exam-mgmt-tabs .nav-link{width:100%;text-align:center;font-size:.8rem;padding:.5rem .65rem}}
 </style>
 <h5><i class="fas fa-file-alt me-2"></i>Exam Management</h5>
 
@@ -762,7 +768,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
     </div>
 <?php endif; ?>
 
-<!-- Information Panel -->
+<?php
+$examMgmtSection = (string)($_GET['section'] ?? 'existing');
+if (!in_array($examMgmtSection, ['existing', 'create', 'guide'], true)) {
+    $examMgmtSection = 'existing';
+}
+?>
+
+<ul class="nav nav-pills exam-mgmt-tabs mb-4" id="examMgmtTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link <?php echo $examMgmtSection === 'existing' ? 'active' : ''; ?>" id="exam-tab-existing" data-bs-toggle="tab" data-bs-target="#exam-pane-existing" type="button" role="tab" aria-controls="exam-pane-existing" aria-selected="<?php echo $examMgmtSection === 'existing' ? 'true' : 'false'; ?>">
+            <i class="fas fa-list me-2"></i>Existing Exams <span class="badge bg-primary-subtle text-primary ms-1"><?php echo count($exams); ?></span>
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link <?php echo $examMgmtSection === 'create' ? 'active' : ''; ?>" id="exam-tab-create" data-bs-toggle="tab" data-bs-target="#exam-pane-create" type="button" role="tab" aria-controls="exam-pane-create" aria-selected="<?php echo $examMgmtSection === 'create' ? 'true' : 'false'; ?>">
+            <i class="fas fa-plus-circle me-2"></i>Create New Exam
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link <?php echo $examMgmtSection === 'guide' ? 'active' : ''; ?>" id="exam-tab-guide" data-bs-toggle="tab" data-bs-target="#exam-pane-guide" type="button" role="tab" aria-controls="exam-pane-guide" aria-selected="<?php echo $examMgmtSection === 'guide' ? 'true' : 'false'; ?>">
+            <i class="fas fa-info-circle me-2"></i>How It Works
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content" id="examMgmtTabContent">
+
+<!-- How It Works Tab -->
+<div class="tab-pane fade <?php echo $examMgmtSection === 'guide' ? 'show active' : ''; ?>" id="exam-pane-guide" role="tabpanel" aria-labelledby="exam-tab-guide">
 <div class="card mb-4 bg-light">
     <div class="card-body">
         <h6><i class="fas fa-info-circle me-2"></i>How Exam Management Works</h6>
@@ -775,8 +809,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
         <p class="mb-0 mt-2"><strong>Note:</strong> Teachers enter report-card scores manually. Each class and subject has its own student access window. To let a class take multiple subjects together in tabs under one shared timer, expand an exam and click <strong>Create Group</strong> next to that class.</p>
     </div>
 </div>
+</div>
 
-<!-- Add Exam Form -->
+<!-- Create New Exam Tab -->
+<div class="tab-pane fade <?php echo $examMgmtSection === 'create' ? 'show active' : ''; ?>" id="exam-pane-create" role="tabpanel" aria-labelledby="exam-tab-create">
 <div class="card mb-4">
     <div class="card-header">
         <h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>Create New Exam</h6>
@@ -827,8 +863,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
         </form>
     </div>
 </div>
+</div>
 
-<!-- Exams List -->
+<!-- Existing Exams Tab -->
+<div class="tab-pane fade <?php echo $examMgmtSection === 'existing' ? 'show active' : ''; ?>" id="exam-pane-existing" role="tabpanel" aria-labelledby="exam-tab-existing">
 <div class="card">
     <div class="card-header">
         <h6 class="mb-0"><i class="fas fa-list me-2"></i>Existing Exams (<?php echo count($exams); ?>)</h6>
@@ -1293,6 +1331,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $mysqli && groupExamTablesReady($my
             </div>
         <?php endif; ?>
     </div>
+</div>
+</div>
+
 </div>
 
 <!-- Create Group Modals (per exam & class) -->
